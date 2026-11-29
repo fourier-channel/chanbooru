@@ -65,6 +65,19 @@ class FlaggedTagVisibilityTest < ActionDispatch::IntegrationTest
     response.parsed_body.pluck("value")
   end
 
+  # `count` copies of `post`, each with a fresh md5, inserted by one
+  # statement: a factory post apiece would cost minutes. Returns their ids.
+  def copy_posts(post, count)
+    columns = Post.columns.reject { |column| column.name.in?(%w[id md5]) || column.virtual? }.map { |column| Post.connection.quote_column_name(column.name) }
+    sql = <<~SQL.squish
+      INSERT INTO posts (md5, #{columns.join(", ")})
+      SELECT md5(random()::text || g::text), #{columns.map { |column| "p.#{column}" }.join(", ")}
+        FROM posts p CROSS JOIN generate_series(1, #{Integer(count)}) g WHERE p.id = #{Integer(post.id)}
+      RETURNING id
+    SQL
+    Post.connection.select_values(sql).map(&:to_i).sort
+  end
+
   def below_admin
     { "anonymous" => nil, "member" => @member, "gold" => @gold, "builder" => @builder, "moderator" => @moderator, "approver" => @approver }
   end
@@ -125,40 +138,40 @@ class FlaggedTagVisibilityTest < ActionDispatch::IntegrationTest
       assert_equal 0, PostSets::Post.new(SECRET, 1, 20, user: @member).post_count
     end
 
-    # The hidden ids travel as ONE negated id term (PostQuery::IdList).
-    # RangeParser refuses a typed list longer than MAX_ITEMS, a refused term
-    # answers none, and none negated is every post: production's flagged set
-    # passed the cap (23,712 posts) and every viewer below admin got the
-    # quarantine in /posts.json (fixed 2026-11-28). Split into terms under the
-    # cap instead, 24 negated subplans sent the planner to a seq scan of every
-    # post, past the search timeout. The cap is lowered to 1 here so this
-    # test's two flagged posts are already past it, and the long-list form is
-    # taken from the first id so the database answers the unnest it uses.
-    should "stay out of listings as one id term when the hidden ids outnumber the typed-list cap" do
-      stub_const(RangeParser, :MAX_ITEMS, 1) do
-        stub_const(Searchable, :LONG_IN_LIST, 0) do
-          below_admin.each do |who, user|
-            query = PostQuery.normalize("landscape", current_user: user || User.anonymous).with_implicit_metatags
-            hidden = query.select_metatags(:id).select { |metatag| metatag.parents.any?(&:not?) }
-            assert_equal 1, hidden.size, who
-            assert_kind_of PostQuery::IdList, hidden.first.value, who
-            assert_includes hidden.first.value.ids, @flagged.id, who
-            assert_includes hidden.first.value.ids, @sample_flagged.id, who
+    # The flagged posts are excluded by the database, by name, in the row
+    # filter every implicit search carries (PostQuery#hidden_tags_condition),
+    # not by an id list PostQuery builds: production's flagged set passed
+    # RangeParser::MAX_ITEMS (23,712 posts, 2026-11-28), and a refused id
+    # term answered none -- negated, every post -- while split under the cap
+    # it sent the planner to a seq scan past the search timeout. Here the set
+    # is over the cap for real: 1,001 more flagged posts, copied in SQL.
+    should "stay out of listings and counts when the flagged posts outnumber the typed-list cap" do
+      copies = copy_posts(@sample_flagged, RangeParser::MAX_ITEMS + 1)
+      assert_operator copies.size, :>, RangeParser::MAX_ITEMS
 
-            # A typed list is still parsed, and still refused over the cap.
-            assert_empty ids_for(user, tags: "id:#{@plain.id},#{@flagged.id}"), who
+      below_admin.each do |who, user|
+        query = PostQuery.normalize("landscape", current_user: user || User.anonymous).with_implicit_metatags
+        # No id term carries the set: nothing of its size passes through Ruby.
+        assert_empty query.select_metatags(:id), who
+        assert_match(/NOT EXISTS/, query.posts(matrix_rooms: false).to_sql, who)
+        assert_equal [@plain.id], query.posts(matrix_rooms: false).pluck(:id), who
 
-            ids = ids_for(user, tags: "landscape", limit: 100)
-            assert_includes ids, @plain.id, who
-            assert_not_includes ids, @flagged.id, who
-            assert_not_includes ids, @sample_flagged.id, who
-            assert_empty ids_for(user, tags: "id:#{@flagged.id}"), who
-            assert_empty ids_for(user, tags: "id:<=#{@sample_flagged.id}").intersection([@flagged.id, @sample_flagged.id]), who
-            assert_empty ids_for(user, tags: "md5:#{@sample_flagged.md5}"), who
-            assert_equal [@plain.id], ids_for(user, tags: "md5:#{@plain.md5}"), who
-          end
-        end
+        ids = ids_for(user, tags: "landscape", limit: 200)
+        assert_includes ids, @plain.id, who
+        assert_empty ids.intersection([@flagged.id, @sample_flagged.id, *copies]), who
+        assert_empty ids_for(user, tags: "id:#{copies.first}"), who
+        assert_empty ids_for(user, tags: "id:>=#{copies.first}", limit: 200), who
+        assert_empty ids_for(user, tags: "md5:#{Post.find(copies.last).md5}"), who
+        assert_equal [@plain.id], ids_for(user, tags: "md5:#{@plain.md5}"), who
       end
+
+      # An admin sees them all, so the empty answer below is the parser's
+      # refusal and not the quarantine's: a typed id: list is still parsed,
+      # and still capped.
+      admin_ids = ->(tags) { PostQuery.normalize(tags, current_user: @admin).with_implicit_metatags.posts(matrix_rooms: false).pluck(:id).sort }
+      assert_equal copies, admin_ids.call("id:>=#{copies.first}")
+      assert_equal copies.first(2), admin_ids.call("id:#{copies.first(2).join(",")}")
+      assert_empty admin_ids.call("id:#{copies.first(RangeParser::MAX_ITEMS + 1).join(",")}")
     end
 
     should "be seen whole by Admin and Owner level, and the system user" do
@@ -522,6 +535,40 @@ class FlaggedTagVisibilityTest < ActionDispatch::IntegrationTest
       get_auth post_path(@plain, format: :json), @member
       assert_not_equal 200, response.status
       assert_not_includes response.body, @plain.md5
+    end
+
+    should "answer no listing at all rather than the unfiltered one" do
+      TagQuarantine.stubs(:sets).raises(ActiveRecord::StatementInvalid, "quarantine unreadable")
+      get_auth posts_path(format: :json), @member, params: { tags: "landscape" }
+      assert_not_equal 200, response.status
+      [@plain, @flagged, @sample_flagged].each { |post| assert_not_includes response.body, post.md5 }
+    end
+  end
+
+  # FAIL CLOSED: the exclusion is never dropped or answered with nothing.
+  # Whatever stops the database applying it -- a creator set that cannot be
+  # read, an exclusion the database refuses -- fails the search; it never
+  # runs without it.
+  context "an exclusion that cannot be applied" do
+    should "fail the listing when the creator-hidden set cannot be read" do
+      CreatorVisibility.stubs(:hidden_parts).raises(ActiveRecord::StatementInvalid, "creator set unreadable")
+      get_auth posts_path(format: :json), @member, params: { tags: "landscape" }
+      assert_not_equal 200, response.status
+      [@plain, @flagged, @sample_flagged].each { |post| assert_not_includes response.body, post.md5 }
+    end
+
+    should "fail the listing when the database refuses the exclusion" do
+      PostQuery.any_instance.stubs(:creator_hidden_condition).returns("posts.id NOT IN (SELECT no_such_column FROM posts)")
+      get_auth posts_path(format: :json), @member, params: { tags: "landscape" }
+      assert_not_equal 200, response.status
+      [@plain, @flagged, @sample_flagged].each { |post| assert_not_includes response.body, post.md5 }
+    end
+
+    should "be in every implicit search for a viewer with anything hidden" do
+      below_admin.each do |who, user|
+        query = PostQuery.normalize("landscape", current_user: user || User.anonymous).with_implicit_metatags
+        assert_includes query.hidden_tags_condition.to_s, SECRET, who
+      end
     end
   end
 end

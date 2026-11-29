@@ -364,8 +364,8 @@ class PostQuery
   # and 2.6 -> 0.44 s. An exact count over many matches still runs the
   # filter on each, about 36 us a row: a Member's "1girl solo" (678,262
   # matches) took 24.7 s on the dev DB, far past the 1 s count timeout --
-  # and was cancelled at 60 s with the id list. The small id lists -- a
-  # creator's panel, the quarantine, a viewer's own gated allow -- stay ids
+  # and was cancelled at 60 s with the id list. A viewer's own gated allow
+  # stays ids (#gated_metatags), as do the untagged jailed posts
   # (#hidden_post_metatags).
   #
   # Not slower anywhere measured. ai-generated order:id, side by side warm on
@@ -391,11 +391,66 @@ class PostQuery
   # with it against 3.4-5.7 ms with the id list. On the dev DB's real posts
   # (2026-10-24) it cost 20-36 us a visited row, not the synthetic table's 6:
   # real rows carry more tags to split. Not measured: production's own plans.
+  #
+  # Since 2026-11-28 it is the viewer's WHOLE hidden set, not only names:
+  # the flagged quarantine is names here too (#row_filter_names; a posting
+  # bot's own uploads excepted in the same filter), and the posts their
+  # creator hides are a subquery the database runs
+  # (#creator_hidden_condition). Before, both were ids PostQuery plucked and
+  # sent back as one negated id term -- 23,824 of them for a signed-out
+  # visitor, most of the newest page's 5.6 ms on production; this shape ran
+  # the same page in 0.5-1.0 ms on an index scan (read-only EXPLAIN,
+  # production, 2026-11-28). No list of the site's size passes through Ruby,
+  # and no parser or length cap sits on the way. It is never rescued: a set
+  # that cannot be read fails the search, and a failed search shows nothing.
   def hidden_tags_condition
     return @hidden_tags_condition if defined?(@hidden_tags_condition)
+    return @hidden_tags_condition = nil unless @implicit
 
-    names = @implicit ? row_filter_names : []
-    @hidden_tags_condition = names.empty? ? nil : Post.sanitize_sql_array(["NOT EXISTS (SELECT 1 FROM unnest(string_to_array(posts.tag_string, ' ')) AS hidden(name) WHERE hidden.name = ANY(ARRAY[?]::text[]))", names])
+    terms = [hidden_names_condition, creator_hidden_condition].compact
+    @hidden_tags_condition = terms.empty? ? nil : terms.join(" AND ")
+  end
+
+  # The tag-name half of #hidden_tags_condition: one split of tag_string,
+  # each tag probed against the names by hash. A posting bot that sees the
+  # flagged posts it uploaded (TagQuarantine.flagged_posts_visible_to :own)
+  # has the flagged names in the same probe, for other uploaders' posts.
+  def hidden_names_condition
+    names = row_filter_names
+    others = flagged_names_on_others_posts
+    return nil if names.empty? && others.empty?
+
+    probes = []
+    probes << Post.sanitize_sql_array(["hidden.name = ANY(ARRAY[?]::text[])", names]) if names.any?
+    probes << Post.sanitize_sql_array(["(posts.uploader_id <> ? AND hidden.name = ANY(ARRAY[?]::text[]))", Integer(current_user.id), others]) if others.any?
+    "NOT EXISTS (SELECT 1 FROM unnest(string_to_array(posts.tag_string, ' ')) AS hidden(name) WHERE #{probes.join(" OR ")})"
+  end
+
+  # The flagged names whose posts this viewer sees only where they uploaded
+  # them: a posting bot's (TagQuarantine, operator rulings 2026-10-12).
+  def flagged_names_on_others_posts
+    flagged = TagQuarantine.flagged_names
+    return [] if flagged.empty? || TagQuarantine.flagged_posts_visible_to(current_user) != :own
+
+    flagged.to_a.sort
+  end
+
+  # The posts hidden from this viewer by their creator's panel
+  # (CreatorVisibility; design CREATOR_VISIBILITY section 6, ruled
+  # 2026-10-07: excluded at QUERY level, from results, the count, the
+  # paginator and the neighbours, as gate 1 is). The rule's statement as a
+  # subquery the database hashes once, and the posts decided one by one
+  # (they grow with this viewer's own relations) as an integer array.
+  # posts.id is NOT NULL and the subquery's NULLs are dropped, so NOT IN is
+  # exact. nil when nothing is hidden by a creator.
+  def creator_hidden_condition
+    parts = CreatorVisibility.hidden_parts(current_user)
+    return nil if parts.nil?
+
+    terms = []
+    terms << "posts.id NOT IN (SELECT creator_hidden.post_id FROM (#{parts[:sql]}) AS creator_hidden WHERE creator_hidden.post_id IS NOT NULL)" if parts[:sql]
+    terms << "posts.id <> ALL('{#{parts[:decided].map { Integer(it) }.join(",")}}'::integer[])" if parts[:decided].any?
+    terms.empty? ? nil : terms.join(" AND ")
   end
 
   # Return a new PostQuery with terms sorted into alphabetical order.
@@ -424,17 +479,22 @@ class PostQuery
   end
 
   # Implicit metatags are added by the viewer's situation rather than typed by
-  # them: rating:g under safe mode, deleted posts, the posts hidden by id, and
-  # the gated tags for a viewer below Gold let in to some of them. The
-  # creator-prefix names, the banished tags and the gated tags for a viewer
-  # let in to none are #hidden_tags_condition's.
+  # them: rating:g under safe mode, deleted posts, the untagged jailed posts,
+  # and the gated tags for a viewer below Gold let in to some of them. The
+  # creator-prefix names, the banished and flagged tags, the gated tags for a
+  # viewer let in to none, and the creator-hidden posts are
+  # #hidden_tags_condition's.
   def implicit_metatags
     safe_mode_metatags + gated_metatags + deleted_metatags + hidden_post_metatags
   end
 
-  # The names #hidden_tags_condition excludes; see there.
+  # The names #hidden_tags_condition excludes whoever uploaded the post;
+  # see there. The flagged names for every viewer who may see none of their
+  # posts -- the same rule Post.hidden_from applies at the doors.
   def row_filter_names
     names = CreatorPrefixes.hidden_tag_names_for(current_user)
+    flagged = TagQuarantine.flagged_names
+    names += flagged.to_a if flagged.any? && TagQuarantine.flagged_posts_visible_to(current_user) == :none
     names += TagBanishment.post_tags.to_a if TagBanishment.withholds_posts_from?(current_user)
     names += Danbooru.config.restricted_tags if gated_by_name?
     names.uniq.sort
@@ -446,32 +506,16 @@ class PostQuery
     Danbooru.config.restricted_tags.present? && !current_user&.is_gold? && Post.gated_allowed_ids(current_user).empty?
   end
 
-  # Posts hidden from this viewer BY ID, as ONE negated id term:
-  #
-  #   - hidden by their creator's panel (CreatorVisibility; design
-  #     CREATOR_VISIBILITY section 6, ruled 2026-10-07: excluded at QUERY
-  #     level, from results, the count, the paginator and the neighbours, as
-  #     gate 1 is);
-  #   - carrying a FLAGGED tag they may not see (TagQuarantine, operator
-  #     rulings 2026-10-12; a posting bot keeps its own uploads).
-  #
-  # Small per-viewer sets, so ids: production measured an exact count of
-  # every post at 7.9s excluding two tags against 0.09s excluding their 101
-  # post ids -- with one negated `@>` term per tag, not the single unnest
-  # filter #hidden_tags_condition is. One list rather than one per rule
-  # (fourier-sampling-c2's check, 2026-10-08): a post hidden for both reasons
-  # is listed once. As metatags, so the query string the count cache key
-  # carries holds them. Both lists are computed once per request per viewer.
-  #
-  # The term carries an IdList, which no length cap refuses (#id_metatags):
-  # the flagged set alone was 23,712 posts on 2026-11-28.
-  # Posts jailed without the tag (Post.untagged_jailed_ids) are deleted, so
-  # deleted_metatags leaves them out for everyone who does not see deleted
-  # posts; for whoever does and is not the pipeline, they are named here.
+  # Posts hidden from this viewer BY ID: only those jailed without the tag
+  # (Post.untagged_jailed_ids), and only for whoever sees deleted posts and
+  # is not the pipeline -- for everyone else they are deleted, and
+  # deleted_metatags leaves them out. A short, cached list. The flagged
+  # quarantine and the creator-hidden posts were ids here until 2026-11-28;
+  # they are #hidden_tags_condition's now, computed by the database.
   def hidden_post_metatags
-    ids = CreatorVisibility.hidden_ids(current_user).to_a | TagQuarantine.hidden_post_ids_for(current_user)
-    ids |= Post.untagged_jailed_ids.to_a if current_user&.can_see_deleted_posts? && TagBanishment.withholds_posts_from?(current_user)
-    id_metatags(ids.sort).map(&:-@)
+    return [] unless current_user&.can_see_deleted_posts? && TagBanishment.withholds_posts_from?(current_user)
+
+    id_metatags(Post.untagged_jailed_ids.to_a.sort).map(&:-@)
   end
 
   # The ids of a term this class adds for the viewer's situation, as opposed
@@ -490,6 +534,8 @@ class PostQuery
   # newest page with a seq scan and sort of every post -- past the search
   # timeout, so the media door that asks it refused images. The same ids as
   # one term: an index scan, 20 rows in 8 ms (read-only EXPLAIN, production).
+  # The flagged and creator-hidden sets left this shape the same day
+  # (#hidden_tags_condition): the database computes them.
   class IdList < String
     attr_reader :ids
 
@@ -671,8 +717,10 @@ class PostQuery
     # whose hidden set differs, and viewers whose sets match share an entry.
     # It carries the names, so a newly hidden prefix or a new hidden tag is a
     # new key; what can sit in a cached count for its 5 minutes is only a post
-    # that newly gained a name already hidden. First, so no search's text can
-    # end in what looks like another viewer's digest.
+    # that newly gained a name already hidden, or one a creator newly hid in
+    # a gallery already hiding (the creator subquery's text names galleries,
+    # not posts). A count, never the post: the rows are filtered live. First,
+    # so no search's text can end in what looks like another viewer's digest.
     def count_cache_key
       hidden = Cache.hash("#{hidden_tags_condition}#{" -taken_down" if taken_down_dropped?}")
       if is_user_dependent_search?

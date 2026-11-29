@@ -197,7 +197,27 @@ module CreatorVisibility
   #
   # @return [Array<Integer>] sorted post ids
   def hidden_post_ids_for(viewer, now: Time.zone.now)
-    return [] if sees_everything?(viewer)
+    ids_of(hidden_parts_for(viewer, now: now))
+  end
+
+  # The ids a #hidden_parts_for answer names: its statement run, plus the
+  # posts decided one by one.
+  def ids_of(parts)
+    return [] if parts.nil?
+
+    found = parts[:sql] ? without_jit { Post.connection.select_values(parts[:sql]) }.map(&:to_i) : []
+    (found + parts[:decided]).uniq.sort
+  end
+
+  # hidden_post_ids_for's answer before it is run: { sql:, decided: }, where
+  # `sql` is ONE statement selecting the post ids the rule hides (nil when
+  # no gallery hides by rule) and `decided` the sorted ids decided one by
+  # one, which grow with this viewer's own relations, not with the site. nil
+  # when nothing is hidden from this viewer. The search embeds `sql` as a
+  # subquery (PostQuery#creator_hidden_condition), so the database computes
+  # the set and no id list of the site's size passes through Ruby.
+  def hidden_parts_for(viewer, now: Time.zone.now)
+    return nil if sees_everything?(viewer)
 
     signed_in = signed_in?(viewer)
     rules = signed_in ? CreatorUserRule.where(user_id: viewer.id).pluck(:creator_gallery_id, :post_id, :rule) : []
@@ -207,7 +227,7 @@ module CreatorVisibility
 
     narrowing = CreatorGallery.where(default_audience: %w[groups private]).or(CreatorGallery.where(id: blocked)).pluck(:id, :matrix_id)
     overriding = CreatorPostAudience.where(audience: %w[groups private]).where.not(creator_gallery_id: named).distinct.pluck(:creator_gallery_id)
-    return [] if narrowing.empty? && overriding.empty? && ruled_posts.empty?
+    return nil if narrowing.empty? && overriding.empty? && ruled_posts.empty?
 
     owned = signed_in ? CreatorGallery.where(user_id: viewer.id).pluck(:id, :matrix_id) : []
     hiding = narrowing - owned
@@ -219,11 +239,11 @@ module CreatorVisibility
 
     one_by_one = (ruled_posts + CreatorPostAudience.where(audience: "groups", creator_gallery_id: member_of - named).pluck(:post_id)).uniq
     overriding -= owned.map(&:first)
-    found = (hiding.empty? && overriding.empty?) ? [] : without_jit { Post.connection.select_values(hidden_sql(hiding, overriding, owned, blocked, member_of, one_by_one)) }.map(&:to_i)
+    sql = (hiding.empty? && overriding.empty?) ? nil : hidden_sql(hiding, overriding, owned, blocked, member_of, one_by_one)
     decided = Post.where(id: one_by_one).select(:id, :tag_string).find_in_batches(batch_size: BATCH_SIZE).flat_map do |posts|
       hidden_post_ids(posts, viewer)
     end
-    (found + decided).uniq.sort
+    { sql: sql, decided: decided.uniq.sort.freeze }.freeze
   end
 
   # Run a statement with Postgres's JIT compiler off, and put the setting
@@ -298,7 +318,11 @@ module CreatorVisibility
   end
 
   # The posts hidden from `viewer`, as a Set, computed once per request.
-  def hidden_ids(viewer) = memoized(:hidden, viewer) { hidden_post_ids_for(viewer).to_set }
+  def hidden_ids(viewer) = memoized(:hidden, viewer) { ids_of(hidden_parts(viewer)).to_set }
+
+  # #hidden_parts_for, computed once per request: the search's subquery and
+  # the id list share it.
+  def hidden_parts(viewer) = memoized(:hidden_parts, viewer) { hidden_parts_for(viewer) }
 
   # The gated posts `viewer` is let past the level gate, once per request.
   def widened_ids(viewer) = memoized(:widened, viewer) { widened_post_ids_for(viewer).to_set }

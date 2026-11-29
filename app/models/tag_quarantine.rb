@@ -132,9 +132,10 @@ class TagQuarantine < ApplicationRecord
         (banished_names.include?(name) && !TagBanishment.sees_banished_names?(user))
     end
 
-    # The ids of the posts the FLAGGED rule hides from `user`, for the
-    # query-level exclusion (PostQuery#hidden_post_metatags): one GIN `&&`
-    # pluck, once per request per viewer. Empty when nothing is flagged.
+    # The ids of the posts the FLAGGED rule hides from `user`: one GIN `&&`
+    # pluck, once per request per viewer. Empty when nothing is flagged. Not
+    # the search's: PostQuery#hidden_tags_condition has the database apply
+    # the names itself (2026-11-28), so this list never reaches a search.
     def hidden_post_ids_for(user)
       flagged = flagged_names
       return [] if flagged.empty?

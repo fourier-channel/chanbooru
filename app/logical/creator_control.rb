@@ -108,8 +108,7 @@ module CreatorControl
   end
 
   # Every post `user` controls, asked from the user's end -- the form
-  # query-level enforcement wants (an id list, as PostQuery#hidden_post_metatags
-  # carries).
+  # query-level enforcement wants (an id list).
   #
   # @return [Array<Integer>] sorted post ids
   def controlled_post_ids(user)

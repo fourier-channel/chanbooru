@@ -151,13 +151,15 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
       assert_equal 1, count_for(@fan, "id:#{@grouped.id}")
     end
 
-    # One viewer's count is never served to another: the term is in the AST,
-    # so it is in the count cache key.
+    # One viewer's count is never served to another: the creator-hidden set
+    # is a subquery in the row filter (PostQuery#creator_hidden_condition),
+    # whose digest leads the count cache key.
     should "give two viewers who see different posts different count cache keys" do
-      key = ->(user) { PostQuery.normalize("cvtest", current_user: user).with_implicit_metatags.count_cache_key }
+      query = ->(user) { PostQuery.normalize("cvtest", current_user: user).with_implicit_metatags }
 
-      assert_not_equal key.call(@stranger), key.call(@fan)
-      assert_includes key.call(@stranger), @grouped.id.to_s
+      assert_not_equal query.call(@stranger).count_cache_key, query.call(@fan).count_cache_key
+      assert_includes query.call(@stranger).hidden_tags_condition, "creator_hidden"
+      assert_not_equal query.call(@stranger).hidden_tags_condition, query.call(@fan).hidden_tags_condition
     end
 
     # The hidden-post term is a long id list, rendered as one array literal
