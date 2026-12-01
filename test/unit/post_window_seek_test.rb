@@ -133,6 +133,23 @@ class PostWindowSeekTest < ActiveSupport::TestCase
       end
     end
 
+    # The seek must be an index condition, not a filter: as a filter the
+    # scan starts at the head of the sort and reads every row before the
+    # cursor (7-8 s a million posts deep on production, 2026-12-01).
+    should "start the posted seek at the cursor in the (source_created_at, id) index" do
+      seek = Seek.parse("posted", Seek.mint(@posts[3], "posted"), direction: :forward)
+      sql = page("posted", seek, 6).to_sql
+      plan = Post.transaction do
+        Post.connection.execute("SET LOCAL enable_seqscan = off")
+        Post.connection.execute("SET LOCAL enable_bitmapscan = off")
+        Post.connection.execute("SET LOCAL enable_sort = off")
+        Post.connection.select_values("EXPLAIN #{sql}").join("\n")
+      end
+      assert_match(/Index Scan using index_posts_on_source_created_at_and_id_desc/, plan)
+      cond = plan.lines.grep(/Index Cond/).join
+      assert_match(/source_created_at/, cond, "the cursor bounds the index scan:\n#{plan}")
+    end
+
     should "refuse a place where there is no order to keep one" do
       assert_raises(PostNeighbors::NoPlace) { Seek.parse(:none, "5~1", direction: :forward) }
       assert_raises(PostNeighbors::NoPlace) { Seek.head(:none) }

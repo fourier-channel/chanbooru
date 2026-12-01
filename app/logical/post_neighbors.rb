@@ -239,15 +239,21 @@ class PostNeighbors
 
     # When the seek runs descending, "past the cursor" means a smaller key (or
     # an equal key and a smaller id); ascending is the mirror.
+    #
+    # One row comparison, (key, id) against the cursor's: the same rows as
+    # "key < k OR (key = k AND id < i)", but the planner can START a
+    # (key, id) index scan at it. The OR form was only a filter: every seek
+    # walked the index from the head of the sort and threw away each row
+    # before the cursor -- 805k buffers and 7-8 s for a post a million deep
+    # on production (2026-12-01), against 0.5-38 ms for this form.
     def predicate
       op = ((spec.dir == :desc) == (direction == :forward)) ? "<" : ">"
       id_op = inclusive ? "#{op}=" : op
       return ["posts.id #{id_op} ?", id] if id_sort?
 
-      col = spec.column
       # A timestamp key is rebuilt from its microseconds in SQL, exactly.
       val = spec.time ? "(TIMESTAMP 'epoch' + ? * INTERVAL '1 microsecond')" : "?"
-      ["#{col} #{op} #{val} OR (#{col} = #{val} AND posts.id #{id_op} ?)", key, key, id]
+      ["(#{spec.column}, posts.id) #{id_op} (#{val}, ?)", key, id]
     end
   end
 
