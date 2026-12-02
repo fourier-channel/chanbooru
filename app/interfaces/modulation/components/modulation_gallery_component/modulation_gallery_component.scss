@@ -23,6 +23,13 @@
   // so nothing below it moves (no-forced-reflow), and its blocklist and
   // session strip open from it as before.
   #top.modnav { position: sticky; top: 0; z-index: 30; }
+
+  // The reset (base/010_reset) pins html and body to height: 100%, so body
+  // ends one screen down. Sticky stops at its containing block's end, so on
+  // a phone, where the page scrolls rather than the fitted grid, the header
+  // left after one screen. Let this page's body grow with its posts.
+  height: auto;
+  min-height: 100%;
 }
 
 .modgal {
