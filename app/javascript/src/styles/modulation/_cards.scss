@@ -91,7 +91,7 @@
       box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
       border-color: var(--mod-active-fg);
 
-      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out infinite; }
+      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
     }
   }
   .modgal-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }

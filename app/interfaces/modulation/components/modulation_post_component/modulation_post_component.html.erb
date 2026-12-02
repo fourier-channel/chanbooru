@@ -55,6 +55,10 @@
         keyboard, the wheel, a swipe, and the phone layout without flanks. %>
     <div class="mod-flank-pool" data-region="flank-pool" hidden></div>
     <div class="mod-flank-status" data-region="flank-status" role="status" aria-live="polite"></div>
+    <%# The wheel's switch, the hero band's control (Developer, 2026-12-02):
+        off, the wheel scrolls the page over the stage too; on, it walks the
+        posts. Outside the centre and the flanks, so a step never replaces it. %>
+    <%= render "modulation/wheel_toggle", wheel: payload[:settings].to_h["wheel_scroll"].to_s.truthy?, label: "Walk the posts with the mouse wheel", target: "the posts", act: "stage-wheel" %>
   </section>
 
   <nav class="mod-actions" data-region="actions"></nav>
@@ -1613,19 +1617,31 @@
     stage.addEventListener("touchend", e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; tx = null; if (Math.abs(dx) > 45) navigate(dx < 0 ? "next" : "prev"); });
 
     // The wheel walks the axis like the arrows: one notch, one post, by
-    // Technetium's rule (fourier_wheel_step.js, on window for this script).
-    // Over the stage only, and it does not scroll the page there -- the tags
-    // and comments below still scroll everywhere else. The fullscreen viewer
-    // keeps its own wheel, which zooms.
+    // Technetium's rule (fourier_wheel_step.js, on window for this script)
+    // -- once the viewer turns it on with the stage's wheel switch, the hero
+    // band's control (Developer, 2026-12-02). Off, there is no listener and
+    // the wheel scrolls the page here as anywhere. On, over the stage only,
+    // and it never scrolls the page there, even past the last post -- the
+    // tags and comments below still scroll everywhere else. The fullscreen
+    // viewer keeps its own wheel, which zooms. The setting is the viewer's
+    // one wheel_scroll, shared with the band and the posts grid.
     let wheelState = null;
-    stage.addEventListener("wheel", e => {
+    function onStageWheel(e) {
       const W = window.FourierWheel;
       if (!W || lbOpen) return;
       e.preventDefault();
       const r = W.wheelStep(wheelState || W.WHEEL_IDLE, { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, t: e.timeStamp });
       wheelState = r.state;
       if (r.step) navigate(r.step > 0 ? "next" : "prev");
-    }, { passive: false });
+    }
+    const armStageWheel = () => { wheelState = null; stage.addEventListener("wheel", onStageWheel, { passive: false }); };
+    const disarmStageWheel = () => stage.removeEventListener("wheel", onStageWheel);
+    const stageWheelBtn = stage.querySelector("[data-act='stage-wheel']");
+    if (stageWheelBtn && stageWheelBtn.getAttribute("aria-checked") === "true") armStageWheel();
+    if (stageWheelBtn) stageWheelBtn.addEventListener("click", () => {
+      const T = window.FourierWheelToggle;
+      if (T) T.flipWheelToggle(stageWheelBtn, { arm: armStageWheel, disarm: disarmStageWheel });
+    });
 
     window.addEventListener("popstate", () => {
       const m = location.pathname.match(/\/posts\/(\d+)/); if (!m) return;

@@ -19,11 +19,15 @@
 // and its fix, and a Retry. Nothing is retried by itself.
 import { GalleryWindow } from "./gallery_window_model";
 import { WHEEL_IDLE, wheelStep } from "../../../javascript/src/javascripts/fourier_wheel_step";
+import { flipWheelToggle } from "../../../javascript/src/javascripts/wheel_toggle";
 
 // How long the blocklist engine may take to start before the page says so.
 const ENGINE_WAIT_MS = 5000;
 // How long the wheel's address update waits for the wheel to rest.
 const WHEEL_ADDRESS_MS = 250;
+// A wheel step's glide: the cards slide one row into place, then stop.
+const GLIDE_MS = 170;
+const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function showEmpty(gallery, which) {
   gallery.querySelectorAll(".modgal-empty--blocked, .modgal-empty--capped").forEach((el) => {
@@ -438,9 +442,11 @@ function bootWindow(grid, gallery) {
         setAddress(how);
         // The pager and the keys set a new top left: put it in view. The
         // pager sits under the grid, so on a phone or in a short panel the
-        // box would otherwise land above the screen. The wheel steps only
-        // with the grid's edge in view and is left alone.
-        if (grid.getBoundingClientRect().top < 0) { grid.scrollIntoView({ block: "start", behavior: "instant" }); }
+        // box would otherwise land above the screen, or under the sticky
+        // search (the grid's scroll-margin-top clears it). The wheel steps
+        // only with the grid's edge in view and is left alone.
+        const dock = gallery.querySelector(".modgal-top")?.getBoundingClientRect().bottom ?? 0;
+        if (grid.getBoundingClientRect().top < dock - 1) { grid.scrollIntoView({ block: "start", behavior: "instant" }); }
       }
       releaseHeight();
     } else if (answer === "fetch") {
@@ -518,11 +524,45 @@ function bootWindow(grid, gallery) {
     act(link.dataset.windowGo);
   });
 
-  // The wheel steps a row per notch (Technetium's rule, fourier_wheel_step
-  // .js) only while the grid's edge in that direction is in view and a step
-  // is possible there; otherwise the page scrolls as it always does. A
-  // touch screen has the pager.
-  grid.addEventListener("wheel", (event) => {
+  // THE ROW GLIDE (Developer, 2026-12-02: the step was a jump). After a
+  // wheel step lands, the cards now in the box start one row back -- where
+  // they were -- and slide into place: one transform animation per card,
+  // GLIDE_MS, ease-out, finite, on the compositor. The pitch is read before
+  // the step writes anything, so no layout is forced. A step during a glide
+  // cancels it and starts its own; reduced motion has none.
+  let glides = [];
+  const searchDock = gallery.querySelector(".modgal-top");
+  function pitchOf() {
+    const card = grid.querySelector(".modgal-card:not(.is-off):not(.blacklisted-hidden)");
+    if (!card) { return 0; }
+    return card.getBoundingClientRect().height + (parseFloat(getComputedStyle(grid).rowGap) || 0);
+  }
+  function glide(dir, pitch) {
+    glides.forEach((a) => a.cancel());
+    glides = [];
+    if (!pitch || lessMotion.matches) { grid.classList.remove("is-gliding"); return; }
+    grid.classList.add("is-gliding");
+    const from = `translateY(${dir * pitch}px)`;
+    grid.querySelectorAll(".modgal-card:not(.is-off)").forEach((card) => {
+      glides.push(card.animate([{ transform: from }, { transform: "none" }], { duration: GLIDE_MS, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)" }));
+    });
+    const these = glides;
+    Promise.all(these.map((a) => a.finished)).then(() => {
+      if (glides === these) { grid.classList.remove("is-gliding"); glides = []; }
+    }, () => null); // a cancelled glide: the next one has the cards
+  }
+
+  // THE WHEEL (Developer, 2026-12-02: the hero band's toggle on every
+  // surface where the wheel moves a strip). Off -- the default -- there is
+  // NO listener: the wheel is the page's, and the browser never waits on
+  // this script before a scroll. On, the wheel steps a row per notch
+  // (Technetium's rule, fourier_wheel_step.js) once the grid's edge in that
+  // direction is in view below the sticky search; until then the page
+  // scrolls to it. With the edge in view the grid OWNS the wheel: at the
+  // end of the results it stops there and the page does not take over and
+  // slide the header away. Going back at the start of the results, the page
+  // scrolls up to the tags above the grid. A touch screen has the pager.
+  function onWheel(event) {
     // Ctrl+wheel and a trackpad pinch (a ctrlKey wheel) are the browser's
     // zoom; Cmd and Alt are the system's. None of them steps the box.
     if (!started || event.ctrlKey || event.metaKey || event.altKey) { return; }
@@ -530,17 +570,40 @@ function bootWindow(grid, gallery) {
     wheelState = r.state;
     if (!r.step) { if (wheelOwned) { event.preventDefault(); } return; }
     const rect = grid.getBoundingClientRect();
+    const dock = searchDock ? searchDock.getBoundingClientRect().bottom : 0;
     const forward = r.step > 0;
-    const edge = forward ? rect.bottom <= window.innerHeight : rect.top >= 0;
-    if (!edge || busy()) { wheelOwned = false; return; }
+    const edge = forward ? rect.bottom <= window.innerHeight + 1 : rect.top >= dock - 1;
+    if (!edge) { wheelOwned = false; return; }
+    event.preventDefault();
+    wheelOwned = true;
+    if (busy()) { return; }
+    const pitch = pitchOf();
     const before = model.anchorId;
     model.beginAction();
     const answer = model.move(forward ? "rowNext" : "rowPrev", columns());
-    wheelOwned = answer === "moved" || answer === "fetch";
-    if (wheelOwned) { event.preventDefault(); }
+    if (answer === "start" && window.scrollY > 0) {
+      // Back past the first row: the page has the tags above, so it scrolls.
+      wheelOwned = false;
+      window.scrollBy({ top: -Math.min(window.scrollY, window.innerHeight / 3), behavior: "smooth" });
+      return;
+    }
     if (answer === "moved" && model.anchorId === before) { return; }
-    if (wheelOwned) { landed(answer, "replace"); }
-  }, { passive: false });
+    // At the end the wheel stays held and nothing is said again per notch.
+    if (answer !== "moved" && answer !== "fetch") { return; }
+    landed(answer, "replace");
+    if (answer === "moved") { glide(forward ? 1 : -1, pitch); }
+  }
+  const toggle = gallery.querySelector('.modland-wheel-toggle[data-act="grid-wheel"]');
+  function armWheel() {
+    wheelState = WHEEL_IDLE;
+    wheelOwned = false;
+    grid.addEventListener("wheel", onWheel, { passive: false });
+  }
+  function disarmWheel() {
+    grid.removeEventListener("wheel", onWheel);
+  }
+  if (toggle?.getAttribute("aria-checked") === "true") { armWheel(); }
+  toggle?.addEventListener("click", () => flipWheelToggle(toggle, { arm: armWheel, disarm: disarmWheel }));
 
   window.addEventListener("pagehide", flushWheelAddress);
 
@@ -572,7 +635,28 @@ function bootWindow(grid, gallery) {
   });
 }
 
+// The sticky header's and search's heights, for the stylesheet: where the
+// search sticks (--modgal-stick) and the room the grid's box is fitted to
+// (--modgal-top-h). Read from ResizeObserver entries, which carry the sizes
+// already laid out, so this forces no layout of its own and runs only when
+// either box changes size (the burger opening, the boards wrapping).
+function stick(gallery) {
+  const head = document.querySelector("#top.modnav");
+  const top = gallery.querySelector(".modgal-top");
+  if (!head || !top || !window.ResizeObserver) { return; }
+  const names = new Map([[head, "--modgal-stick"], [top, "--modgal-top-h"]]);
+  const watch = new ResizeObserver((entries) => {
+    entries.forEach((e) => {
+      const h = e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height;
+      gallery.style.setProperty(names.get(e.target), `${Math.round(h)}px`);
+    });
+  });
+  names.forEach((_, el) => watch.observe(el, { box: "border-box" }));
+}
+
 function boot() {
+  const shell = document.querySelector(".modgal");
+  if (shell && !shell.dataset.stuck) { shell.dataset.stuck = "1"; stick(shell); }
   const grid = document.querySelector(".modgal-grid");
   if (!grid || grid.dataset.windowBooted) { return; }
   grid.dataset.windowBooted = "1";

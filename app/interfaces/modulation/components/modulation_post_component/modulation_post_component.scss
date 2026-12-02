@@ -1,5 +1,6 @@
 @use "../../../../javascript/src/styles/modulation/stage" as *;
 @use "../../../../javascript/src/styles/modulation/pill" as *;
+@use "../../../../javascript/src/styles/modulation/wheel_toggle" as *;
 
 // Modulation's drawing (app/interfaces/modulation): every rule below is
 // scoped to body[data-preset="modulation"], so another interface's page
@@ -166,6 +167,11 @@
   // The status line's containing block. Nothing else in the stage is
   // positioned against it: the flank rows sit in their own columns.
   .mod-stage { position: relative; }
+
+  // The wheel's switch (modulation/_wheel_toggle): the hero band's box, at
+  // the stage's foot on the left, over the previous flank's lower corner.
+  @include mod-wheel-toggle;
+  .mod-stage > .modland-wheel-toggle { position: absolute; left: 0.4rem; bottom: 0.4rem; z-index: 7; }
 
   // The flank candidates' pool: elements for the blocklist engine to mark,
   // never drawn (the hidden attribute says so too).
@@ -693,7 +699,7 @@
       box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
       border-color: var(--mod-active-fg);
 
-      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out infinite; }
+      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
     }
   }
 
@@ -1122,10 +1128,16 @@
 // hype tag moves identically here and in Technetium. This file only decides
 // which element wears it.
 //
-// Both tracks obey the standing infinite-animation rule -- transform and
-// opacity only. The sparkle is a STATIC gradient on a pseudo-element whose
-// opacity animates, which is the shape that took the lamp incident from 45% of
-// a core to 5%. No box-shadow, no filter.
+// Both tracks ENDED (Developer, 2026-12-02: no infinite animations, every
+// motion reaches an end): four jiggles and four glints, then the pill rests,
+// glint lit; the spin under the pointer is three tumbles, then it rests until
+// the pointer leaves and the wind-down plays. A pointer left on a /posts card
+// kept the tag popup's hyped pill jiggling forever, 31% of a core in Firefox
+// against 1% stopped. Both tracks are transform and opacity only. The
+// sparkle is a STATIC gradient on a pseudo-element whose opacity animates,
+// which is the shape that took the lamp incident from 45% of a core to 5%.
+// No box-shadow, no filter, and no will-change: the running animation gets
+// its layer, the resting pill needs none.
 // THIS BLOCK IS NOT NESTED UNDER `.modulation`, and that is load-bearing to
 // get wrong. It compiles to a BARE `.mod-pill--hype` (0,1,0), while the pill's
 // own rules compile to `.modulation .mod-pill` (0,2,0) and beat it. Measured
@@ -1136,8 +1148,7 @@
 // specificity rather than on what order a future edit leaves the file in.
 .mod-pill--hype {
   position: relative;
-  animation: mod-hype-move var(--mod-hype-period) ease-in-out infinite;
-  will-change: transform;
+  animation: mod-hype-move var(--mod-hype-period) ease-in-out 4;
   &::before { display: none; }
 
   // ORANGE, WHATEVER BUCKET IT FELL IN (operator, 2026-09-19: "showing up in
@@ -1173,8 +1184,8 @@
   }
 
   // THREE STATES, ONE ANIMATION AT A TIME, ALL CLASSES. Dormant jiggles
-  // (above). Spinning tumbles on every axis for as long as the script keeps
-  // the class on -- NOT :hover: a pill rotating in 3D leaves its own hit
+  // (above). Spinning tumbles on every axis while the script keeps the class
+  // on, three turns at most -- NOT :hover: a pill rotating in 3D leaves its own hit
   // region twice a turn, so :hover flickered, and each flicker rewrote
   // `animation`, which restarts it (operator, 2026-09-19: "constantly reset
   // every time the mouse moves 1 pixel"). Winding down is one finite tumble,
@@ -1186,7 +1197,7 @@
   }
 
   &.is-spinning {
-    animation: mod-hype-spin var(--mod-hype-spin-period) linear infinite;
+    animation: mod-hype-spin var(--mod-hype-spin-period) linear 3;
   }
 
   &::after {
@@ -1200,7 +1211,7 @@
     background:
       linear-gradient(to bottom, transparent 42%, currentcolor 42%, currentcolor 58%, transparent 58%),
       linear-gradient(to right, transparent 42%, currentcolor 42%, currentcolor 58%, transparent 58%);
-    animation: mod-hype-sparkle var(--mod-hype-period) ease-in-out infinite;
+    animation: mod-hype-sparkle var(--mod-hype-period) ease-in-out 4;
   }
 }
 

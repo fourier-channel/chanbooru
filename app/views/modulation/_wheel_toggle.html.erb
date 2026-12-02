@@ -1,0 +1,19 @@
+<%# THE WHEEL TOGGLE, one definition for every surface where the mouse wheel
+    moves a strip or a panel: the hero band (landing/_belt_controls), the
+    posts grid and the post stage (Developer, 2026-12-02: "the same toggle
+    designed for the hero band carousel"). Its look is
+    styles/modulation/_wheel_toggle.scss, its state wheel_toggle.js.
+
+    wheel:  the viewer's ModulationSetting.wheel_scroll
+    label:  the switch's accessible name
+    target: what the wheel moves when on, for the title ("this band")
+    act:    the data-act its surface's click handler reads %>
+<% act = local_assigns.fetch(:act, "wheel") %>
+<button type="button" class="modland-wheel-toggle" data-act="<%= act %>" role="switch"
+        aria-checked="<%= wheel %>" aria-label="<%= label %>" data-wheel-target="<%= target %>"
+        title="<%= wheel ? "Mouse wheel: scroll the page" : "Mouse wheel: scroll #{target}" %>">
+  <svg class="modland-wheel-mouse" viewBox="0 0 16 22" aria-hidden="true">
+    <rect class="modland-wheel-body" x="1.5" y="1.5" width="13" height="19" rx="6.5" />
+    <line class="modland-wheel-notch" x1="8" y1="5" x2="8" y2="9" />
+  </svg>
+</button>

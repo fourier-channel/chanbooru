@@ -26,6 +26,19 @@ class ModulationPostComponentTest < ViewComponent::TestCase
     assert_includes(page.find(".mod-stage-center")["style"].to_s, "--mod-bw:123;--mod-bh:45", "the stage was not sized from the surface's media box; fix: the template sizes .mod-stage-center from payload[:media][:box]")
   end
 
+  should "draw the stage's wheel toggle from the payload's settings, off unless the viewer turned it on" do
+    member = create(:user)
+    post = as(member) { create(:post, tag_string: "pcomp") }
+    [[nil, "false"], [{ "wheel_scroll" => true }, "true"]].each do |settings, checked|
+      surface = PostSurface.new(post: post, viewer: member, request: vc_test_request, session: vc_test_request.session)
+      surface.stubs(:payload).returns({ id: post.id, media: { kind: "image" }, settings: settings })
+
+      CurrentUser.scoped(member) { render_inline(ModulationPostComponent.new(surface: surface)) }
+
+      assert_css(".mod-stage > button.modland-wheel-toggle[data-act='stage-wheel'][role='switch'][aria-checked='#{checked}']", visible: :all)
+    end
+  end
+
   should "mark the picture it builds for the error card, which matches the marker and not the interface's class" do
     source = Rails.root.join(FILES.last).read
     built = source.scan(/<(?:img|video) class="mod-image"[^>]*>/)

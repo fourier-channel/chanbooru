@@ -1,6 +1,7 @@
 import Notice from "../../../javascript/src/javascripts/notice";
 import { WHEEL_IDLE, wheelStep } from "../../../javascript/src/javascripts/fourier_wheel_step";
 import CreatorLamps from "../../../javascript/src/javascripts/creator_lamps";
+import { setWheelToggle, saveWheelSetting } from "../../../javascript/src/javascripts/wheel_toggle";
 import { cellView } from "../../../javascript/src/javascripts/post_view";
 
 // The landing carousel, built on the post view's stage.
@@ -1796,8 +1797,7 @@ function initLanding(root) {
     const on = !root.classList.contains("is-wheel");
     root.classList.remove("is-charging", "is-popping");
     root.classList.toggle("is-wheel", on);
-    btn.setAttribute("aria-checked", String(on));
-    btn.title = on ? "Mouse wheel: scroll the page" : "Mouse wheel: scroll this band";
+    setWheelToggle(btn, on);
     const prev = root.querySelector(".modland-arrow--prev");
     const next = root.querySelector(".modland-arrow--next");
     if (prev) { prev.setAttribute("aria-label", on ? "Up: previous" : "Previous"); }
@@ -1808,7 +1808,7 @@ function initLanding(root) {
     } else {
       disarmWheel();
     }
-    saveSetting("wheel_scroll", on, "wheel scroll");
+    saveWheelSetting(on);
   }
 
   // Both arrows run each step; the first to finish moves the sequence on.

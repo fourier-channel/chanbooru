@@ -1,0 +1,42 @@
+// THE WHEEL TOGGLE'S LOOK, one definition for every surface that carries it
+// (modulation/_wheel_toggle.html.erb): the hero band's small box with a
+// mouse in it (operator, 2026-11-01), whose wheel lights while the surface
+// has the wheel. Placement is each surface's own; this is everything else.
+// Its only motion is a 0.14s transition on hover and on the switch, which
+// ends.
+@mixin mod-wheel-toggle {
+  .modland-wheel-toggle {
+    appearance: none;
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--mod-line);
+    border-radius: var(--mod-radius-sm);
+    background: color-mix(in srgb, var(--mod-surface) 72%, transparent);
+    color: var(--mod-ink-dim);
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+
+    &:hover, &:focus-visible { opacity: 1; color: var(--mod-accent); border-color: var(--mod-accent); }
+
+    &[aria-checked="true"] {
+      opacity: 0.9;
+      color: var(--mod-ink);
+      border-color: color-mix(in srgb, var(--orange-3) 60%, transparent);
+
+      .modland-wheel-notch { stroke: var(--orange-3); }
+    }
+  }
+
+  .modland-wheel-mouse {
+    width: 0.8rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+}

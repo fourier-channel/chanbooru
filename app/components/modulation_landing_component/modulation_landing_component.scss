@@ -1,5 +1,6 @@
 @use "../../javascript/src/styles/modulation/stage" as *;
 @use "../../javascript/src/styles/modulation/pill" as *;
+@use "../../javascript/src/styles/modulation/wheel_toggle" as *;
 
 // The landing page. Same surfaces, radii and mono labels as everything else --
 // a stranger's first screen should look like the site they are about to enter.
@@ -339,44 +340,14 @@
   // THE WHEEL TOGGLE: a small box at the band's bottom left, below the
   // previous arrow, in the credit line's empty margin -- clear of the
   // resume pill (top left) and of everything a gallery puts at its top
-  // right. Its mouse's wheel lights when the band has the wheel.
+  // right. Its look is the shared one (modulation/_wheel_toggle.scss).
+  @include mod-wheel-toggle;
+
   .modland-wheel-toggle {
     position: absolute;
     left: 0.4rem;
     bottom: 0.15rem;
     z-index: 13;
-    appearance: none;
-    width: 1.9rem;
-    height: 1.9rem;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--mod-line);
-    border-radius: var(--mod-radius-sm);
-    background: color-mix(in srgb, var(--mod-surface) 72%, transparent);
-    color: var(--mod-ink-dim);
-    cursor: pointer;
-    opacity: 0.6;
-    transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-
-    &:hover, &:focus-visible { opacity: 1; color: var(--mod-accent); border-color: var(--mod-accent); }
-
-    &[aria-checked="true"] {
-      opacity: 0.9;
-      color: var(--mod-ink);
-      border-color: color-mix(in srgb, var(--orange-3) 60%, transparent);
-
-      .modland-wheel-notch { stroke: var(--orange-3); }
-    }
-  }
-
-  .modland-wheel-mouse {
-    width: 0.8rem;
-    height: 1.1rem;
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
   }
 
   // ON: the arrows glow, and once charged read Up and Down.
@@ -606,7 +577,7 @@
       box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
       border-color: var(--mod-active-fg);
 
-      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out infinite; }
+      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
     }
   }
 

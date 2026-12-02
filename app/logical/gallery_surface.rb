@@ -121,6 +121,13 @@ class GallerySurface
     @active_sort ||= post_set.post_query.find_metatag(:order).presence&.downcase || settings["gallery_sort"]
   end
 
+  # The wheel toggle's state (ModulationSetting.wheel_scroll), one setting
+  # for every surface where the wheel moves a strip: off, the wheel is the
+  # page's; on, it steps the grid a row at a time.
+  def wheel_scroll?
+    settings["wheel_scroll"].to_s.truthy?
+  end
+
   def initial_view
     ModulationSetting::GALLERY_VIEWS.include?(settings["gallery_view"]) ? settings["gallery_view"] : "unitag"
   end

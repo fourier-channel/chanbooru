@@ -214,14 +214,19 @@
     min-width: 0;
   }
 
+  // THE ROW WRAPS, it never scrolls (Developer, 2026-12-02: nothing is ever
+  // hidden behind the blocklist, at any width). It used to be overflow-x: auto
+  // with the scrollbar hidden, so an Owner's eleven pills (980px) in the
+  // 865px the capped bar leaves them scrolled silently under the corner --
+  // and the pill that went under was Manage Session, the one the session
+  // rulings say must always be readable. One row when they fit (the 2026-09-06
+  // ruling's point: no second row for what fits in one), a second when they
+  // do not.
   .modnav-links {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar { display: none; }
   }
 
   .modnav-pill {

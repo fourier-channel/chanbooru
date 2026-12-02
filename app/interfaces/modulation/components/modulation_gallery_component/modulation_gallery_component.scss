@@ -1,5 +1,6 @@
 @use "../../../../javascript/src/styles/modulation/pill" as *;
 @use "../../../../javascript/src/styles/modulation/cards" as *;
+@use "../../../../javascript/src/styles/modulation/wheel_toggle" as *;
 
 // Modulation's drawing (app/interfaces/modulation): every rule below is
 // scoped to body[data-preset="modulation"], so another interface's page
@@ -15,6 +16,13 @@
 &:has(.modgal) {
   #sidebar { display: none; }
   #content { max-width: none; }
+
+  // THE HEADER STAYS IN VIEW while the posts are browsed (Developer,
+  // 2026-12-02: "browsing never needs to scroll out of view of the headers
+  // and search options"). Sticky, not fixed: it keeps its place in the flow,
+  // so nothing below it moves (no-forced-reflow), and its blocklist and
+  // session strip open from it as before.
+  #top.modnav { position: sticky; top: 0; z-index: 30; }
 }
 
 .modgal {
@@ -35,6 +43,27 @@
   color: var(--mod-ink);
 
   *, *::before, *::after { box-sizing: border-box; }
+
+  // THE SEARCH STAYS IN VIEW, under the sticky header: the search, sort and
+  // boards (or the sign-in line). --modgal-stick is the header's height and
+  // --modgal-top-h this block's, both written by gallery_window.js from a
+  // ResizeObserver (no layout read of its own). Opaque, the header's own
+  // surface, so a post scrolled under it never shows through. The negative
+  // margin takes back the column's gap above it, so its own padding is the
+  // room between the header and the search.
+  .modgal-top {
+    position: sticky;
+    top: var(--modgal-stick, 0);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: -1rem;
+    padding-block: 1rem 0.75rem;
+    background: var(--mod-surface, var(--body-background-color));
+
+    .modgal-search, .modgal-signin { padding-top: 0; }
+  }
 
   // --- search bar (primary control) --------------------------------------
   // Signed out, the search bar's place holds one line on how to sign in.
@@ -225,6 +254,37 @@
   // One copy for the gallery and every strip: modulation/_cards.scss.
   @include modulation-cards(".modgal-grid");
 
+  // THE BOX FITS THE ROOM LEFT (Developer, 2026-12-02): from 640px up the
+  // grid is as wide as lets its whole box -- 20 square cards, 4 rows of 5 or
+  // 5 rows of 4 -- sit between the sticky search and the pager without the
+  // page scrolling, capped at the column. A short window gets smaller
+  // thumbnails, never a box cut off at the bottom. 4.5rem is the pager and
+  // its status line under the grid. Below 640px (two columns, a phone) the
+  // box is ten rows and the page scrolls as before.
+  @media (width >= 640px) {
+    .modgal-grid {
+      --modgal-rows: 5;
+      --modgal-cols: 4;
+      --modgal-gap: 0.6rem;
+
+      width: min(100%, calc((100dvh - var(--modgal-stick, 0px) - var(--modgal-top-h, 0px) - 4.5rem - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
+      align-self: center;
+    }
+  }
+
+  @media (width >= 1024px) {
+    .modgal-grid { --modgal-rows: 4; --modgal-cols: 5; }
+  }
+
+  // THE ROW GLIDE: while a wheel step's cards slide into place
+  // (gallery_window.js glide(), 170ms, finite) the grid clips them to its own
+  // box, so the row coming in does not draw over the pager.
+  .modgal-grid.is-gliding { overflow: clip; }
+
+  // A jump to the grid (the pager, the keys) lands it below the sticky
+  // header and search, not under them.
+  .modgal-grid { scroll-margin-top: calc(var(--modgal-stick, 0px) + var(--modgal-top-h, 0px)); }
+
   .modgal-empty-hint { display: block; color: var(--mod-ink-dim); margin-top: 0.35rem; }
 
   // The hover tag panel. pointer-events: none is load-bearing -- the popup
@@ -285,8 +345,21 @@
 
   // --- pager -------------------------------------------------------------
   .modgal-pager {
+    position: relative;
     display: flex; align-items: center; justify-content: center; gap: 1rem;
     padding-top: 0.5rem;
+  }
+
+  // The wheel toggle, the hero band's (modulation/_wheel_toggle.scss), at
+  // the pager's left end: under the grid's bottom-left corner, where the
+  // band keeps it, and out of the centred pager's flow so prev and next do
+  // not move.
+  @include mod-wheel-toggle;
+
+  .modgal-pager .modland-wheel-toggle {
+    position: absolute;
+    left: 0;
+    bottom: 0;
   }
 
   .modgal-page {

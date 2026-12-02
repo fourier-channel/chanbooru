@@ -52,6 +52,27 @@ class ModulationGalleryComponentTest < ViewComponent::TestCase
     assert_no_css(".modgal-grid")
   end
 
+  # The wheel toggle (Developer, 2026-12-02): the hero band's control on the
+  # posts grid, off until the viewer turns it on, one setting for every surface.
+  context "the grid's wheel toggle" do
+    should "leave the wheel to the page by default" do
+      draw("gcomp")
+      assert_css(".modgal-pager > button.modland-wheel-toggle[data-act='grid-wheel'][role='switch'][aria-checked='false'][data-wheel-target='the posts']")
+      assert_css(".modgal-top form", count: 1)
+    end
+
+    should "draw it on for a viewer who turned the wheel on anywhere" do
+      ModulationSetting.create!(user: @member, wheel_scroll: true)
+      draw("gcomp")
+      assert_css(".modgal-pager > button.modland-wheel-toggle[data-act='grid-wheel'][aria-checked='true'][title='Mouse wheel: scroll the page']")
+    end
+
+    should "draw none where there are no posts to step" do
+      draw("gcomp_nothing_here")
+      assert_no_css(".modland-wheel-toggle")
+    end
+  end
+
   should "say why an order:none search cannot page" do
     draw("gcomp order:none")
     assert_css(".modgal-window-status", text: /order:none has no order to page through. Fix: pick a sort/)
