@@ -79,12 +79,15 @@ class PasswordReveal
   # @param also [Array<Hash>] more secrets for the same link, each
   #   {label:, account:, password:} -- the Matrix password and its MXID. They
   #   are sealed, never set: setting them is the caller's.
+  # @param by [User, nil] the admin who pressed Reset password on the user's
+  #   edit page, logged as the reset's author; nil for the command line,
+  #   logged as the system.
   # @return [Issued]
   # @raise [Error] for a deleted account, a ttl that is not seconds, a token
   #   already in use, or a secret in `also` that is not one of ours.
   # @raise [Unavailable] if Redis does not answer or refuses; nothing was
   #   changed.
-  def reset!(user, also: [])
+  def reset!(user, also: [], by: nil)
     raise Error, "#{user.name} (##{user.id}) is a deleted account, which cannot sign in, so its password was not reset. Fix: undelete the account first, then run this again." if user.is_deleted?
 
     ttl = Integer(Danbooru.config.password_reveal_ttl.to_s, 10, exception: false)
@@ -110,7 +113,7 @@ class PasswordReveal
         # The way UserDeletion ends them; SessionLoader refuses any login that
         # is not active, so one already logged out is cut off as it stands.
         sessions = user.login_sessions.active.to_a.each(&:revoke!)
-        ModAction.log("reset user ##{user.id}'s password from the server's command line", :user_password_reset, subject: user, user: User.system)
+        ModAction.log("reset user ##{user.id}'s password #{by ? "from the admin page" : "from the server's command line"}", :user_password_reset, subject: user, user: by || User.system)
         sessions.size
       end
       set = true

@@ -166,6 +166,17 @@ class PasswordRevealTest < ActiveSupport::TestCase
     end
   end
 
+  context "reset! from the admin page" do
+    should "log the admin who pressed it, and where" do
+      admin = create(:admin_user)
+      @reveal.reset!(@user, by: admin)
+      action = ModAction.user_password_reset.sole
+
+      assert_equal(admin, action.creator)
+      assert_match(/admin page/, action.description)
+    end
+  end
+
   context "reveal" do
     should "answer once, then nil" do
       issued = @reveal.reset!(@user)

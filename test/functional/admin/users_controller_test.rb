@@ -90,6 +90,71 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
+    # Account recovery's Reset password (PasswordReveal, in-process): the
+    # admin gets a one-time link and never the password.
+    context "reset password" do
+      setup do
+        @store = MockRedis.new
+        PasswordReveal.stubs(:redis).returns(@store)
+        @locked = create(:user, password: "old_password")
+      end
+
+      should "be offered to an admin, and not to a moderator" do
+        get_auth edit_admin_user_path(@locked), @admin
+        assert_select "#password-reset form input[type=submit][value='Reset password']", count: 1
+        assert_select "#password-reset-link", count: 0
+
+        get_auth edit_admin_user_path(@locked), @mod
+        assert_select "#password-reset", count: 0
+      end
+
+      should "set a new password, end the sessions and show the admin a one-time link, never the password" do
+        session = create(:login_session, user: @locked)
+        put_auth admin_user_path(@locked), @admin, params: { reset_password: "1" }
+
+        assert_response :success
+        assert_equal("no-store", response.headers["Cache-Control"])
+        assert_select "#password-reset-link", text: /Expires \d{4}-\d\d-\d\d \d\d:\d\d UTC/
+        assert_select "#password-reset-link", text: /Ended 1 booru login session/
+        assert_not(@locked.reload.authenticate_password("old_password"))
+        assert_equal("revoked", session.reload.status)
+        assert_equal(@admin, ModAction.user_password_reset.sole.creator)
+
+        body = response.body
+        link = css_select("#password-reset-link input").sole["value"]
+        token = Rack::Utils.parse_query(URI.parse(link).query).fetch("reveal")
+        payload = PasswordReveal.new(store: @store).reveal(token)
+        password = payload["secrets"].sole["password"]
+        assert(@locked.authenticate_password(password))
+        assert_not_includes(body, password)
+        assert_nil(PasswordReveal.new(store: @store).reveal(token))
+      end
+
+      should "refuse a moderator, changing nothing" do
+        put_auth admin_user_path(@locked), @mod, params: { reset_password: "1" }
+
+        assert_response 403
+        assert(@locked.reload.authenticate_password("old_password"))
+        assert_empty(@store.keys("password_reveal:*"))
+      end
+
+      should "refuse an admin for a moderator's account" do
+        put_auth admin_user_path(@mod), @admin, params: { reset_password: "1" }
+
+        assert_response 403
+        assert_empty(@store.keys("password_reveal:*"))
+      end
+
+      should "say why and change nothing for a deleted account" do
+        @locked.update!(is_deleted: true)
+        put_auth admin_user_path(@locked), @admin, params: { reset_password: "1" }
+
+        assert_redirected_to(edit_admin_user_path(@locked))
+        assert_match(/\ANot reset: .*deleted account/, flash[:notice])
+        assert_empty(@store.keys("password_reveal:*"))
+      end
+    end
+
     # Perks (CREATOR_TUNER.md sec 4.4): granted and revoked on this page by
     # an admin alone, each logged; a moderator who may promote sees no form.
     context "perks" do

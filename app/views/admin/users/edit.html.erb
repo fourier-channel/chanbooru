@@ -193,6 +193,45 @@
       to make sure they haven't been hacked and that it's not someone else trying to steal their account.</p>
 
       <div class="space-y-2">
+        <%# Fork: the reset bin/chanbooru-reset-password runs (PasswordReveal),
+            from here. Admin::UsersController#reset_password renders this page
+            with @issued once the password is set; the link is in that one
+            response only. %>
+        <div class="card-outlined p-2 space-y-2" id="password-reset">
+          <div class="flex items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="font-bold">Reset password</div>
+              <div class="fineprint max-w-360px">
+                Sets a new booru password and gives you a link that shows it to the person once. You see the link, never
+                the password. Every booru session of theirs ends.
+              </div>
+            </div>
+
+            <%= form_tag admin_user_path(@user), method: :put do %>
+              <%= hidden_field_tag :reset_password, "1", id: nil %>
+              <%= submit_tag "Reset password", class: "button-danger h-fit", "data-confirm": "Reset #{@user.name}'s password? The current one stops working and every booru session of theirs ends." %>
+            <% end %>
+          </div>
+
+          <% if @issued %>
+            <div class="space-y-1" id="password-reset-link">
+              <div>One-time link for <%= @user.name %>:</div>
+              <%= text_field_tag :reveal_link, @reveal_link, readonly: true, id: nil, class: "w-full", "aria-label": "One-time link" %>
+              <div class="fineprint">
+                Expires <%= @issued.expires_at.strftime("%Y-%m-%d %H:%M UTC") %> (in <%= distance_of_time_in_words(Time.now.utc, @issued.expires_at) %>).
+                Ended <%= @issued.sessions_ended %> booru login session(s).
+                Send it privately (a direct message, never a room). It shows the password once, then stops working.
+              </div>
+              <% if @user.totp.present? %>
+                <div class="fineprint">2FA is on for this account; signing in still needs its authenticator code or a backup code.</div>
+              <% end %>
+              <% if @user.api_keys.exists? %>
+                <div class="fineprint">Its <%= @user.api_keys.count %> API key(s) still work; remove them on its API keys page if the account was taken over.</div>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+
         <%# Fork: 41chan keeps no email addresses (operator, 2026-11-07), so neither card that needs one is shown. %>
         <% unless Danbooru.config.retired_sections.include?("emails") %>
         <div class="card-outlined p-2 flex items-center justify-between gap-4">
