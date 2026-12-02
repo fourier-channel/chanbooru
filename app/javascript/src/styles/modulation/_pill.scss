@@ -90,15 +90,16 @@
   .mod-pill-dot--manual { background: var(--mod-lamp-manual); opacity: 1; }
 
   // The swirl: a conic gradient painted once and ROTATED, transform-only.
-  // Three turns and it rests as the half-and-half it is under reduced motion
+  // One turn and it rests as the half-and-half it is under reduced motion
   // (Developer, 2026-12-02: no infinite animations, every motion ends). A
-  // gallery of these turning forever idled 44% of a core in Firefox. No
-  // will-change: the running animation gets its layer, the resting dot needs
-  // none.
+  // gallery of these turning forever idled 44% of a core in Firefox; three
+  // turns made every tag popup open with about 8 s near a full core (24
+  // lamps). The resting dot still shows provenance. No will-change: the
+  // running animation gets its layer, the resting dot needs none.
   .mod-pill-dot--both {
     background: var(--mod-lamp-swirl);
     opacity: 1;
-    animation: mod-lamp-swirl var(--mod-lamp-swirl-period) linear 3;
+    animation: mod-lamp-swirl var(--mod-lamp-swirl-period) linear 1;
   }
 
   // Provenance, for a pill no category paints.

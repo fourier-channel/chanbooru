@@ -124,6 +124,15 @@
   }
   .modgal-search-go:hover, .modgal-sort:hover { border-color: var(--mod-ink-dim); }
 
+  // On a phone the sort select keeps the width of its longest option, which
+  // left the tag search about 80px. Below the grid's breakpoint the search
+  // takes its own line; the sort and Search share the line under it.
+  @media (width < 640px) {
+    .modgal-search { flex-wrap: wrap; }
+    .modgal-search-input { flex-basis: 100%; }
+    .modgal-sort { flex: 1; min-width: 0; min-height: 2.2rem; }
+  }
+
   // --- facet tags --------------------------------------------------------
   .modgal-tags {
     background: var(--mod-surface);
