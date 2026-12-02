@@ -9,8 +9,9 @@ require "test_helper"
 # tag's own page, which told whoever asked that a post they cannot see
 # exists, and what it is of.
 #
-# CreatorVisibility.name_hiding_ids now adds Post.withheld_by_jail_ids for every
-# viewer the jail withholds from. Deleted-post visibility and the
+# CreatorVisibility.name_hiding_condition now adds the jail tag, the
+# banished tags and Post.untagged_jailed_ids for every viewer the jail
+# withholds from. Deleted-post visibility and the
 # banished-post rule are relaxed under test, so both are stubbed to the
 # production shape.
 class JailedTagNamesHiddenTest < ActionDispatch::IntegrationTest

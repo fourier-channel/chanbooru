@@ -132,24 +132,6 @@ class TagQuarantine < ApplicationRecord
         (banished_names.include?(name) && !TagBanishment.sees_banished_names?(user))
     end
 
-    # The ids of the posts the FLAGGED rule hides from `user`: one GIN `&&`
-    # pluck, once per request per viewer. Empty when nothing is flagged. Not
-    # the search's: PostQuery#hidden_tags_condition has the database apply
-    # the names itself (2026-11-28), so this list never reaches a search.
-    def hidden_post_ids_for(user)
-      flagged = flagged_names
-      return [] if flagged.empty?
-
-      mode = flagged_posts_visible_to(user)
-      return [] if mode == :all
-
-      CreatorVisibility.memoized(:flagged_post_ids, user) do
-        posts = Post.where_array_includes_any("string_to_array(posts.tag_string, ' ')", flagged.to_a)
-        posts = posts.where.not(uploader_id: user.id) if mode == :own
-        posts.order(:id).pluck(:id)
-      end
-    end
-
     # Flag `tag` for review: its posts and name disappear at once for all
     # but the accounts above. Idempotent for a tag already flagged (the note
     # is kept); refused for a banished one.

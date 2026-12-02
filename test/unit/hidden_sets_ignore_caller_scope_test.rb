@@ -13,25 +13,25 @@ class HiddenSetsIgnoreCallerScopeTest < ActiveSupport::TestCase
     setup do
       @admin = create(:admin_user)
       @member = create(:user)
-      @a = as(@admin) { create(:post, tag_string: "scope_secret_r1 a") }
-      @b = as(@admin) { create(:post, tag_string: "scope_secret_r1 b") }
+      @a = as(@admin) { create(:post, tag_string: "scope_secret_r1 scope_only_r1 a") }
+      @b = as(@admin) { create(:post, tag_string: "scope_secret_r1 scope_only_r1 b") }
       @other = as(@admin) { create(:post, tag_string: "a") }
       TagQuarantine.flag!(Tag.find_by!(name: "scope_secret_r1"), by: @admin)
     end
 
-    should "be hidden whole when first asked for inside a relation naming one of them" do
-      inside = Post.where(id: @a.id).scoping { TagQuarantine.hidden_post_ids_for(@member) }
-      after = TagQuarantine.hidden_post_ids_for(@member)
+    should "hide the names only they carry when first asked inside a relation naming one of them" do
+      inside = Post.where(id: @a.id).scoping { CreatorVisibility.hidden_tag_names_among(@member, %w[scope_only_r1 a]) }
 
-      assert_equal [@a.id, @b.id], inside
-      assert_equal [@a.id, @b.id], after, "the memo keeps the whole set"
+      assert_equal %w[scope_only_r1], inside.sort
+      assert_equal %w[scope_only_r1], CreatorVisibility.hidden_tag_names_among(@member, %w[scope_only_r1 a]).sort, "the memo keeps the whole set"
     end
 
     should "not be emptied when first asked for inside a relation naming neither" do
-      inside = Post.where(id: @other.id).scoping { TagQuarantine.hidden_post_ids_for(@member) }
+      inside = Post.where(id: @other.id).scoping { CreatorVisibility.hidden_tag_names(@member) }
 
-      assert_equal [@a.id, @b.id], inside
-      assert_equal [@a.id, @b.id], TagQuarantine.hidden_post_ids_for(@member)
+      assert_includes inside, "scope_only_r1"
+      assert_includes CreatorVisibility.hidden_tag_names(@member), "scope_only_r1"
+      assert_not_includes inside, "a"
     end
   end
 end

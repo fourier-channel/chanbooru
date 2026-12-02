@@ -254,4 +254,27 @@ class TagQuarantineTest < ActiveSupport::TestCase
       assert_match(%r{/_matrix/client/v1/media/thumbnail/41chan.net/mno\?}, member_url)
     end
   end
+
+  # The names a flagged tag's posts alone carry are cached under the
+  # condition that decides them, which names the flagged tags, not their
+  # posts: a post newly carrying one has to be a new key some other way.
+  context "A flagged tag reaching another post" do
+    setup do
+      @admin = create(:admin_user)
+      @member = create(:user)
+      @flagged = as(@admin) { create(:post, tag_string: "keymove_secret a") }
+      @other = as(@admin) { create(:post, tag_string: "b") }
+      TagQuarantine.flag!(Tag.find_by!(name: "keymove_secret"), by: @admin)
+      Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    end
+
+    should "move the hidden-name cache key, and an unrelated tag edit not" do
+      before = CreatorVisibility.name_hiding_key(@member)
+      as(@admin) { @other.update!(tag_string: "b c") }
+      assert_equal before, CreatorVisibility.name_hiding_key(@member)
+
+      as(@admin) { @other.update!(tag_string: "b c keymove_secret") }
+      assert_not_equal before, CreatorVisibility.name_hiding_key(@member)
+    end
+  end
 end

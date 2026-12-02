@@ -354,23 +354,23 @@ module CreatorVisibility
   # Every tag of every hidden post, so not per request (review, 2026-10-08:
   # ~0.44 s on 27,500 hidden posts of ~30 tags each). Shared across requests
   # by every viewer with the same hidden set -- every signed-out visitor and
-  # every stranger -- for TAG_NAMES_TTL, keyed on the set itself: a post
-  # newly hidden is a new key at once. Within the TTL a name can be shown
-  # that a moment ago was on a visible post too, or held back that just
-  # gained one; neither names a hidden post the viewer could not have seen.
-  # Autocomplete, which runs per keystroke, asks only its own suggestions
-  # (`hidden_tag_names_among`).
+  # every stranger -- for TAG_NAMES_TTL, keyed on what decides the set
+  # (#name_hiding_key): a post newly hidden is a new key at once. Within the
+  # TTL a name can be shown that a moment ago was on a visible post too, or
+  # held back that just gained one; neither names a hidden post the viewer
+  # could not have seen. Autocomplete, which runs per keystroke, asks only
+  # its own suggestions (`hidden_tag_names_among`).
   #
   # @return [Array<String>]
   TAG_NAMES_TTL = 5.minutes
 
   def hidden_tag_names(viewer)
     memoized(:tag_names, viewer) do
-      literal = name_hiding_ids_literal(viewer)
-      next [] if literal.nil?
+      condition = name_hiding_condition(viewer)
+      next [] if condition.nil?
 
-      Cache.get("creator-hidden-tag-names/#{Cache.hash(literal)}", TAG_NAMES_TTL) do
-        carried = Post.where("posts.id = ANY(?::integer[])", literal).select("unnest(string_to_array(posts.tag_string, ' ')) AS name")
+      Cache.get("creator-hidden-tag-names/#{name_hiding_key(viewer)}", TAG_NAMES_TTL) do
+        carried = Post.where(condition).select("unnest(string_to_array(posts.tag_string, ' ')) AS name")
         Tag.joins("JOIN (#{carried.to_sql}) hidden_tags ON hidden_tags.name = tags.name")
            .group("tags.name", "tags.post_count").having("count(*) >= tags.post_count").pluck("tags.name")
       end
@@ -381,44 +381,91 @@ module CreatorVisibility
   # question as hidden_tag_names, asked of a handful of names (an
   # autocomplete's suggestions) in one query, exact and uncached: a name is
   # hidden-only when no post outside the hidden set carries it. Only names
-  # whose post_count the hidden set could cover are asked about at all.
+  # whose post_count the hidden set could cover are asked about at all
+  # (#name_hiding_bound).
   #
   # @return [Array<String>]
   def hidden_tag_names_among(viewer, names)
     names = names.compact.map(&:to_s).uniq
-    literal = name_hiding_ids_literal(viewer) unless names.empty?
-    return [] if literal.nil?
+    condition = name_hiding_condition(viewer) unless names.empty?
+    return [] if condition.nil?
 
-    candidates = Tag.where(name: names, post_count: 1..name_hiding_ids(viewer).size).pluck(:name)
+    candidates = Tag.where(name: names, post_count: 1..name_hiding_bound(viewer)).pluck(:name)
     return [] if candidates.empty?
 
     # Unscoped for the reason memoized gives: inside a caller's relation the
     # NOT EXISTS would ask only its posts, and hide a name carried elsewhere.
-    elsewhere = Post.unscoped { Post.where("string_to_array(posts.tag_string, ' ') @> ARRAY[candidate]").where("posts.id NOT IN (SELECT unnest(?::integer[]))", literal).select(1) }
+    elsewhere = Post.unscoped { Post.where("string_to_array(posts.tag_string, ' ') @> ARRAY[candidate]").where("NOT #{condition}").select(1) }
     Post.connection.select_values(Post.sanitize_sql_array(["SELECT candidate FROM unnest(ARRAY[?]::text[]) AS candidate WHERE NOT EXISTS (#{elsewhere.to_sql})", candidates]))
   end
 
-  # The posts whose tags are withheld with them, for the two methods above:
-  # those a creator hid from `viewer`, those carrying a flagged tag they
-  # may not see (TagQuarantine, 2026-10-12), and the jailed posts, from
-  # everyone they are withheld from (R3, operator 2026-11-20: "Tag names
-  # carried only by jailed posts are hidden like creator-hidden ones";
-  # Post.withheld_by_jail_ids, which adds every live post carrying the jail
-  # tag or a banished one) -- so a character used only on flagged or jailed posts
-  # is not listed, offered or counted to someone those posts do not exist
-  # for. A Set, and its '{1,2,3}' literal or nil, per request.
-  def name_hiding_ids(viewer)
-    memoized(:name_hiding_ids, viewer) do
-      ids = hidden_ids(viewer) | TagQuarantine.hidden_post_ids_for(viewer)
-      ids |= Post.withheld_by_jail_ids if TagBanishment.withholds_posts_from?(viewer)
-      ids
+  # The posts whose tags are withheld with them, for the two methods above,
+  # as a condition on `posts` (nil when there are none): those a creator hid
+  # from `viewer`, those carrying a flagged tag they may not see
+  # (TagQuarantine, 2026-10-12; a posting bot sees the ones it uploaded), and
+  # the jailed posts, from everyone they are withheld from (R3, operator
+  # 2026-11-20: "Tag names carried only by jailed posts are hidden like
+  # creator-hidden ones"): every post carrying the jail tag or a banished
+  # one, deleted or not, and every post jailed without the tag
+  # (Post.untagged_jailed_ids) -- so a character used only on flagged or
+  # jailed posts is not listed, offered or counted to someone those posts do
+  # not exist for. Once per request.
+  #
+  # The flagged and jail sets are their NAMES, matched by the database, as
+  # PostQuery#hidden_tags_condition has done since 2026-11-28. Until
+  # 2026-12-02 they were ids plucked here: 38,124 for a signed-out visitor,
+  # 44-210 ms cold and a 283 KB literal per request on production, paid by
+  # every simple tag search and autocomplete keystroke.
+  def name_hiding_condition(viewer)
+    memoized(:name_hiding_condition, viewer) do
+      parts = []
+      literal = hidden_ids_literal(viewer)
+      parts << Post.sanitize_sql_array(["posts.id = ANY(?::integer[])", literal]) if literal
+
+      flagged = name_hiding_flagged(viewer)
+      if flagged.any?
+        overlap = Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ARRAY[?]::text[]", flagged])
+        parts << ((TagQuarantine.flagged_posts_visible_to(viewer) == :own) ? "(#{overlap} AND posts.uploader_id <> #{Integer(viewer.id)})" : overlap)
+      end
+
+      if TagBanishment.withholds_posts_from?(viewer)
+        parts << Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ARRAY[?]::text[]", TagBanishment.post_tags.sort])
+        jailed = Post.untagged_jailed_ids
+        parts << Post.sanitize_sql_array(["posts.id = ANY(?::integer[])", "{#{jailed.sort.join(",")}}"]) if jailed.any?
+      end
+
+      parts.empty? ? nil : "(#{parts.join(" OR ")})"
     end
   end
 
-  def name_hiding_ids_literal(viewer)
-    memoized(:name_hiding_literal, viewer) do
-      ids = name_hiding_ids(viewer)
-      ids.empty? ? nil : "{#{ids.sort.join(",")}}"
+  # The flagged names whose posts are withheld from `viewer`, sorted; empty
+  # for whoever sees them all.
+  def name_hiding_flagged(viewer)
+    flagged = TagQuarantine.flagged_names
+    return [] if flagged.empty? || TagQuarantine.flagged_posts_visible_to(viewer) == :all
+
+    flagged.to_a.sort
+  end
+
+  # The cache key of hidden_tag_names: the condition itself, which carries
+  # the creator-hidden ids, the flagged and jail names and the untagged
+  # jailed ids, and the jail fingerprint, which moves after every commit that
+  # puts a flagged, banished or jail tag on a post or takes one off
+  # (Post#note_jail_state_change) -- the names alone would not.
+  def name_hiding_key(viewer)
+    Cache.hash([name_hiding_condition(viewer), Post.untagged_jailed_fingerprint].to_json)
+  end
+
+  # An upper bound on how many posts #name_hiding_condition matches: a name
+  # with more posts than this is on a post the viewer can see. The tag
+  # counts overlap (a post with two flagged tags counts twice), so it is
+  # loose, never short of the set but by a count that has drifted.
+  def name_hiding_bound(viewer)
+    memoized(:name_hiding_bound, viewer) do
+      names = name_hiding_flagged(viewer)
+      names += TagBanishment.post_tags if TagBanishment.withholds_posts_from?(viewer)
+      jailed = TagBanishment.withholds_posts_from?(viewer) ? Post.untagged_jailed_ids.size : 0
+      hidden_ids(viewer).size + jailed + (names.empty? ? 0 : Tag.where(name: names.uniq).sum(:post_count))
     end
   end
 

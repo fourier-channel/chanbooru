@@ -3250,26 +3250,6 @@ class Post < ApplicationRecord
         end
       end
 
-      # Every post the jail withholds from everyone but the pipeline, by id:
-      # each post carrying the jail tag or a banished tag, deleted or not
-      # (TagBanishment.post_tags, Post#hidden_as_banished?), and each post
-      # jailed without the tag. For the tag names withheld with them (R3,
-      # 2026-11-20: CreatorVisibility.name_hiding_ids). A live post carrying
-      # the tag is not jailed (R2), but it is withheld, and a name it alone
-      # carries was listed while a flagged tag's posts already hid theirs.
-      # Kept as untagged_jailed_ids is: a change to those tags or to a
-      # deletion announces itself after commit (#announce_jail_state_change),
-      # and the key carries the banished list, which a banish moves.
-      def withheld_by_jail_ids
-        CreatorVisibility.memoized(:jailed, nil) do
-          tags = TagBanishment.post_tags.sort
-          single_flight_fetch("post/jail-withheld/#{untagged_jailed_fingerprint}/#{Digest::SHA256.hexdigest(tags.to_json).first(16)}") do
-            tagged = where_array_includes_any("string_to_array(posts.tag_string, ' ')", tags).pluck(:id)
-            (tagged | untagged_jailed_ids.to_a).sort
-          end.to_set
-        end
-      end
-
       # Rails.cache.fetch, computed by one process at a time. Every deletion
       # writes a jail-log row and so moves the fingerprint, and every request
       # that lists or offers a tag name reads these sets: without the lock
@@ -3351,14 +3331,15 @@ class Post < ApplicationRecord
         unless Rails.cache.write(UNTAGGED_JAILED_EPOCH_KEY, SecureRandom.hex(8))
           DanbooruLogger.info("jail epoch write failed: the jailed-post and hidden-name sets may be up to five minutes stale on other workers. Check the Redis cache (DANBOORU_REDIS_URL) is reachable")
         end
-        %i[jail_fingerprint untagged_jailed jailed name_hiding_ids name_hiding_literal tag_names].each { |kind| CreatorVisibility.forget(kind) }
+        %i[jail_fingerprint untagged_jailed name_hiding_condition name_hiding_bound tag_names].each { |kind| CreatorVisibility.forget(kind) }
       end
     end
 
-    # A save that took troll_jail or a banished tag on or off, or the
-    # deletion, may move Post.untagged_jailed_ids and
-    # Post.withheld_by_jail_ids; they are told once the save commits, so no
-    # other process reads the old set under the new fingerprint.
+    # A save that took troll_jail, a banished or a flagged tag on or off, or
+    # the deletion, may move Post.untagged_jailed_ids and the names
+    # CreatorVisibility.name_hiding_key hides; they are told once the save
+    # commits, so no other process reads the old set under the new
+    # fingerprint.
     #
     # The same save, or one that took a restricted (sensitive) tag on or off,
     # changes who may see the picture in the Matrix rooms it sits in; those
@@ -3366,16 +3347,15 @@ class Post < ApplicationRecord
     # operator 2026-11-22: "jails and sensitive tags should be pushes").
     def note_jail_state_change
       before = tag_string_before_last_save.to_s.split if saved_change_to_tag_string?
-      tag_moved = before && begin
-        tags = TagBanishment.post_tags
-        before.intersect?(tags) != tag_string.to_s.split.intersect?(tags)
-      end
-      gate_moved = before && begin
-        tags = Danbooru.config.restricted_tags
-        before.intersect?(tags) != tag_string.to_s.split.intersect?(tags)
-      end
-      @jail_state_changed ||= tag_moved || saved_change_to_is_deleted?
-      @visibility_changed ||= @jail_state_changed || gate_moved
+      moved = ->(tags) { before && before.intersect?(tags) != tag_string.to_s.split.intersect?(tags) }
+      jail_moved = moved.call(TagBanishment.post_tags) || saved_change_to_is_deleted?
+      # A flagged tag moves the epoch too, not the rooms: the posts carrying
+      # one hide their tag names (CreatorVisibility.name_hiding_key), and the
+      # flagged names alone are no new key when an existing flagged tag
+      # reaches another post.
+      flag_moved = moved.call(TagQuarantine.flagged_names.to_a)
+      @jail_state_changed ||= jail_moved || flag_moved
+      @visibility_changed ||= jail_moved || moved.call(Danbooru.config.restricted_tags)
     end
 
     def announce_jail_state_change

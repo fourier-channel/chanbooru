@@ -134,6 +134,15 @@ class ArchivePulse
   end
 
   def hidden_digest
-    @hidden_digest ||= Cache.hash([CreatorVisibility.hidden_ids_literal(viewer), CreatorPrefixes.hidden_tag_names_for(viewer).sort, TagQuarantine.hidden_post_ids_for(viewer), Post.gated_allowed_ids_literal(viewer)].to_json)
+    @hidden_digest ||= Cache.hash([CreatorVisibility.hidden_ids_literal(viewer), CreatorPrefixes.hidden_tag_names_for(viewer).sort, hidden_flagged_digest_part, Post.gated_allowed_ids_literal(viewer)].to_json)
+  end
+
+  # The flagged posts this viewer is denied, as what decides them: the
+  # names, and for a posting bot its own uploads excepted. Not the ids
+  # (24,154 on production, 2026-12-02): every viewer with the same names and
+  # mode is denied the same posts.
+  def hidden_flagged_digest_part
+    mode = TagQuarantine.flagged_posts_visible_to(viewer)
+    [mode, (mode == :own) ? viewer.id : nil, CreatorVisibility.name_hiding_flagged(viewer)]
   end
 end
