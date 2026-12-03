@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# What Fourier-chan says in #botsbotsbots when a booru build goes live
+# (Developer, 2026-12-03: release notes for chanbooru join Fourier's
+# announcements). bin/chanbooru-deploy sends it; this only builds it.
+#
+# Usage, in the checkout:
+#   bin/chanbooru-announcement <since-commit> <commit>
+# prints the announcement for the commits after <since-commit> up to and
+# including <commit>, or exits 1 with FAILED: and Fix: when it cannot.
+#
+# THE NOTES ARE WRITTEN WHEN THE WORK LANDS, not at deploy: a commit that
+# changes something a member sees carries a trailer line
+#
+#   Release-note: The members-only error card points to the join guide.
+#
+# in plain words, one line; the template adds the dash. A commit with none
+# (plumbing, tests, docs) says nothing to members. This is Technetium's
+# convention (technetium tools/release/announcement.ts), and it is the same
+# room, so the message says which surface it is about: members read both
+# there.
+#
+# NO ADDRESS of any kind: a bot never posts a URL or a host, so a note naming
+# one is refused here -- before anything is deployed -- rather than said in
+# the room. A problem goes to Talk to Fourier on the horizon page, named in
+# words; technetium src/client/bugReport.ts holds the same words.
+#
+# ASCII, like all committed content; the room renders it as typed.
+set -euo pipefail
+
+fail() { echo "FAILED: $1" >&2; echo "Fix: $2" >&2; exit 1; }
+
+(( $# == 2 )) || fail "usage: bin/chanbooru-announcement <since-commit> <commit>" \
+  "name the commit that was live and the one going live"
+since="$(git rev-parse --verify --quiet "$1^{commit}")" \
+  || fail "'$1' is not a commit in this checkout" "git fetch, or name a commit this checkout has"
+commit="$(git rev-parse --verify --quiet "$2^{commit}")" \
+  || fail "'$2' is not a commit in this checkout" "git fetch, or name a commit this checkout has"
+# After a rebase the old live commit is not an ancestor, and since..commit
+# would be every commit of the fork: a wall of old notes, said again.
+git merge-base --is-ancestor "$since" "$commit" \
+  || fail "${since:0:12} is not an ancestor of ${commit:0:12} (history was rewritten), so the commits between them are not what changed" \
+    "name the last commit both share: --since=<commit>"
+
+# Oldest first, each note once.
+notes="$(git log --reverse --format=%B "$since..$commit" \
+  | sed -nE 's/^Release-note:[[:blank:]]*(.*[^[:blank:]])[[:blank:]]*$/\1/p' \
+  | awk '!seen[$0]++')"
+
+ADDRESS='https?://|www\.|\b[a-z0-9-]+\.(net|com|org|io|dev|app)\b|\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b'
+bad="$(grep -m1 -iE "$ADDRESS" <<< "$notes" || true)"
+[[ -z "$bad" ]] || fail "a release note names an address, which a bot must never post: \"$bad\"" \
+  "say the place in words in the trailer before it is pushed; one already pushed is stepped past with --since=<its commit>"
+
+echo "The booru just updated -- this is the image board, not Technetium."
+echo
+if [[ -n "$notes" ]]; then
+  echo "What's new on the booru:"
+  sed 's/^/- /' <<< "$notes"
+else
+  echo "This one's tuning under the hood -- nothing new to learn, just a cleaner signal."
+fi
+echo
+echo "Spot something off? Tell me what you did and what you saw under Talk to Fourier on the horizon page."
+echo "(booru build ${commit:0:9})"

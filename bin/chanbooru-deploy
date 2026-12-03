@@ -9,6 +9,19 @@
 #   --no-build       never rebuild the image; refuse if HEAD changes the runtime
 #   --rebuild-image  rebuild the image even if no runtime file changed
 #   --rollback       go back to the previous release; no pull, no build
+#   --since=<commit> announce the Release-note trailers after <commit> rather
+#                    than after the commit that was live (the first
+#                    announcement, or past a rewritten history)
+#   --announce       have Fourier-chan announce the LIVE release again --
+#                    deploy nothing; with --since=<commit>, from that commit,
+#                    otherwise from the previous release
+#
+# Every deploy is announced in #botsbotsbots by Fourier-chan (Developer,
+# 2026-12-03), from the Release-note trailers of the commits it makes live
+# (bin/chanbooru-announcement). The announcement is built before anything is
+# built or restarted, so a note it must refuse costs nothing; it is sent once
+# the release is verified. A failed send leaves the release live and prints
+# the --announce line that sends it again. A rollback says nothing.
 #
 # A commit deploys only once `coherence gate --repo chanbooru --deploy` has
 # passed on it and pushed the tag deploy-gate/<commit> (section 1a).
@@ -41,7 +54,7 @@ BRANCH="chanbooru"
 # How long the build may say nothing before the deploy says something.
 HEARTBEAT_SECS="${HEARTBEAT_SECS:-15}"
 PORT="${DANBOORU_PORT:-3000}"
-PULL=1; BUILD=1; FORCE_IMAGE=0; ROLLBACK=0
+PULL=1; BUILD=1; FORCE_IMAGE=0; ROLLBACK=0; ANNOUNCE_ONLY=0; SINCE=""
 IMAGE="danbooru:latest"
 
 # Wall clock for the whole run, and separately for the build inside it.
@@ -78,12 +91,45 @@ for a in "$@"; do
     --rebuild-image) FORCE_IMAGE=1 ;;
     --rollback) ROLLBACK=1; PULL=0 ;;
     --reexec)   PULL=0 ;;   # set by the re-exec below; the pull already happened
+    --announce) ANNOUNCE_ONLY=1 ;;
+    --since=?*) SINCE="${a#--since=}" ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
 
 die() { echo; echo "FAILED: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
+
+# Fourier-chan says the release in #botsbotsbots through the guide's own hub
+# socket: the route technetium/deploy.sh announces by, the same room, no bot
+# or socket of the booru's own. The text travels as a file the guide reads;
+# it is never part of a command line. This runs on the serving box as root,
+# so the guide is one runuser away and nothing is copied anywhere.
+ANNOUNCE_ROOM='!OYabPCKaQKwJzEJxUC:41chan.net'  # botsbotsbots
+announce() {
+  echo ">> Fourier-chan, in #botsbotsbots:"
+  sed 's/^/   | /' "$1"
+  chmod 644 "$1" || return 1
+  runuser -u fourier-guide -- python3 -I - "$1" "$ANNOUNCE_ROOM" <<'PY'
+import sys
+sys.path.insert(0, '/opt/fourier/hub')
+from client import HubClient
+path, room = sys.argv[1], sys.argv[2]
+body = open(path, encoding='utf-8').read().rstrip('\n')
+hub = HubClient('/run/fourier-hub/guide.sock')
+try:
+    sent = hub.say(room, body)
+finally:
+    hub.close()
+event = sent.get('event_id') if isinstance(sent, dict) else None
+if not event:
+    sys.exit('the hub answered with no event id, so nothing says the message landed')
+print('   sent:', event)
+PY
+}
+
+# The commit a release was built from.
+release_revision() { cat "${CHANBOORU_RELEASES_ROOT:-/srv/danbooru}/releases/$1/REVISION"; }
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not in a git checkout"
 cd "$ROOT" || die "cannot enter $ROOT"
@@ -111,6 +157,20 @@ $DIRTY"
 
 UNTRACKED="$(git status --porcelain --untracked-files=normal | grep -c '^??' || true)"
 (( UNTRACKED > 0 )) && echo "note: $UNTRACKED untracked file(s) present; they are not shipped either."
+
+# --- 0b. announce only --------------------------------------------------
+if (( ANNOUNCE_ONLY )); then
+  LIVE_NAME="$(bin/chanbooru-release current)" || die "nothing is live to announce (see FAIL above)."
+  LIVE="$(release_revision "$LIVE_NAME")" || die "release $LIVE_NAME holds no REVISION."
+  if [[ -z "$SINCE" ]]; then
+    PREV_NAME="$(bin/chanbooru-release previous)" || die "no earlier release to announce from (see FAIL above). Name one: --announce --since=<commit>"
+    SINCE="$(release_revision "$PREV_NAME")" || die "release $PREV_NAME holds no REVISION. Name one: --announce --since=<commit>"
+  fi
+  MSG="$(mktemp)"; trap 'rm -f "$MSG"' EXIT
+  bin/chanbooru-announcement "$SINCE" "$LIVE" > "$MSG" || die "the announcement for ${LIVE:0:12} cannot be built (see FAILED above)."
+  announce "$MSG" || die "the announcement did not go out (see above). Send it again: sudo bin/chanbooru-deploy --announce --since=${SINCE:0:12}"
+  exit 0
+fi
 
 # --- 1. fast-forward ----------------------------------------------------
 if (( PULL )); then
@@ -257,6 +317,29 @@ bin/chanbooru-image check || die "an image this commit names is not on this box 
 
 TARGET="$(git rev-parse HEAD)"
 [[ -x bin/chanbooru-release ]] || die "bin/chanbooru-release is missing from this checkout, so no release can be installed."
+
+# --- 1d. the announcement -----------------------------------------------
+# Built now, from what is live to what is going live, so a note it must refuse
+# stops the deploy before anything is built or restarted. Sent in step 5.
+MSG=""
+if (( ! ROLLBACK )); then
+  if [[ -z "$SINCE" ]]; then
+    LIVE_NAME="$(bin/chanbooru-release current)" \
+      || die "no live release to announce from (see FAIL above). Name the commit that was live: --since=<commit>. Nothing was built or restarted."
+    SINCE="$(release_revision "$LIVE_NAME")" || die "release $LIVE_NAME holds no REVISION. Name the commit that was live: --since=<commit>. Nothing was built or restarted."
+  fi
+  if [[ "$(git rev-parse "$SINCE")" == "$TARGET" ]]; then
+    echo; echo "== ${TARGET:0:12} is already the live commit -- nothing new to announce"
+  else
+    # Not removed by a trap: the build sets and clears its own. Left behind
+    # only by a failed send, where it is the text to send again.
+    MSG="$(mktemp)"
+    step "building the announcement since ${SINCE:0:12}"
+    bin/chanbooru-announcement "$SINCE" "$TARGET" > "$MSG" \
+      || die "the announcement for ${TARGET:0:12} cannot be built (see FAILED above). Nothing was built or restarted."
+    echo "   $(grep -c '^- ' "$MSG" || true) release note(s)"
+  fi
+fi
 
 if (( ROLLBACK )); then
   # Back to the release before the live one: no pull, no build, no install.
@@ -490,3 +573,11 @@ printf 'started %s, finished %s -- %s total%s\n' \
   "$(human_clock "$STARTED_AT" "$FINISHED_AT")" \
   "$(human_duration $(( FINISHED_AT - STARTED_AT )))" \
   "$BUILD_NOTE"
+
+# --- 5. announce --------------------------------------------------------
+if [[ -n "$MSG" ]]; then
+  step "announcing"
+  announce "$MSG" \
+    || die "${TARGET:0:12} is live, but Fourier-chan's announcement did not go out (see above). Send it again: sudo bin/chanbooru-deploy --announce --since=${SINCE:0:12}"
+  rm -f "$MSG"
+fi
