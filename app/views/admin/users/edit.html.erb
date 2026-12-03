@@ -217,7 +217,12 @@
           <% if @issued %>
             <div class="space-y-1" id="password-reset-link">
               <div>One-time link for <%= @user.name %>:</div>
-              <%= text_field_tag :reveal_link, @reveal_link, readonly: true, id: nil, class: "w-full", "aria-label": "One-time link" %>
+              <div class="flex gap-2 items-center">
+                <%= text_field_tag :reveal_link, @reveal_link, readonly: true, id: nil, class: "w-full", "aria-label": "One-time link" %>
+                <%= tag.button type: "button", class: "button-outline-primary", onclick: "Danbooru.Utility.copyToClipboard('#{j @reveal_link}')" do %>
+                  <%= copy_icon %> Copy
+                <% end %>
+              </div>
               <div class="fineprint">
                 Expires <%= @issued.expires_at.strftime("%Y-%m-%d %H:%M UTC") %> (in <%= distance_of_time_in_words(Time.now.utc, @issued.expires_at) %>).
                 Ended <%= @issued.sessions_ended %> booru login session(s).

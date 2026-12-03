@@ -125,6 +125,11 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
 
         body = response.body
         link = css_select("#password-reset-link input").sole["value"]
+        # The booru's own copy control, as on the reveal page.
+        copy = css_select("#password-reset-link button").sole
+        assert_match(/Copy/, copy.text)
+        assert_equal("button", copy["type"])
+        assert_includes(copy["onclick"], "Danbooru.Utility.copyToClipboard('#{link}')")
         token = Rack::Utils.parse_query(URI.parse(link).query).fetch("reveal")
         payload = PasswordReveal.new(store: @store).reveal(token)
         password = payload["secrets"].sole["password"]
