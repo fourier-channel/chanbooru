@@ -29,7 +29,6 @@
   --mod-col: 960px;
   --mod-gap: 1rem;
   --mod-radius: 10px;
-  --mod-pill-radius: 999px;
 
   box-sizing: border-box;
   max-width: var(--mod-col);
@@ -772,7 +771,7 @@
     line-height: 1;
     padding: 0.1rem 0.25rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--mod-pill-radius);
     background: transparent;
     color: var(--mod-ink-dim);
     cursor: pointer;
@@ -794,7 +793,7 @@
     line-height: 1;
     padding: 0.1rem 0.3rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--mod-pill-radius);
     background: transparent;
     color: var(--mod-ink-dim);
     cursor: pointer;

@@ -33,7 +33,7 @@
   margin-left: 0.35rem;
   padding: 0 0.4rem;
   border: 1px solid var(--red-5, #cc3333);
-  border-radius: 999px;
+  border-radius: var(--mod-pill-radius);
   color: var(--red-5, #cc3333);
   font-size: 0.8em;
 }

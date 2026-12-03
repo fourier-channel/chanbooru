@@ -147,6 +147,19 @@ class FormantTokensTest < ActiveSupport::TestCase
       assert_includes(source, "--\#{$cat}-tag-color: var(--mod-tag-\#{$cat}-fg);")
     end
 
+    # Ruled 2026-12-03: the booru's pills take Technetium's radius, and both
+    # take it from canon's --mod-pill-radius. A component that writes 999px, or
+    # re-declares the token locally, agrees today and holds no link back to
+    # canon; the preset copy is the one link, and the check above guards it.
+    should "take every capsule radius from --mod-pill-radius" do
+      sources = Dir[Rails.root.join("app/{components,interfaces}/**/*.scss")]
+      literal = sources.flat_map do |path|
+        File.read(path).gsub(COMMENT, " ").scan(/border-radius\s*:\s*(9{3,}px)|(--mod-pill-radius)\s*:\s*[^;{}]+;/)
+          .map { |radius, token| "#{Pathname(path).relative_path_from(Rails.root)}: #{radius || "#{token} re-declared"}" }
+      end
+      assert_empty(literal, "a pill radius is canon's --mod-pill-radius; write var(--mod-pill-radius)")
+    end
+
     should "leave the shared pill naming tokens, never values" do
       hexes = File.read(PILL).gsub(COMMENT, " ").scan(/#[0-9a-fA-F]{3,8}\b/)
       assert_empty(hexes, "modulation/_pill.scss carries a colour value; name the token instead")

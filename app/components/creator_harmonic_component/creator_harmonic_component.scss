@@ -86,7 +86,7 @@
 }
 
 .cg-hm-cta {
-  padding: 0.35em 0.85em; border-radius: 999px; white-space: nowrap;
+  padding: 0.35em 0.85em; border-radius: var(--mod-pill-radius); white-space: nowrap;
   font-size: max(11px, 3.6cqw); font-weight: 700;
   background: rgb(0 0 0 / 50%); border: 1px solid rgb(255 255 255 / 30%);
 }

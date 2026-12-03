@@ -103,6 +103,9 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
         get_auth edit_admin_user_path(@locked), @admin
         assert_select "#password-reset form input[type=submit][value='Reset password']", count: 1
         assert_select "#password-reset-link", count: 0
+        # Ruled 2026-12-03: the Matrix half lives in Technetium's Server settings,
+        # and the card says so rather than reaching MAS itself.
+        assert_select "#password-reset .fineprint", text: /Matrix password is reset from Technetium's Server settings/
 
         get_auth edit_admin_user_path(@locked), @mod
         assert_select "#password-reset", count: 0
