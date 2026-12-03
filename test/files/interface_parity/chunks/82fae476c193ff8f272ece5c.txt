@@ -44,7 +44,7 @@
   
 </head>
 
-<body lang="en" class="c-posts a-show flex flex-col" spellcheck="false" data-controller="posts" data-action="show" data-layout="sidebar" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-current-user-id="50007" data-current-user-name="pv_owner" data-current-user-level="60" data-current-user-level-string="Owner" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="true" data-current-user-is-anonymous="false" data-current-user-is-approver="true" data-current-user-is-builder="true" data-current-user-is-contributor="true" data-current-user-is-gold="true" data-current-user-is-member="true" data-current-user-is-moderator="true" data-current-user-is-owner="true" data-current-user-is-platinum="true" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null" data-post-id="50001" data-post-created-at="2026-01-15T07:00:00.000000-05:00" data-post-updated-at="2026-01-15T07:00:00.000000-05:00" data-post-up-score="0" data-post-down-score="0" data-post-score="0" data-post-is-pending="false" data-post-is-flagged="false" data-post-is-deleted="true" data-post-uploader-id="50000" data-post-approver-id="null" data-post-last-noted-at="null" data-post-last-comment-bumped-at="null" data-post-fav-count="0" data-post-tag-count="2" data-post-tag-count-general="1" data-post-tag-count-artist="1" data-post-tag-count-character="0" data-post-tag-count-copyright="0" data-post-file-size="123456" data-post-image-width="1200" data-post-image-height="900" data-post-parent-id="null" data-post-has-children="false" data-post-is-banned="false" data-post-pixiv-id="null" data-post-last-commented-at="null" data-post-has-active-children="false" data-post-bit-flags="0" data-post-tag-count-meta="0" data-post-source-created-at="2026-01-15T07:00:00.000000-05:00" data-post-has-large="true" data-post-current-image-size="large">
+<body lang="en" class="c-posts a-show flex flex-col" spellcheck="false" data-controller="posts" data-action="show" data-layout="sidebar" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-current-user-id="50006" data-current-user-name="pv_admin" data-current-user-level="50" data-current-user-level-string="Admin" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="true" data-current-user-is-anonymous="false" data-current-user-is-approver="true" data-current-user-is-builder="true" data-current-user-is-contributor="true" data-current-user-is-gold="true" data-current-user-is-member="true" data-current-user-is-moderator="true" data-current-user-is-owner="false" data-current-user-is-platinum="true" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null" data-post-id="50001" data-post-created-at="2026-01-15T07:00:00.000000-05:00" data-post-updated-at="2026-01-15T07:00:00.000000-05:00" data-post-up-score="0" data-post-down-score="0" data-post-score="0" data-post-is-pending="false" data-post-is-flagged="false" data-post-is-deleted="true" data-post-uploader-id="50000" data-post-approver-id="null" data-post-last-noted-at="null" data-post-last-comment-bumped-at="null" data-post-fav-count="0" data-post-tag-count="2" data-post-tag-count-general="1" data-post-tag-count-artist="1" data-post-tag-count-character="0" data-post-tag-count-copyright="0" data-post-file-size="123456" data-post-image-width="1200" data-post-image-height="900" data-post-parent-id="null" data-post-has-children="false" data-post-is-banned="false" data-post-pixiv-id="null" data-post-last-commented-at="null" data-post-has-active-children="false" data-post-bit-flags="0" data-post-tag-count-meta="0" data-post-source-created-at="2026-01-15T07:00:00.000000-05:00" data-post-has-large="true" data-post-current-image-size="large">
   
 
     <header id="top" class="modnav" x-data="{ menuOpen: false }">
@@ -72,9 +72,6 @@
               
 </a>            <a id="modnav-wiki" class="modnav-pill modnav-pill--general" href="/wiki_pages">
               <span class="modnav-pill-dot" aria-hidden="true"></span>Wiki
-              
-</a>            <a id="modnav-sample" class="modnav-pill modnav-pill--meta" href="https://sample.41chan.net/">
-              <span class="modnav-pill-dot" aria-hidden="true"></span>Sample
               
 </a>            <a id="modnav-reports" class="modnav-pill modnav-pill--meta" href="/moderation_reports">
               <span class="modnav-pill-dot" aria-hidden="true"></span>Reports
@@ -199,7 +196,7 @@
     </a>
     </div>
 
-    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pv_owner&quot;,&quot;level&quot;:&quot;Owner&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:false,&quot;matrix_id&quot;:null,&quot;verified_at&quot;:null,&quot;gate&quot;:&quot;absent&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
+    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pv_admin&quot;,&quot;level&quot;:&quot;Admin&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:false,&quot;matrix_id&quot;:null,&quot;verified_at&quot;:null,&quot;gate&quot;:&quot;absent&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
          hidden>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">
@@ -236,7 +233,7 @@
         <p>
           Because you have a privileged account, you must enable two-factor authentication to ensure your account is secure.
         </p>
-        <div><a href="/users/50007/totp/edit">Enable two-factor authentication</a></div>
+        <div><a href="/users/50006/totp/edit">Enable two-factor authentication</a></div>
       </div>
 
 
@@ -1372,27 +1369,61 @@
       el.innerHTML =
         '<img class="mod-lightbox-img" src="' + esc(m.full || m.src) + '" alt="" draggable="false">' +
         '<div class="mod-lightbox-hud">' +
-          '<span class="mod-lightbox-help">Press Esc to close this window. Click and drag anywhere to move the image. Mousewheel for zoom.</span>' +
+          '<span class="mod-lightbox-help">Press Esc to close this window. Click and drag anywhere to move the image. Mousewheel or pinch for zoom.</span>' +
           '<a class="mod-lightbox-save" href="' + esc(saveHref(m.full || m.src)) + '" download>Save Image</a>' +
           '<button type="button" class="mod-lightbox-close" data-act="lightbox-close" aria-label="Close">&#10005;</button>' +
         "</div>";
       root.appendChild(el);
       document.body.style.overflow = "hidden";
       lbFit();
-      let px = 0, py = 0, dragging = false;
+      // Every finger (or the mouse) on the viewer, by pointer id. One moves
+      // the image; two pinch it. The viewer is touch-action: none, so the
+      // browser's own pinch never runs here and this is the only zoom a
+      // phone has. A pinch is worked from where it began (pinch0), so the
+      // point between the fingers stays between them while the scale follows
+      // their spread -- the same "into here" as the wheel. A third finger is
+      // ignored; when one of two lifts, the other carries on as a drag.
+      const pts = new Map();
+      let pinch0 = null;
+      const spread = () => {
+        const [a, b] = Array.from(pts.values());
+        return { d: Math.hypot(b.x - a.x, b.y - a.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      };
+      const startPinch = () => {
+        if (pts.size !== 2) { pinch0 = null; return; }
+        const g = spread();
+        pinch0 = { d: g.d, x: g.x, y: g.y, s: lbS, tx: lbTx, ty: lbTy };
+      };
       el.addEventListener("pointerdown", (e) => {
         if (e.target.closest(".mod-lightbox-hud")) return;
-        dragging = true; px = e.clientX; py = e.clientY;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
         el.setPointerCapture(e.pointerId);
         el.classList.add("is-dragging");
+        startPinch();
       });
       el.addEventListener("pointermove", (e) => {
-        if (!dragging) return;
-        lbTx += e.clientX - px; lbTy += e.clientY - py;
-        px = e.clientX; py = e.clientY;
+        const p = pts.get(e.pointerId);
+        if (!p) return;
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        if (pts.size === 1) {
+          lbTx += dx; lbTy += dy;
+        } else if (pinch0) {
+          const g = spread();
+          const ns = Math.min(10, Math.max(0.15, pinch0.s * g.d / pinch0.d));
+          lbTx = g.x - (pinch0.x - pinch0.tx) * (ns / pinch0.s);
+          lbTy = g.y - (pinch0.y - pinch0.ty) * (ns / pinch0.s);
+          lbS = ns;
+        } else {
+          return;
+        }
         lbApply();
       });
-      const drop = (e) => { dragging = false; el.classList.remove("is-dragging"); };
+      const drop = (e) => {
+        pts.delete(e.pointerId);
+        startPinch();
+        if (!pts.size) el.classList.remove("is-dragging");
+      };
       el.addEventListener("pointerup", drop);
       el.addEventListener("pointercancel", drop);
       el.addEventListener("wheel", (e) => {

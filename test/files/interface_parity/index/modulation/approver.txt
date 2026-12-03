@@ -18,9 +18,9 @@ json_session_tokens 200 d0e43bac23a79bac20e475b4
 landing_slides 200 aea6549683bcecafe7e93cb8
 login 403 a7de5d668dcdde898193383b
 not_found 404 9e19097959985e32fb457040
-post_art 200 5dc8011167608e64f4302968
-post_banned_artist 200 d8ef659ed180da0d42465812
-post_child 200 3bae259aed19059eb79b4d43
+post_art 200 3db2577420b7eaf09ad6d7a5
+post_banned_artist 200 4adde056fdd472c95f631c34
+post_child 200 c79e1c29c0646a76fb946b0d
 post_closed 404 12c0b9c464ec5f1c41066f60
 post_closed_tooltip 404 6eb348547fcec7fb7dbb3ffd
 post_deleted 404 d0f5fb1a9a51879e97df79a0

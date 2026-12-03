@@ -19,7 +19,7 @@ json_session_tokens 404 131ef51c47f8902cacc9e1ff
 landing_slides 404 27f1d5340943fd48b6a71641
 login 200 9b86ad6505fa44271427f8a4
 not_found 404 d6ad3dc6680c40cc5eb78d00
-post_art 200 cd0d969e498cf2b94acf95f3
+post_art 200 4f362d2e16f9bfc7011d4fd5
 post_banned_artist 404 9321418b31e4705593cdea42
 post_child 404 133d6c1fa6d21513f53081d7
 post_closed 404 263aa369478d272c7346086e
