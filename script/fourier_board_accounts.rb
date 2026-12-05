@@ -5,6 +5,7 @@
 #
 #   bin/rails runner script/fourier_board_accounts.rb              dry run
 #   bin/rails runner script/fourier_board_accounts.rb -- --apply   write
+#   ... -- --apply --replace     revoke each board key and mint anew
 #
 # The dry run names each account, whether it exists and whether it has its
 # board key, and says why a missing name would be refused.
@@ -17,16 +18,18 @@
 require "optparse"
 
 apply = false
+replace = false
 parser = OptionParser.new do |opts|
   # A write is asked for by its whole name, never an abbreviation.
   opts.require_exact = true
   opts.on("--apply") { apply = true }
+  opts.on("--replace") { replace = true }
 end
 begin
   parser.parse!(ARGV.reject { |arg| arg == "--" })
 rescue OptionParser::ParseError => e
   warn "FAIL: #{e.message}"
-  warn "fix:  the only option is --apply, spelled out in full; run with none for a dry run."
+  warn "fix:  the options are --apply and --replace, spelled out in full; run with none for a dry run."
   exit 2
 end
 
@@ -50,7 +53,7 @@ if $stdout.tty?
   exit 2
 end
 
-minted = BoardAccounts.apply!(log: ->(line) { warn line })
+minted = BoardAccounts.apply!(log: ->(line) { warn line }, replace: replace)
 minted.each { |name, key| $stdout.puts "#{BoardAccounts.env_name(name)}=#{key}" }
 ids = BoardAccounts.plan.map { |_, user, _| user.id }.sort
 warn "FOURIER_BOARD_ACCOUNT_IDS=#{ids.join(",")}"

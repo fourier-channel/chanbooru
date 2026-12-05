@@ -44,18 +44,23 @@ class BoardAccounts
 
   # Make each missing account a Member and mint a board key for each account
   # without one, in one transaction: a refusal leaves nothing behind. An
-  # account that has its board key keeps it; to replace one, delete it in the
-  # account's API key page first.
+  # account that has its board key keeps it, unless `replace`: then that key
+  # -- the one named KEY_NAME, never another -- is revoked and a new one
+  # minted, for a key that was minted and never delivered.
   #
   # @param log [#call] told one line per account
+  # @param replace [Boolean] revoke each account's board key and mint anew
   # @return [Array<Array(String, String)>] each account a key was minted for,
   #   with the key
-  def self.apply!(log:)
+  def self.apply!(log:, replace: false)
     ApplicationRecord.transaction do
       plan.filter_map do |name, user, key|
-        if key
+        if key && !replace
           log.call("#{name} (##{user.id}): has its board key, left as it is")
           next
+        elsif key
+          key.destroy!
+          log.call("#{name} (##{user.id}): old board key revoked")
         end
 
         user ||= User.create!(new_account(name))

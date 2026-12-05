@@ -72,6 +72,23 @@ class BoardAccountsTest < ActiveSupport::TestCase
       assert_nil User.find_by_name("chanbooru-agent").matrix_id
     end
 
+    # A key minted and never delivered is replaced, not added to: --replace
+    # revokes the board key and only the board key.
+    should "replace each board key, and only the board key, when asked" do
+      first, = apply
+      @upload_key.reload
+      kept = [@upload_key.key, @upload_key.updated_at]
+
+      assert_no_difference(["User.count", "ApiKey.count"]) do
+        second = BoardAccounts.apply!(log: ->(_) {}, replace: true)
+        assert_equal BoardAccounts::NAMES, second.map(&:first)
+        assert_empty first.to_h.values & second.to_h.values, "every key must be new"
+      end
+      assert_nil ApiKey.find_by(key: first.to_h["sample"])
+      @upload_key.reload
+      assert_equal kept, [@upload_key.key, @upload_key.updated_at]
+    end
+
     should "write nothing when one account is refused" do
       ApiKey.stubs(:create!).returns(stub(key: "k")).then.raises(ActiveRecord::RecordInvalid)
 
