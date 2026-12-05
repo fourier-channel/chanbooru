@@ -11,6 +11,14 @@ require "test_helper"
 # 404, specifically, and for the same reason a hidden post is a 404: a 403 would
 # confirm there is something behind the door.
 class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
+  # HTTP Basic auth, as coherence's board client sends it (coherence/board.py):
+  # the session loader reads an api key from the query or this header, never
+  # from a POST body. Class level: a `def` inside a context is not on the
+  # object a `should` block runs against.
+  def basic_auth(user, key)
+    { "Authorization" => ActionController::HttpAuthentication::Basic.encode_credentials(user.name, key.key) }
+  end
+
   RETIRED_HTML = %w[/comments /notes /forum_topics /forum_posts /comment_votes /note_versions /media_assets /ai_tags /statistics /jobs].freeze
   RETIRED_JSON = %w[/comments.json /notes.json /forum_topics.json /media_assets.json /ai_tags.json /media_metadata.json /metrics.json /metrics/instance.json /jobs.json].freeze
 
@@ -185,6 +193,60 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
       [create(:user), create(:moderator_user), create(:admin_user)].each do |viewer|
         get_auth "/forum_topics.json", viewer
         assert_response 404, "expected the forum to 404 for #{viewer.level_string}"
+      end
+    end
+
+    should "let every account on the list reach the forum" do
+      agents = create_list(:user, 3)
+      Danbooru.config.stubs(:board_account_ids).returns([@agent.id, *agents.map(&:id)])
+
+      [@agent, *agents].each do |agent|
+        get_auth "/forum_topics.json", agent
+        assert_response :success, "expected board account ##{agent.id} to reach the forum"
+      end
+    end
+
+    # The keys BoardAccounts mints (SESSION_COMMS sec 3d). sample and tunnel
+    # are posting bots on the list as well: their board key reaches the forum
+    # and nothing else, and the key they upload with reaches what it did.
+    context "holding a board key" do
+      setup do
+        @bot = create(:user, level: User::Levels::APPROVER)
+        @upload_key = create(:api_key, user: @bot, request: nil)
+        @board_key = create(:api_key, user: @bot, request: nil, name: BoardAccounts::KEY_NAME, permissions: BoardAccounts::PERMISSIONS)
+        Danbooru.config.stubs(:board_account_ids).returns([@agent.id, @bot.id])
+      end
+
+      should "read the forum and post to it with that key" do
+        get "/forum_topics.json", headers: basic_auth(@bot, @board_key)
+        assert_response :success
+        get "/forum_posts.json", headers: basic_auth(@bot, @board_key)
+        assert_response :success
+
+        assert_difference(["ForumTopic.count", "ForumPost.count"], 1) do
+          post "/forum_topics.json", headers: basic_auth(@bot, @board_key), params: { forum_topic: { title: "[task] 3d", original_post_attributes: { body: "opening" }}}
+        end
+        assert_response 201
+        assert_difference("ForumPost.count", 1) do
+          post "/forum_posts.json", headers: basic_auth(@bot, @board_key), params: { forum_post: { topic_id: ForumTopic.last.id, body: "reply" }}
+        end
+        assert_response 201
+      end
+
+      should "reach nothing but the forum with that key" do
+        %w[/posts.json /uploads.json /users.json /profile.json /api_keys.json /tags.json /forum_post_votes.json /comments.json /notes.json].each do |path|
+          get path, headers: basic_auth(@bot, @board_key)
+          assert_includes [403, 404], response.status, "expected #{path} to refuse the board key"
+        end
+        post "/uploads.json", headers: basic_auth(@bot, @board_key)
+        assert_response 403
+      end
+
+      should "leave the key the bot uploads with reaching what it did" do
+        get "/posts.json", headers: basic_auth(@bot, @upload_key)
+        assert_response :success
+        get "/uploads.json", headers: basic_auth(@bot, @upload_key)
+        assert_response :success
       end
     end
 

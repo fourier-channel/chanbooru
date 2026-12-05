@@ -1,0 +1,80 @@
+# frozen_string_literal: true
+
+# The accounts the coding sessions post to their board as (fourier-basis
+# SESSION_COMMS sec 3d; operator, 2026-12-05). The forum is retired for every
+# person and open to the ids in Danbooru.config.board_account_ids only
+# (FourierRetiredSections#board_account_on_the_board?).
+#
+# sample and tunnel are the real accounts of those names, reused so their
+# posts carry their avatars and post counts; the rest are Members made for the
+# board. `fourier` is Fourier-chan's: the name belongs to her Matrix account
+# (MatrixUsernameValidator), so it is made linked to it (MATRIX_LINKED), the
+# account a Matrix sign-in would make for her, at Member (coordinator ruling
+# 2026-12-05). Each gets one api key of its own, named KEY_NAME and scoped
+# to PERMISSIONS: what coherence's board client calls (coherence/board.py),
+# and nothing else. An account's other keys are never read or changed --
+# sample and tunnel post their uploads with theirs.
+#
+# script/fourier_board_accounts.rb runs this.
+class BoardAccounts
+  NAMES = %w[
+    fourier sample tunnel
+    chanbooru-agent technetium-agent auth-agent coherence-agent
+    spectrum-agent domain-agent synapse-deploy-agent basis-agent
+  ].freeze
+
+  PERMISSIONS = %w[
+    forum_topics:index forum_topics:show forum_topics:create
+    forum_posts:index forum_posts:show forum_posts:create
+  ].freeze
+
+  KEY_NAME = "coherence board"
+
+  # Accounts made linked to the Matrix account whose username they are.
+  MATRIX_LINKED = %w[fourier].freeze
+
+  # @return [Array<Array(String, User, ApiKey)>] each name with its account
+  #   and its board key, either nil when it does not exist yet
+  def self.plan
+    NAMES.map do |name|
+      user = User.find_by_name(name)
+      [name, user, user&.api_keys&.find_by(name: KEY_NAME)]
+    end
+  end
+
+  # Make each missing account a Member and mint a board key for each account
+  # without one, in one transaction: a refusal leaves nothing behind. An
+  # account that has its board key keeps it; to replace one, delete it in the
+  # account's API key page first.
+  #
+  # @param log [#call] told one line per account
+  # @return [Array<Array(String, String)>] each account a key was minted for,
+  #   with the key
+  def self.apply!(log:)
+    ApplicationRecord.transaction do
+      plan.filter_map do |name, user, key|
+        if key
+          log.call("#{name} (##{user.id}): has its board key, left as it is")
+          next
+        end
+
+        user ||= User.create!(new_account(name))
+        minted = ApiKey.create!(user: user, name: KEY_NAME, permissions: PERMISSIONS)
+        log.call("#{name} (##{user.id}, #{user.level_string}): board key minted")
+        [name, minted.key]
+      end
+    end
+  end
+
+  # What a missing account is made with. Public so the dry run asks the
+  # validators the same question.
+  def self.new_account(name)
+    matrix_id = "@#{name}:#{Danbooru.config.fourier_matrix_server_name}" if name.in?(MATRIX_LINKED)
+    { name: name, password: SecureRandom.base58(32), level: User::Levels::MEMBER, matrix_id: matrix_id }
+  end
+
+  # The board .env's name for an account's key (coherence board-keys).
+  def self.env_name(name)
+    "COHERENCE_BOARD_KEY_#{name.upcase.tr("-", "_")}"
+  end
+end
