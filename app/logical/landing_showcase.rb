@@ -8,21 +8,28 @@
 # highest-scoring is the same twelve images forever. The categories are named
 # for what they are, so a visitor can tell which they are looking at.
 #
-# Everything is viewer-scoped, and LandingShowcase.showable? IS THE GATE --
-# not PostQuery -- for the hero band and the error page's pictures alike.
-# This comment used to say PostQuery applied the viewer's safe mode, browsing
-# tier and gating rules, and that is not true on this path: posts_with_timeout
-# never calls with_implicit_metatags, which is also why deleted posts are
-# excluded by hand below. Every rule that decides whether a viewer may see a
-# post is in .showable?, and anything added to the gate elsewhere has to be
-# added there too. Slides also carry the blacklist attributes -- a showcase is
-# the worst possible place to be shown something the viewer asked never to see.
+# Everything is viewer-scoped, at the source. A row's posts come from the
+# viewer's own search -- PostQuery#with_implicit_metatags under the request's
+# safe mode, the chokepoint the gallery uses -- so the database returns only
+# posts this viewer may list: rating g for a signed-out visitor, no deleted,
+# gated, hidden or Matrix-room-withheld posts beyond their access. A row asked
+# for ten gets ten when ten exist. Until 2026-12-05 the query skipped the
+# implicit metatags and fetched eighty of any rating, and a filter discarded
+# what the viewer could not see afterwards; a signed-out row whose newest
+# eighty posts were all explicit came back empty.
+#
+# LandingShowcase.showable? still judges every slide, for what a search
+# cannot say (a picture or a video, a jailing whose delete half failed) and
+# for the error page's pictures, which have no search. Slides also carry the
+# blacklist attributes -- a showcase is the worst possible place to be shown
+# something the viewer asked never to see.
 class LandingShowcase
   PER_CATEGORY = 10
-  # How many candidates to fetch per wanted post. Wide enough that the
-  # showable? filter cannot leave the row short in practice; small enough to
-  # stay one bounded query.
-  FETCH_WIDTH = 8
+  # How many candidates to fetch per wanted post. The search already holds
+  # only posts this viewer may see, so this covers only what showable? judges
+  # beyond it: a post that is neither a picture nor a video, a jailed tag on
+  # a post that is not deleted.
+  FETCH_WIDTH = 2
 
   QUERY_TIMEOUT_SECONDS = 3
 
@@ -80,10 +87,9 @@ class LandingShowcase
     # Deleted posts never belong in a showcase, whoever is looking.
     #
     # Post#visible? asks about safe mode, level and bans; it does NOT ask about
-    # is_deleted. Nor does the query compensate: this class builds a PostQuery
-    # and calls posts_with_timeout directly, which skips with_implicit_metatags
-    # and therefore the implicit -status:deleted (the trap ArchivePulse
-    # documents at length). So a deleted post was excluded only when a gated
+    # is_deleted, and the error page asks this of posts no search found. Before
+    # the rows searched through with_implicit_metatags (2026-12-05) the query
+    # did not compensate either, so a deleted post was excluded only when a gated
     # tag happened to trip levelblocked? -- true for troll_jail and an
     # anonymous viewer, false for an ordinary deletion, and false for anyone
     # who can see deleted posts. The operator, at level 60, saw exactly that:
@@ -98,8 +104,9 @@ class LandingShowcase
     # shown one anywhere (Post#hidden_as_banished?).
     return false if post.hidden_as_banished?(viewer)
     # Everything Post#hidden_from? withholds -- a post under a creator prefix
-    # hidden from this viewer included (aichan_, 2026-10-07): this class skips
-    # the implicit metatags, so the post's own rule is the only guard here.
+    # hidden from this viewer included (aichan_, 2026-10-07). The rows' search
+    # leaves these out already; the error page's pictures and a cached list
+    # built for another viewer meet them here.
     return false if post.hidden_from?(viewer)
 
     post.visible?(viewer)
@@ -235,7 +242,16 @@ class LandingShowcase
     # A cold cache yields an empty row, dropped the way any empty row is, and a
     # job. It fills itself in on the next render rather than making this one
     # pay for it.
-    posts_by_id(LandingShowcaseCache.candidate_ids(spec))
+    posts_by_id(LandingShowcaseCache.candidate_ids(spec, signed_out: signed_out_draw?))
+  end
+
+  # The signed-out visitor's draw: the cache keeps a list that is their own
+  # search (LandingShowcaseCache, signed_out_ids), so nothing in it is
+  # discarded. Every other viewer reads the list built without safe mode, and
+  # showable? decides per slide, so a restricted post reaches a viewer it is
+  # granted to.
+  def signed_out_draw?
+    viewer.is_anonymous? && CurrentUser.safe_mode?
   end
 
   # Load cached candidates, IN THE ORDER THE JOB CHOSE.
@@ -255,17 +271,15 @@ class LandingShowcase
   end
 
   def posts_for(query)
-    PostQuery.new(query, current_user: viewer)
+    # The viewer's own search (PostQuery#with_implicit_metatags), under the
+    # request's safe mode, as PostSets::Post builds the gallery's: the database
+    # returns what this viewer may see, and nothing is fetched to be discarded.
+    PostQuery.normalize(query, current_user: viewer, safe_mode: CurrentUser.safe_mode?).with_implicit_metatags
              # Paged for the viewer this class is handed (posts_with_timeout passes the
              # query's user to paginate), and exempt from the browsing tier BY NAME:
              # the hero band is the anonymous draw (operator, 2026-10-08), and capped
              # at 20 its signed-out rows would run short (PaginationExtension::TIER_EXEMPT).
-             # Fetch WIDE, then filter. The row wants PER_CATEGORY posts and the
-             # filter below drops anything that is not a visible image or video, so a
-             # window of exactly twice the target quietly returned short rows -- the
-             # front page was showing eight (operator, 2026-09-07: keep a minimum of
-             # ten). A wider window is one query either way; it just stops the filter
-             # eating the row.
+             # The row keeps a minimum of ten (operator, 2026-09-07).
              #
              # This is also what makes the row behave as a queue: ordered newest
              # first, a new post enters at the front and the tenth falls off the back,
@@ -278,7 +292,8 @@ class LandingShowcase
              # so the timeout actually in force was current_user.statement_timeout --
              # 3s for an anonymous visitor but 9s for platinum and 60s in development,
              # which is not a cap on the front page, it is a cap on most of it.
-             .posts_with_timeout(PER_CATEGORY * FETCH_WIDTH, timeout: QUERY_TIMEOUT_SECONDS * 1_000,
+             # count: nil -- a row has one page and no paginator, so nothing reads a count.
+             .posts_with_timeout(PER_CATEGORY * FETCH_WIDTH, timeout: QUERY_TIMEOUT_SECONDS * 1_000, count: nil,
                                                              includes: [:media_asset, :uploader], tier_exempt: :hero_band)
              .select { |post| showable?(post) }
   rescue StandardError => e

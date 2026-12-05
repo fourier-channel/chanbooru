@@ -17,7 +17,7 @@ class LandingShowcaseCacheTest < ActiveSupport::TestCase
     end
 
     should "keep the stored list when every search fails, and say so" do
-      LandingShowcaseCache.write(creators_row, [1, 2, 3], 1.hour.ago)
+      LandingShowcaseCache.write(creators_row, [1, 2, 3], 1.hour.ago, signed_out_ids: [1])
       PostQuery.any_instance.stubs(:posts_with_timeout).raises(ActiveRecord::QueryCanceled, "canceling statement due to statement timeout")
 
       error = assert_raises(LandingShowcaseCache::Error) { LandingShowcaseCache.refresh!(creators_row) }
@@ -35,6 +35,22 @@ class LandingShowcaseCacheTest < ActiveSupport::TestCase
 
       LandingShowcaseCache.refresh!(creators_row)
       assert_equal ids.sort, LandingShowcaseCache.read(creators_row)[:ids].sort
+    end
+
+    # The signed-out visitor is shown rating g only, so the list a signed-out
+    # page reads is their own search -- anonymous, safe mode, through
+    # PostQuery#with_implicit_metatags -- and holds nothing their row would
+    # have to discard. The list every other viewer reads is the one before,
+    # each viewer's own gate still deciding per slide.
+    should "keep a list for the signed-out visitor that holds only what they may see" do
+      user = create(:user)
+      safe = as(user) { create_list(:post, 3, tag_string: "alpha", rating: "g") }.map(&:id)
+      explicit = as(user) { create_list(:post, LandingShowcaseCache::PER_TAG, tag_string: "alpha", rating: "e") }.map(&:id)
+
+      LandingShowcaseCache.refresh!(creators_row)
+
+      assert_equal safe.sort, LandingShowcaseCache.candidate_ids(creators_row, signed_out: true).sort
+      assert_equal explicit.sort, LandingShowcaseCache.candidate_ids(creators_row, signed_out: false).sort
     end
 
     should "store the rest when only one search fails" do

@@ -19,8 +19,12 @@
 #   * LandingShowcaseRefreshJob runs them, one per tag, and stores the POST IDS.
 #   * The request reads that list and loads those posts by id -- ONE query,
 #     bounded, no text search, no timeout risk.
+#   * Two lists per row. The signed-out visitor's is their own search --
+#     anonymous, safe mode, PostQuery#with_implicit_metatags -- so it holds
+#     only what they may see and their row discards nothing. Every other
+#     viewer reads the list searched without safe mode, as before.
 #   * Every viewer still filters the result through LandingShowcase#showable?,
-#     so the shared list can never show anyone something they may not see.
+#     so a shared list can never show anyone something they may not see.
 #
 # WHAT IS CACHED IS IDS, NOT SLIDES, and that is the whole reason this is safe
 # to share between viewers. A slide carries a media URL and the viewer's own
@@ -34,7 +38,8 @@
 # cost exactly the thing it is for.
 class LandingShowcaseCache
   # Bump to invalidate every cached row at once, without knowing their keys.
-  VERSION = 1
+  # 2: the entry carries the signed-out visitor's list beside the other.
+  VERSION = 2
 
   # How long an entry is still SERVED. Long on purpose: a stale row is better
   # than an absent one, and the refresh below happens long before this.
@@ -92,18 +97,23 @@ class LandingShowcaseCache
     # computing it here on a miss, is the outage above with a rare trigger
     # instead of a constant one, which is worse than the constant kind because
     # it only happens when the cache is cold and everyone is arriving.
-    def candidate_ids(spec)
+    #
+    # `signed_out`: the signed-out visitor's list (LandingShowcase#signed_out_draw?).
+    def candidate_ids(spec, signed_out: false)
       entry = read(spec)
       enqueue_refresh(spec) if entry.nil? || stale?(entry)
-      entry ? Array(entry[:ids]) : []
+      return [] unless entry
+
+      Array(entry[signed_out ? :signed_out_ids : :ids])
     end
 
     # The job's work: run the queries and store what they found.
     #
     # @return [Integer] how many ids were stored, for the job to log.
     def refresh!(spec, now: Time.zone.now)
-      ids = gather_ids(spec)
-      write(spec, ids, now)
+      ids = gather_ids(spec, signed_out: false)
+      signed_out_ids = gather_ids(spec, signed_out: true)
+      write(spec, ids, now, signed_out_ids: signed_out_ids)
       ids.length
     end
 
@@ -118,8 +128,8 @@ class LandingShowcaseCache
       Rails.cache.read(cache_key(spec))
     end
 
-    def write(spec, ids, now = Time.zone.now)
-      Cache.put(cache_key(spec), { ids: ids, at: now.to_i }, TTL)
+    def write(spec, ids, now, signed_out_ids:)
+      Cache.put(cache_key(spec), { ids: ids, signed_out_ids: signed_out_ids, at: now.to_i }, TTL)
     end
 
     def stale?(entry)
@@ -141,22 +151,21 @@ class LandingShowcaseCache
 
     # ONE SEARCH PER TAG, interleaved.
     #
-    # AS ANONYMOUS, deliberately. The list is shared between every viewer, so it
-    # has to be built for the narrowest of them -- what a stranger could see.
-    # The consequence is real and worth stating: a post only a high-level user
-    # may see will not appear in this row even for that user. That is the right
-    # trade for a landing carousel, whose whole job is to show a stranger what
-    # the site has, and it means the shared list can never be a way to learn
-    # that a restricted post exists.
+    # AS ANONYMOUS, deliberately: a list is shared between viewers. The
+    # signed-out list (`signed_out: true`) is exactly the signed-out visitor's
+    # own search, so their row is full of what they may see. The other list is
+    # searched without safe mode or the implicit metatags, so each signed-in
+    # viewer's showable? decides per slide and a restricted post still reaches
+    # a viewer it is granted to.
     #
     # EVERY SEARCH FAILING IS NOT AN EMPTY ROW. A failed search used to count
     # as "found nothing", so when all of them failed at once -- a load spike
     # timing every one out -- the refresh stored an empty list with a fresh
     # timestamp, blanked the row and threw away a good list. It raises instead,
     # before anything is written, and the stored list stands until TTL.
-    def gather_ids(spec)
+    def gather_ids(spec, signed_out:)
       viewer = User.anonymous
-      groups = spec.queries.map { |query| ids_for(query, viewer) }
+      groups = spec.queries.map { |query| ids_for(query, viewer, signed_out: signed_out) }
       # NOT groups.any?, which tests truthiness and is false for [nil, nil].
       if !groups.empty? && groups.all?(&:nil?)
         raise Error, "every search for the #{spec.key} row failed (#{groups.length} of them; each is in the log) -- " \
@@ -168,11 +177,15 @@ class LandingShowcaseCache
     # The ids one search found, or nil when it failed -- nil and not [], so a
     # failure is never mistaken for a creator with nothing to show. The hero
     # band's, so exempt from the browsing tier by name (TIER_EXEMPT).
-    def ids_for(query, viewer)
-      PostQuery.new(query, current_user: viewer)
-               .posts_with_timeout(PER_TAG, timeout: QUERY_TIMEOUT_SECONDS * 1_000,
-                                            tier_exempt: :hero_band)
-               .map(&:id)
+    def ids_for(query, viewer, signed_out:)
+      if signed_out
+        search = PostQuery.normalize(query, current_user: viewer, safe_mode: true).with_implicit_metatags
+      else
+        search = PostQuery.new(query, current_user: viewer)
+      end
+      # count: nil -- a list of ids has no paginator, so nothing reads a count.
+      search.posts_with_timeout(PER_TAG, timeout: QUERY_TIMEOUT_SECONDS * 1_000, count: nil, tier_exempt: :hero_band)
+            .map(&:id)
     rescue StandardError => e
       # One bad tag must not cost the other nineteen. Reported, never swallowed:
       # a row quietly short by one creator is the failure this whole class is
