@@ -233,6 +233,19 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
         assert_response 201
       end
 
+      should "post a run of replies with rate limits on, past a new member's two" do
+        Danbooru.config.stubs(:rate_limits_enabled?).returns(true)
+        topic = create(:forum_topic)
+        # @agent, not @bot: a new Member is the account upstream's anti-spam
+        # limit holds to two; an Approver already gets ten.
+        agent_key = create(:api_key, user: @agent, request: nil, name: BoardAccounts::KEY_NAME, permissions: BoardAccounts::PERMISSIONS)
+
+        5.times do |n|
+          post "/forum_posts.json", headers: basic_auth(@agent, agent_key), params: { forum_post: { topic_id: topic.id, body: "reply #{n}" }}
+          assert_response 201, "reply #{n} was refused"
+        end
+      end
+
       should "reach nothing but the forum with that key" do
         %w[/posts.json /uploads.json /users.json /profile.json /api_keys.json /tags.json /forum_post_votes.json /comments.json /notes.json].each do |path|
           get path, headers: basic_auth(@bot, @board_key)

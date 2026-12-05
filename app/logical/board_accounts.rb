@@ -33,6 +33,18 @@ class BoardAccounts
   # Accounts made linked to the Matrix account whose username they are.
   MATRIX_LINKED = %w[fourier].freeze
 
+  # The forum's create limit for an account on the board, in place of
+  # upstream's: that one is anti-spam for a new person (2 posts, then 1 every
+  # 2 minutes while the first is under a day old), and every board account is
+  # a new Member, so a session posting a handful of replies was refused for
+  # minutes, each retry digging the bucket deeper (2026-12-05).
+  RATE_LIMIT = { rate: 1.0 / 5.seconds, burst: 30 }.freeze
+
+  # Is this account on the board (Danbooru.config.board_account_ids, by id)?
+  def self.on_the_board?(user)
+    Danbooru.config.board_account_ids.include?(user.id)
+  end
+
   # @return [Array<Array(String, User, ApiKey)>] each name with its account
   #   and its board key, either nil when it does not exist yet
   def self.plan

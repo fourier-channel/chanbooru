@@ -98,6 +98,40 @@ class BoardAccountsTest < ActiveSupport::TestCase
     end
   end
 
+  # Upstream's forum limits are anti-spam for a new person: a Member whose
+  # first forum post is under a day old gets 2 posts, then 1 every 2 minutes,
+  # and a refused retry spends a token too. Every board account is a new
+  # Member, so the board answered 429 to a session for minutes on end
+  # (2026-12-05). The board accounts get BoardAccounts::RATE_LIMIT instead.
+  context "the forum's rate limits" do
+    setup do
+      @agent = create(:user, created_at: 1.hour.ago)
+      @topic = create(:forum_topic)
+      Danbooru.config.stubs(:board_account_ids).returns([@agent.id])
+    end
+
+    should "give a board account the board's limit for posts and topics" do
+      post = ForumPost.new(creator: @agent, topic: @topic, body: "reply")
+      topic = ForumTopic.new(creator: @agent, title: "[task] x", original_post: ForumPost.new(creator: @agent, body: "opening"))
+
+      assert_equal BoardAccounts::RATE_LIMIT, ForumPostPolicy.new(@agent, post).rate_limit_for_create
+      assert_equal BoardAccounts::RATE_LIMIT, ForumTopicPolicy.new(@agent, topic).rate_limit_for_create
+    end
+
+    should "leave a new member who is not on the board under upstream's limit" do
+      member = create(:user, created_at: 1.hour.ago)
+      post = ForumPost.new(creator: member, topic: @topic, body: "reply")
+
+      assert_equal({ rate: 1.0 / 2.minutes, burst: 2 }, ForumPostPolicy.new(member, post).rate_limit_for_create)
+    end
+
+    should "keep the limit on an invalid post for a board account" do
+      post = ForumPost.new(creator: @agent, topic: @topic, body: "")
+
+      assert_equal "forum_posts:create:invalid", ForumPostPolicy.new(@agent, post).rate_limit_for_create[:action]
+    end
+  end
+
   should "name each key as the board .env does" do
     assert_equal "COHERENCE_BOARD_KEY_SAMPLE", BoardAccounts.env_name("sample")
     assert_equal "COHERENCE_BOARD_KEY_SYNAPSE_DEPLOY_AGENT", BoardAccounts.env_name("synapse-deploy-agent")

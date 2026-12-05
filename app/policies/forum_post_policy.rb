@@ -48,6 +48,8 @@ class ForumPostPolicy < ApplicationPolicy
   def rate_limit_for_create(**_options)
     if record.invalid?
       { action: "forum_posts:create:invalid", rate: 1.0 / 1.second, burst: 1 }
+    elsif BoardAccounts.on_the_board?(user)
+      BoardAccounts::RATE_LIMIT
     elsif user.is_builder?
       { rate: 1.0 / 1.minute, burst: 10 }
     elsif user.forum_posts.exists?(created_at: ..24.hours.ago)
