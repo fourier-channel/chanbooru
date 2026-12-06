@@ -54,6 +54,28 @@ if [ -z "$TEST_CTR" ]; then
   echo "fix:  bin/dev up -d test"
   exit 2
 fi
+
+# ONE TEST RUN PER CONTAINER. Every run shares the danbooru_test_* databases,
+# and a second run's workers truncate the first's tables at start, so both
+# report on nothing (2026-12-06: a gate started from another repo entered this
+# container 52 minutes into a chanbooru gate and voided it). A run already
+# here, from any caller -- a gate or a bare `bin/rails test` -- refuses this
+# one before it touches anything. Read from outside the container, so this
+# script never sees itself.
+if ! PROCS="$(docker top "$TEST_CTR" -o pid,args 2>&1)"; then
+  echo "FAIL: could not list the test container's processes, so a run already in it could not be ruled out."
+  echo "      $PROCS"
+  echo "fix:  docker top $TEST_CTR -o pid,args, and rerun once it answers"
+  exit 2
+fi
+BUSY="$(awk 'NR > 1 && (/Rails test worker/ || /bin\/rails test/) { print substr($0, 1, 160) }' <<< "$PROCS")"
+if [ -n "$BUSY" ]; then
+  echo "FAIL: a test run is already in the test container; a second one would truncate its tables and void both."
+  sed 's/^/      /' <<< "$BUSY"
+  echo "fix:  wait for it to end (ask on the board whose it is), then rerun. Never stop another session's run."
+  exit 2
+fi
+
 no_routes() {
   "${IN_TEST[@]}" cat /proc/net/snmp /proc/net/snmp6 </dev/null \
     | awk '/^Ip: / && !col { for (i = 1; i <= NF; i++) if ($i == "OutNoRoutes") col = i; next }
