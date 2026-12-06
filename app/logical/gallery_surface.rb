@@ -98,6 +98,12 @@ class GallerySurface
     !(MembersOnly.default_deny? && MembersOnly.signed_out?(viewer, request))
   end
 
+  # The note beside the pager's count, for a signed-out viewer only
+  # (MembersOnly.count_note).
+  def count_note
+    MembersOnly.count_note(viewer, request)
+  end
+
   # A tag pill's link, or nil for a plain label. A signed-out viewer may open
   # a tag search only for a featured creator's tag (MembersOnly), so every
   # other pill is drawn for them as a label rather than a link that 404s.

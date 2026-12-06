@@ -28,7 +28,7 @@ post_deleted 404 a2b9ab882790e33e625d770f
 post_flagged 404 5d03ce1822b83a710591cbe8
 post_jailed 404 6514e0dfece311d8bf5e6185
 post_tooltip 200 eac89fca4771d6600a7eea97
-posts 200 bf266ea4f371a2e16934d895
+posts 200 7588309aade36003d393cecb
 posts_banished_search 404 d872c1a5b47531bcec6c6fe3
 posts_banned_artist 404 0e32ad2c4d1e937b5e2800ce
 posts_random 404 3d1fd84d3e5e7b185010124b
@@ -36,7 +36,7 @@ posts_tag_search 404 4944524b51caa3a66a09f400
 posts_window 410 01a37a0dc5a5895e77c028c1
 retired_section 404 3345d1b640193385279f854e
 stray_login_tooltip 200 27f7da998d57abbc763d3ac8
-stray_posts_tooltip 200 d3e52cab68500bbff1aa7b76
+stray_posts_tooltip 200 a8fbe5d000d6790edef470fd
 tag_show 404 285ee85dc8623f6c488ebb69
 tags 404 402a0b20aa2c0259502947c6
 wiki_banned_artist 404 0a7be705b641df78658a33e2

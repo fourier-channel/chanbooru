@@ -163,6 +163,20 @@ module MembersOnly
     Danbooru.config.anonymous_default_deny?
   end
 
+  # The note beside a post count a signed-out visitor sees (operator,
+  # 2026-12-06: "it's fine to leave as is for now, with a note that signed in
+  # viewers are not limited"). The count is the search's or the tag's own,
+  # not what the viewer may see (PostQuery#estimated_count, ruled 2026-10-17),
+  # and a signed-out visitor sees rating g only, so "259 posts in this search"
+  # stood over 17 tiles. Drawn by the Modulation pager (GallerySurface) and
+  # the classic header (posts/index, the artist summary).
+  SIGNED_OUT_COUNT_NOTE = "Signed out, some are hidden; signed-in viewers aren't limited this way."
+
+  # @return [String, nil] the note, for a signed-out visitor only
+  def count_note(user, request)
+    SIGNED_OUT_COUNT_NOTE if default_deny? && signed_out?(user, request)
+  end
+
   # Signed out in every sense this site knows: no booru account (session or
   # API key) and no verified Matrix identity. `user` may be nil for an action
   # that loads no user (HealthController's anonymous_only).

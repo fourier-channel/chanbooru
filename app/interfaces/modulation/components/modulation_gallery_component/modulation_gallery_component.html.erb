@@ -163,7 +163,7 @@
     <% end %>
     <a class="modgal-page" rel="prev" data-window-go="prev" data-shortcut="a left" <%= tag.attributes(href: prev_href, "aria-disabled": prev_href.nil?.to_s) %>>&lsaquo; prev</a>
     <span class="modgal-page-cur">
-      <% if post_count %><span class="modgal-page-count"><%= number_with_delimiter(post_count) %> posts in this search</span><% end %>
+      <% if post_count %><span class="modgal-page-count"><%= number_with_delimiter(post_count) %> posts in this search</span><% if count_note %><span class="modgal-page-note modgal-count-note"><%= count_note %></span><% end %><% end %>
       <% if windowing? && window_kind == :offset %><span class="modgal-page-note">position-based sort: results may shift</span><% end %>
     </span>
     <a class="modgal-page" rel="next" data-window-go="next" data-shortcut="d right" <%= tag.attributes(href: next_href, "aria-disabled": next_href.nil?.to_s) %>>next &rsaquo;</a>

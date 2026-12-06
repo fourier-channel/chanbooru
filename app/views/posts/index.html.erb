@@ -113,7 +113,7 @@
       <% if policy(@post_set.artist).update? %>
         <%= link_to "", edit_artist_path(@post_set.artist), "data-shortcut": "e", style: "display: none;" %>
       <% end %>
-      <%= render "artists/summary", artist: @post_set.artist %>
+      <%= render "artists/summary", artist: @post_set.artist, count_note: MembersOnly.count_note(CurrentUser.user, request) %>
     <% elsif @post_set.tag&.artist? %>
       <p>There is no artist entry yet for the artist <%= link_to @post_set.tag.name, new_artist_path(artist: { name: @post_set.tag.name }), rel: "nofollow" %>. <%= link_to "Create new artist entry", new_artist_path(artist: { name: @post_set.tag.name }), rel: "nofollow" %>.</p>
 

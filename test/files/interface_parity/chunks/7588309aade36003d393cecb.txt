@@ -8,7 +8,7 @@
 
   <link href="/favicon.ico" rel="icon" sizes="16x16" type="image/x-icon">
   <link href="/favicon.svg" rel="icon" sizes="any" type="image/svg+xml">
-  <link rel="canonical" href="http://www.example.com/posts?variant=tooltip">
+  <link rel="canonical" href="http://www.example.com/posts">
   <link rel="search" type="application/opensearchdescription+xml" href="http://www.example.com/opensearch.xml?version=2" title="Search posts">
 
   
@@ -29,7 +29,7 @@
   <meta property="og:site_name" content="Safebooru">
   <meta property="og:title" content="Safebooru | Safebooru">
   
-  <meta property="og:url" content="http://www.example.com/posts?variant=tooltip">
+  <meta property="og:url" content="http://www.example.com/posts">
 
 
   <meta name="twitter:title" content="Safebooru | Safebooru">
@@ -233,7 +233,7 @@
   setView(v) { this.view = v; fetch('/modulation/settings', { method: 'PATCH', credentials: 'same-origin', headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]')?.content, 'Content-Type': 'application/json' }, body: JSON.stringify({ gallery_view: v }) }).catch(() => {}); } }">
 
   <div class="modgal-top">
-    <p class="modgal-signin">Searching is for registered viewers: <a href="/login?url=%2Fposts%3Fvariant%3Dtooltip">sign in</a> through <span class="modgal-signin-ui">"Manage Session"</span>, <span class="modgal-signin-ui">"Booru: Log In"</span>.</p>
+    <p class="modgal-signin">Searching is for registered viewers: <a href="/login?url=%2Fposts">sign in</a> through <span class="modgal-signin-ui">"Manage Session"</span>, <span class="modgal-signin-ui">"Booru: Log In"</span>.</p>
   </div>
 
     <div class="modgal-tags">
@@ -301,7 +301,7 @@
   <nav class="modgal-pager" aria-label="Results">
     <a class="modgal-page" rel="prev" data-window-go="prev" data-shortcut="a left" aria-disabled="true">&lsaquo; prev</a>
     <span class="modgal-page-cur">
-      <span class="modgal-page-count">10 posts in this search</span>
+      <span class="modgal-page-count">10 posts in this search</span><span class="modgal-page-note modgal-count-note">Signed out, some are hidden; signed-in viewers aren&#39;t limited this way.</span>
       
     </span>
     <a class="modgal-page" rel="next" data-window-go="next" data-shortcut="d right" aria-disabled="true">next &rsaquo;</a>
