@@ -163,7 +163,14 @@ BEGIN
   IF to_regclass('anon_guard.armed') IS NULL THEN RAISE EXCEPTION 'refusing: database not armed' USING HINT = 'Same arming step as script/anonymize_for_dev.sql.'; END IF;
   EXECUTE 'SELECT EXISTS (SELECT 1 FROM anon_guard.armed)' INTO armed;
   IF NOT armed THEN RAISE EXCEPTION 'refusing: anon_guard.armed is empty'; END IF;
-  IF current_setting('listen_addresses') <> '' THEN RAISE EXCEPTION 'refusing: the server listens on TCP' USING HINT = 'Start it with --network none -c listen_addresses='''''; END IF;
+  -- The same TCP guard as script/anonymize_for_dev.sql, which explains it.
+  IF current_setting('listen_addresses') <> '' AND (
+    EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL)
+    OR NOT EXISTS (
+      SELECT 1 FROM (SELECT * FROM pg_hba_file_rules WHERE type <> 'local' ORDER BY rule_number LIMIT 1) AS first_tcp
+      WHERE first_tcp.type = 'host' AND first_tcp.database = ARRAY[current_database()]::text[]
+        AND first_tcp.user_name = '{all}'::text[] AND first_tcp.address = 'all' AND first_tcp.auth_method = 'reject')
+  ) THEN RAISE EXCEPTION 'refusing: the server listens on TCP and its first TCP rule does not reject this database' USING HINT = 'Start it with --network none -c listen_addresses='''', or make the first TCP line of pg_hba.conf "host <this database> all all reject" and reload.'; END IF;
   IF to_regnamespace('anon_snapshot') IS NOT NULL THEN RAISE EXCEPTION 'refusing: anon_snapshot already exists' USING HINT = 'The before phase ran already. Run the anonymizer, or restore a fresh copy to start over.'; END IF;
   IF EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'anonymized_for_dev') THEN RAISE EXCEPTION 'refusing: this copy is already anonymized'; END IF;
 END
@@ -606,7 +613,13 @@ BEGIN
   IF to_regclass('anon_guard.armed') IS NULL THEN RAISE EXCEPTION 'refusing: database not armed'; END IF;
   EXECUTE 'SELECT EXISTS (SELECT 1 FROM anon_guard.armed)' INTO armed;
   IF NOT armed THEN RAISE EXCEPTION 'refusing: anon_guard.armed is empty'; END IF;
-  IF current_setting('listen_addresses') <> '' THEN RAISE EXCEPTION 'refusing: the server listens on TCP'; END IF;
+  IF current_setting('listen_addresses') <> '' AND (
+    EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL)
+    OR NOT EXISTS (
+      SELECT 1 FROM (SELECT * FROM pg_hba_file_rules WHERE type <> 'local' ORDER BY rule_number LIMIT 1) AS first_tcp
+      WHERE first_tcp.type = 'host' AND first_tcp.database = ARRAY[current_database()]::text[]
+        AND first_tcp.user_name = '{all}'::text[] AND first_tcp.address = 'all' AND first_tcp.auth_method = 'reject')
+  ) THEN RAISE EXCEPTION 'refusing: the server listens on TCP and its first TCP rule does not reject this database'; END IF;
   IF to_regnamespace('anon_snapshot') IS NULL THEN RAISE EXCEPTION 'refusing: no anon_snapshot' USING HINT = 'Run phase=before on the restored copy before anonymizing it.'; END IF;
   IF NOT EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'anonymized_for_dev') THEN RAISE EXCEPTION 'refusing: the copy is not anonymized yet' USING HINT = 'Run script/anonymize_for_dev.sql first.'; END IF;
 END

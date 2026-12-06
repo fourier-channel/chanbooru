@@ -26,8 +26,9 @@
 -- copy, 11 s on a vacuumed one (measured by the drill's hook, 2026-10-18).
 --
 -- REFUSES TO RUN unless: anon_guard.armed has a row (created by hand after the
--- restore, never present on production), the server listens on no TCP address,
--- the copy is not already anonymized, its migration head equals expected_head,
+-- restore, never present on production), the server listens on no TCP address
+-- OR rejects every TCP connection to this database first (below), the copy is
+-- not already anonymized, its migration head equals expected_head,
 -- every text-like column of every table is classified below, and no
 -- replication, subscription, foreign-data or trigger hook exists.
 --
@@ -58,9 +59,22 @@ BEGIN
   IF NOT armed THEN
     RAISE EXCEPTION 'refusing to run: anon_guard.armed is empty' USING HINT = 'INSERT INTO anon_guard.armed DEFAULT VALUES; on the throwaway copy only.';
   END IF;
-  IF current_setting('listen_addresses') <> '' THEN
-    RAISE EXCEPTION 'refusing to run: the server listens on TCP'
-      USING HINT = 'Start the throwaway container with --network none and -c listen_addresses='''' and connect over its unix socket (docker exec ... psql).';
+  -- No TCP connection may reach the unanonymized copy. Either the server
+  -- listens on no TCP address (a throwaway container), or the first TCP rule
+  -- of pg_hba.conf rejects every user from every address for this database
+  -- (dev's own Postgres, which keeps listening for the test service). Any
+  -- error line refuses too: the file then differs from what is loaded.
+  -- pg_hba_file_rules reads the file, not the loaded rules; whoever writes the
+  -- rule reloads and proves it with a refused TCP connection before restoring.
+  IF current_setting('listen_addresses') <> '' AND (
+    EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL)
+    OR NOT EXISTS (
+      SELECT 1 FROM (SELECT * FROM pg_hba_file_rules WHERE type <> 'local' ORDER BY rule_number LIMIT 1) AS first_tcp
+      WHERE first_tcp.type = 'host' AND first_tcp.database = ARRAY[current_database()]::text[]
+        AND first_tcp.user_name = '{all}'::text[] AND first_tcp.address = 'all' AND first_tcp.auth_method = 'reject')
+  ) THEN
+    RAISE EXCEPTION 'refusing to run: the server listens on TCP and its first TCP rule does not reject this database'
+      USING HINT = 'Either start the throwaway container with --network none and -c listen_addresses='''' and connect over its unix socket (docker exec ... psql), or make the first TCP line of pg_hba.conf "host <this database> all all reject", reload, and prove a TCP connection is refused.';
   END IF;
   IF EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'anonymized_for_dev') THEN
     RAISE EXCEPTION 'refusing to run: this copy is already anonymized'
