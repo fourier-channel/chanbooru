@@ -83,6 +83,7 @@ module PostCards
   def card_tag_marks
     @card_tag_marks ||= FourierTagSource.publicly_visible
       .where(post_id: posts.map(&:id))
+      .order(:post_id, :tag) # a card draws the same every time, not in the rows' order
       .pluck(:post_id, :tag, :source, :status)
       .select { |post_id, tag, _, _| card_tags.fetch(post_id, Set.new).include?(tag) }
       .group_by(&:first)

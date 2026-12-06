@@ -118,6 +118,21 @@ class PostStripSurfaceTest < ActiveSupport::TestCase
       assert_equal(gallery.card_data(gallery_post)["data-tags"], strip.card_data(strip_post)["data-tags"], "the strip's blocklist projection differs from the gallery's; fix: both take card_data from PostCards")
       assert_equal(gallery.card_data(gallery_post).except("data-key"), strip.card_data(strip_post))
     end
+
+    # A card is drawn the same every time: its provenance marks are in tag
+    # order, not in whatever order the rows come back. Unordered, the same page
+    # drew differently from one run to the next (deploy gate 2026-12-06T17:01Z,
+    # InterfaceParityTest, modulation/signed_out).
+    should "list a card's provenance marks in tag order, whatever order their rows were written in" do
+      as(@owner) { @shown.update!(tag_string: "pstrip scenery landscape") }
+      %w[scenery landscape].each do |tag|
+        FourierTagSource.create!(post: @shown, tag: tag, source: FourierTagSource::AUTO, status: FourierTagSource::APPROVED, public: true, created_at: Time.current)
+      end
+
+      strip = strip_for(@member)
+      marks = JSON.parse(strip.card_data(strip.posts.find { |post| post.id == @shown.id })["data-tag-marks"])
+      assert_equal(%w[landscape scenery], marks.keys)
+    end
   end
 
   context "The Modulation strip, header and panel components" do
