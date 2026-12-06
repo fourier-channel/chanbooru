@@ -14,6 +14,7 @@ module Admin
       @user = authorize User.find(params[:id]), (params[:reset_password].present? ? :can_recover_account? : :promote?)
       return reset_password if params[:reset_password].present?
       return update_perk(params.expect(perk: %i[key value expires_at revoke])) if params[:perk].present?
+      return update_restricted_posts(params[:sees_restricted_posts]) if params.key?(:sees_restricted_posts)
 
       @level = params.dig(:user, :level)
 
@@ -40,6 +41,22 @@ module Admin
       redirect_to edit_admin_user_path(@user), notice: "Not reset: #{e.message}"
     rescue ActiveRecord::RecordInvalid => e
       redirect_to edit_admin_user_path(@user), notice: "Not reset: #{e.record.errors.full_messages.join("; ")}. Nothing was changed; fix the account and reset again."
+    end
+
+    # The sees_restricted_posts flag (User#sees_restricted_posts?), set or
+    # cleared from the edit page. An admin's alone, whatever the level of
+    # either account: a moderator who can reach this page is refused here,
+    # before anything is written.
+    def update_restricted_posts(value)
+      raise User::PrivilegeError, "Only an admin can set or clear sees_restricted_posts." unless CurrentUser.user.is_admin?
+
+      on = value.to_s.truthy?
+      ApplicationRecord.transaction do
+        @user.update_columns(sees_restricted_posts: on, updated_at: Time.zone.now) # rubocop:disable Rails/SkipsModelValidations -- the flag alone; an old account's name may predate today's name rules
+        ModAction.log("#{on ? "set" : "cleared"} sees_restricted_posts for \"#{@user.name}\":#{user_path(@user)}",
+                      on ? :user_restricted_posts_set : :user_restricted_posts_clear, subject: @user, user: CurrentUser.user)
+      end
+      redirect_to edit_admin_user_path(@user), notice: "sees_restricted_posts is #{on ? "on" : "off"}."
     end
 
     # A perk granted or revoked from the edit page (UserPerk; CREATOR_TUNER.md

@@ -12,8 +12,8 @@ require "test_helper"
 #   and the media gate. Not a tag's count: that is the tag's own (operator,
 #   2026-10-17: "It's a non issue altogether"; PostQuery#estimated_count),
 #   while a count of one post (id:) still answers 0.
-#   WIDEN -- an explicit allow lets a viewer below Gold past gate 1
-#   (hidden_as_gated?): to the gated post itself, which below Gold does not
+#   WIDEN -- an explicit allow lets a viewer without the flag past gate 1
+#   (hidden_as_gated?): to the gated post itself, which without it does not
 #   otherwise exist (operator, 2026-10-13: "the named-creator-allow should
 #   control both the post and the image"), and so to the md5 fourier-auth
 #   reads as "serve it"; never a signed-out viewer, a banned one, a jailed
@@ -98,8 +98,9 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
   setup do
     CreatorPrefixes.reset!
     @tunnel = create(:builder_user, name: "tunnel")
-    @admin = create(:admin_user)
-    @moderator = create(:moderator_user)
+    # Staff here stand for viewers past gate 1, which is the account flag.
+    @admin = create(:admin_user, sees_restricted_posts: true)
+    @moderator = create(:moderator_user, sees_restricted_posts: true)
     @maple = create(:user)
     @fan = create(:user)
     @named = create(:user)
@@ -209,7 +210,7 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
   end
 
   context "widening" do
-    should "let a group member below Gold open the post and its image, and a stranger neither" do
+    should "let a group member without the flag open the post and its image, and a stranger neither" do
       assert_not @gated.levelblocked?(@fan)
       assert @gated.levelblocked?(@stranger)
       assert_equal 200, status_for(@gated, @fan)
@@ -267,16 +268,18 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
       assert_nil md5_for(@gated, @fan)
     end
 
-    # A jailing whose deletion half failed is held back by levelblocked?
-    # alone (troll_jail is a restricted tag): "jailed -- never shown".
+    # A jailing whose deletion half failed is held back by the jail's own
+    # rule (TagBanishment, on in production), which no allow opens: "jailed
+    # -- never shown".
     should "never reach a jailed post" do
+      Danbooru.config.stubs(:banished_posts_withheld?).returns(true)
       jailed = maple_post("cvtest #{Danbooru.config.troll_jail_tag}")
       CreatorPostAudience.set!(jailed, gallery: @gallery, audience: "public", by: @maple, group_ids: [@tier.id])
       CreatorVisibility.forget!
 
       assert_not jailed.is_deleted?
-      assert jailed.levelblocked?(@fan)
-      assert jailed.levelblocked?(@maple)
+      assert jailed.hidden_from?(@fan)
+      assert jailed.hidden_from?(@maple)
     end
 
     # Operator, 2026-10-14: gated tag NAMES follow the post, and a creator's
@@ -338,7 +341,7 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
 
     # The creator holding the claim sees their own posts under the prefix
     # (gate 8) -- but nothing widens gate 1 before the release, their own
-    # controller's allow included, and below Gold gate 1 hides the gated post
+    # controller's allow included, and without the flag gate 1 hides the gated post
     # itself (operator, 2026-10-13), not only its image.
     should "stay hidden from the creator's group and widen nothing until released" do
       ai_plain = as(@tunnel) { create(:post, uploader: @tunnel, tag_string: "aichan_maple landscape") }

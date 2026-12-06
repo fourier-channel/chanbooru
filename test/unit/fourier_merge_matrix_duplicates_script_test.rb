@@ -87,14 +87,15 @@ class FourierMergeMatrixDuplicatesScriptTest < ActiveSupport::TestCase
 
   setup do
     CreatorPrefixes.reset!
-    @admin = create(:admin_user, name: "boss")
+    # Builds pools that hold a gated post, so it sees them (the account flag).
+    @admin = create(:admin_user, name: "boss", sees_restricted_posts: true)
     @tunnel = create(:approver_user, name: "tunnel")
     @sample = create(:approver_user, name: "sample")
     @gold = create(:gold_user)
     @maple = create(:user)
     @named = create(:user)    # a Member maple allowed onto the retired post by name
     @stranger = create(:user) # a Member nobody let in
-    @fan = create(:gold_user)
+    @fan = create(:gold_user, sees_restricted_posts: true)
     @both_fan = create(:gold_user)
     @voter = create(:gold_user)
     @commenter = create(:user)
@@ -208,8 +209,9 @@ class FourierMergeMatrixDuplicatesScriptTest < ActiveSupport::TestCase
       assert_equal([@survivor.id], CreatorGalleryPost.where(creator_gallery: @gallery).pluck(:post_id))
     end
 
-    should "keep the survivor visible to Gold and up and to whom its creator let in, and to nobody else" do
-      assert_not(hidden?(@survivor, @gold))
+    should "keep the survivor visible to the flagged and to whom its creator let in, and to nobody else" do
+      assert_not(hidden?(@survivor, @fan))
+      assert(hidden?(@survivor, @gold))
       assert_not(hidden?(@survivor, @admin))
       assert_not(hidden?(@survivor, @named))
       assert_not(hidden?(@survivor, @maple))

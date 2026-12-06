@@ -19,7 +19,8 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
 
     @tunnel = create(:contributor_user)
     @member = create(:user, matrix_id: "@member:41chan.net")
-    @gold = create(:gold_user, matrix_id: "@gold:41chan.net")
+    # A reader past gate 1: the account flag, not the level.
+    @gold = create(:gold_user, sees_restricted_posts: true, matrix_id: "@gold:41chan.net")
     @plain, @gated, @deleted = as(@tunnel) do
       [
         create(:post, uploader: @tunnel, md5: SecureRandom.hex(16), tag_string: "rain"),
@@ -59,7 +60,7 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
     assert_equal({ @plain.md5 => false, @gated.md5 => true, @deleted.md5 => true }, hidden(ask(all_md5s, matrix_id: "@member:41chan.net")))
   end
 
-  should "not hide a gated post from a Gold reader" do
+  should "not hide a gated post from a flagged reader" do
     assert_equal({ @plain.md5 => false, @gated.md5 => false, @deleted.md5 => true }, hidden(ask(all_md5s, matrix_id: "@gold:41chan.net")))
   end
 
@@ -120,7 +121,7 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
                    outside(ask(every_md5, matrix_id: "@member:41chan.net")))
     end
 
-    should "pass a placed post behind a sensitive tag to a Gold reader" do
+    should "pass a placed post behind a sensitive tag to a flagged reader" do
       assert_equal({ @placed.md5 => false, @placed_gated.md5 => false, @placed_deleted.md5 => true, @loose.md5 => true, @redacted.md5 => true, @booru.md5 => false },
                    outside(ask(every_md5, matrix_id: "@gold:41chan.net")))
     end

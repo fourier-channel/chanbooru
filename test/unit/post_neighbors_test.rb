@@ -248,7 +248,7 @@ class PostNeighborsTest < ActiveSupport::TestCase
 
       @admin = create(:admin_user)
       @member = create(:user)
-      @gold = create(:gold_user)
+      @reader = create(:user, sees_restricted_posts: true)
       @allowed = create(:user)
       gated = Danbooru.config.restricted_tags.first
       @plain = as(@admin) { create(:post, tag_string: "rfq plain_a") }
@@ -262,7 +262,7 @@ class PostNeighborsTest < ActiveSupport::TestCase
       banish_tags!("rf_banished_tag")
       CreatorTagRelease.set!("rfadm_bob", released: true, by: @admin)
       CreatorVisibility.forget!
-      @viewers = { anonymous: User.anonymous, member: @member, gold: @gold, admin: @admin, allowed: @allowed }
+      @viewers = { anonymous: User.anonymous, member: @member, reader: @reader, admin: @admin, allowed: @allowed }
     end
 
     teardown do
@@ -292,7 +292,7 @@ class PostNeighborsTest < ActiveSupport::TestCase
       assert_not_includes member, @gated.id
       assert_not_includes member, @banished.id
       assert_not_includes ids("rfq order:id_desc", User.anonymous), @members_only.id
-      assert_includes ids("rfq order:id_desc", @gold), @gated.id
+      assert_includes ids("rfq order:id_desc", @reader), @gated.id
       allowed = ids("rfq order:id_desc", @allowed)
       assert_includes allowed, @own_gated.id, "a viewer's own gated upload stays theirs"
       assert_not_includes allowed, @gated.id

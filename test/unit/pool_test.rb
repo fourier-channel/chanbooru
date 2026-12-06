@@ -45,7 +45,9 @@ class PoolTest < ActiveSupport::TestCase
       @post1 = create(:post, tag_string: "pool:pool1")
       @post2 = create(:post, tag_string: "pool:pool1")
 
-      assert_search_equals(@pool1, post_id_count: 2, current_user: create(:admin_user))
+      # An exact count needs a searcher from whom nothing is hidden: an admin
+      # with sees_restricted_posts (gate 1 is the flag's, not the level's).
+      assert_search_equals(@pool1, post_id_count: 2, current_user: create(:admin_user, sees_restricted_posts: true))
     end
 
     # A count over the stored list counts the posts hidden from the searcher

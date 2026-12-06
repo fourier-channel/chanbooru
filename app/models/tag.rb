@@ -45,10 +45,9 @@ class Tag < ApplicationRecord
   # -- readable over a shoulder, screenshotted, broadcast -- without any of the
   # content having to load at all.
   #
-  # The restricted list is withheld from every viewer below Gold -- signed
-  # out, Restricted, Member -- because the names follow the posts (operator,
-  # 2026-10-14): below Gold a gated post does not exist (Post#hidden_as_gated?,
-  # 2026-10-13), so neither does the list of names describing it. A creator's
+  # The restricted list is withheld from every viewer without
+  # sees_restricted_posts, because the names follow the posts: for them a gated
+  # post does not exist (Post#hidden_as_gated?), so neither does the list of names describing it. A creator's
   # allow opens a post, not the list: a viewer let in reads a gated post's
   # tags on that post's own tag list, and nowhere else. Quarantined names --
   # see TagQuarantine.
@@ -61,14 +60,15 @@ class Tag < ApplicationRecord
   # a surface that holds names rather than a relation (RelatedTagQuery).
   # Quarantined names (TagQuarantine): banished ones are absent for everyone
   # but the pipeline, admins included; flagged ones for everyone below admin
-  # but the posting bots. Restricted names are absent below Gold.
+  # but the posting bots. Restricted names are absent without the
+  # sees_restricted_posts flag.
   #
   # by_creator: false leaves out the names found only on posts a creator hid,
   # for a caller asking about a few names exactly (#hidden_from?).
   def self.hidden_names_for(user, by_creator: true)
     names = []
     names += TagQuarantine.hidden_names_for(user)
-    names += Danbooru.config.restricted_tags if !user&.is_gold? && Danbooru.config.restricted_tags.present?
+    names += Danbooru.config.restricted_tags if !user&.sees_restricted_posts? && Danbooru.config.restricted_tags.present?
     names += CreatorPrefixes.hidden_tag_names_for(user)
     # Names that exist only on posts their creator hid from `user`
     # (CreatorVisibility.hidden_tag_names, 2026-10-08).

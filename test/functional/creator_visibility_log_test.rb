@@ -43,6 +43,9 @@ class CreatorVisibilityLogTest < ActionDispatch::IntegrationTest
     put_auth creator_gallery_path(@gallery), @admin, params: { harmonic_unhide: harmonic.id }
     UserPerk.grant!(@maple, :creator_harmonic_cap, value: 8, by: @admin)
     UserPerk.revoke!(@maple, :creator_harmonic_cap, by: @admin)
+    # The restricted-posts flag, set and cleared on the user's admin page.
+    put_auth admin_user_path(@member), @admin, params: { sees_restricted_posts: "1" }
+    put_auth admin_user_path(@member), @admin, params: { sees_restricted_posts: "0" }
     # The flagged-tag review queue (operator, 2026-10-12): flag, release and
     # banish, through their real write paths.
     as(@tunnel) { create(:post, uploader: @tunnel, tag_string: "under_review sent_away") }

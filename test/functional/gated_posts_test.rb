@@ -21,6 +21,9 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       @gated = create(:post, uploader: @uploader, tag_string: "aaaa #{GATED_TAG}", md5: SecureRandom.hex(16))
       @plain = create(:post, uploader: @uploader, tag_string: "aaaa bbbb", md5: SecureRandom.hex(16))
       @member = create(:user)
+      # Gate 1 is the account flag, not the level: a Gold account without it
+      # is refused like any other, and a Member with it is let in.
+      @reader = create(:user, sees_restricted_posts: true)
       @gold = create(:gold_user)
     end
 
@@ -126,34 +129,33 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       end
     end
 
-    context "for a Gold account" do
+    context "for a viewer with sees_restricted_posts" do
       should "be reachable by direct link" do
-        get_auth post_path(@gated), @gold
+        get_auth post_path(@gated), @reader
         assert_response :success
       end
 
       should "appear in search results" do
-        set = PostSets::Post.new("aaaa", 1, 100, user: @gold)
+        set = PostSets::Post.new("aaaa", 1, 100, user: @reader)
 
         assert_includes(set.posts.map(&:id), @gated.id)
         assert_equal(2, set.post_count)
       end
     end
 
-    # Operator ruling 2026-10-13 (gate 1): "Gate 1 should hide sensitive posts
-    # to Restricted and Member the same way it withholds the image." Below
-    # Gold, a gated post does not exist -- exactly as for a signed-out
-    # visitor: not its page, its JSON, an md5 lookup, search, the count, the
+    # Gate 1: without sees_restricted_posts (at any level, Gold included), a
+    # gated post does not exist -- exactly as for a signed-out visitor: not
+    # its page, its JSON, an md5 lookup, search, the count, the
     # neighbours, the Modulation payload or a write. The image follows: the
     # md5 ask fourier-auth makes AS the reader finds no row.
-    context "for Restricted and Member" do
+    context "for Restricted, Member and Gold without the flag" do
       setup do
         @restricted = create(:restricted_user)
-        @below_gold = { "restricted" => @restricted, "member" => @member }
+        @unflagged = { "restricted" => @restricted, "member" => @member, "gold" => @gold }
       end
 
       should "not exist by direct link, through the API, or by md5" do
-        @below_gold.each do |who, user|
+        @unflagged.each do |who, user|
           get_auth post_path(@gated), user
           assert_response 404, who
           get_auth post_path(@gated, format: :json), user
@@ -168,7 +170,7 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       # The ask fourier-auth's image gate makes as the reader: no row, so no
       # image.
       should "not answer the md5 ask the image gate makes as the reader" do
-        @below_gold.each do |who, user|
+        @unflagged.each do |who, user|
           get_auth posts_path(format: :json), user, params: { tags: "md5:#{@gated.md5}", only: "md5,is_deleted,source" }
           assert_response :success, who
           assert_equal [], response.parsed_body, who
@@ -178,7 +180,7 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       end
 
       should "be absent from search results and an empty search" do
-        @below_gold.each do |who, user|
+        @unflagged.each do |who, user|
           set = PostSets::Post.new("aaaa", 1, 20, user: user)
           assert_equal [@plain.id], set.posts.map(&:id), who
           assert_not_includes PostSets::Post.new("", 1, 20, user: user).posts.map(&:id), @gated.id, who
@@ -201,11 +203,11 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
 
         assert_equal first.id, PostNeighbors.new(post: last, tags: "gatednb", user: @member).next_id
         assert_equal last.id, PostNeighbors.new(post: first, tags: "gatednb", user: @member).prev_id
-        assert_equal gated.id, PostNeighbors.new(post: last, tags: "gatednb", user: @gold).next_id
+        assert_equal gated.id, PostNeighbors.new(post: last, tags: "gatednb", user: @reader).next_id
       end
 
       should "not answer the Modulation payload or a write" do
-        @below_gold.each do |who, user|
+        @unflagged.each do |who, user|
           get_auth post_modulation_path(@gated, format: :json), user
           assert_response 404, who
         end
@@ -235,21 +237,21 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
           as(@uploader) { create(:post, uploader: @uploader, tag_string: "gated_artist_x #{GATED_TAG}", source: "https://example.com/gated-source", md5: SecureRandom.hex(16)) }
         end
 
-        should "not read the gated post's source below Gold" do
+        should "not read the gated post's source without the flag" do
           Source::Extractor.expects(:find).never
           get_auth new_artist_path, @member, params: { artist: { name: "gated_artist_x" }}
           assert_response :success
         end
 
-        should "still read it for Gold" do
+        should "still read it with the flag" do
           Source::Extractor.expects(:find).with("https://example.com/gated-source").returns(stub(new_artist: Artist.new))
-          get_auth new_artist_path, @gold, params: { artist: { name: "gated_artist_x" }}
+          get_auth new_artist_path, @reader, params: { artist: { name: "gated_artist_x" }}
           assert_response :success
         end
       end
 
-      should "still be there for Gold and Moderator" do
-        [@gold, create(:moderator_user)].each do |user|
+      should "still be there for a viewer with the flag, at any level" do
+        [@reader, create(:moderator_user, sees_restricted_posts: true)].each do |user|
           get_auth post_path(@gated, format: :json), user
           assert_response :success, user.level_string
           assert_equal 2, PostSets::Post.new("aaaa", 1, 100, user: user).post_count, user.level_string
@@ -260,14 +262,16 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
     # One rule (Post#hidden_as_gated?), with upstream's name kept for the
     # image: levelblocked? answers exactly what the post's own rule does.
     context "the rule itself" do
-      should "hide a gated post below Gold, from everyone but its uploader" do
+      should "hide a gated post from every viewer without the flag but its uploader" do
         expected = {
           "nil" => [nil, true],
           "anonymous" => [User.anonymous, true],
           "restricted" => [create(:restricted_user), true],
           "member" => [@member, true],
-          "gold" => [@gold, false],
-          "moderator" => [create(:moderator_user), false],
+          "gold" => [@gold, true],
+          "moderator" => [create(:moderator_user), true],
+          "admin" => [create(:admin_user), true],
+          "member with the flag" => [@reader, false],
           "uploader" => [@uploader, false],
         }
         expected.each do |who, (user, hidden)|
@@ -323,13 +327,13 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # Operator, 2026-10-14: gated tag names follow the post. Below Gold the
+    # Gated tag names follow the post. Without sees_restricted_posts the
     # posts do not exist (gate 1), so their names are withheld exactly as
     # from a signed-out visitor: the tag index, autocomplete, a tag's own
     # page and the related tags.
-    context "the tag name, for Restricted and Member" do
+    context "the tag name, without the flag" do
       setup do
-        @viewers = { "restricted" => create(:restricted_user), "member" => @member }
+        @viewers = { "restricted" => create(:restricted_user), "member" => @member, "gold" => @gold }
       end
 
       should "not appear in the tag index" do
@@ -368,7 +372,7 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
           assert_includes Tag.hidden_names_for(viewer), GATED_TAG, who
           assert_not_includes Tag.visible_to(viewer).pluck(:name), GATED_TAG, who
         end
-        assert_not_includes Tag.hidden_names_for(@gold), GATED_TAG
+        assert_not_includes Tag.hidden_names_for(@reader), GATED_TAG
       end
 
       should "leave ordinary tags alone" do
@@ -379,7 +383,7 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       end
 
       # The post's own tag list is the post, not a listing: a viewer who may
-      # open the post (here its below-Gold uploader) still reads its tags.
+      # open the post (here its uploader, without the flag) still reads its tags.
       should "still be listed on a gated post the viewer may open" do
         get_auth post_path(@gated), @uploader
         assert_response 200
@@ -399,20 +403,20 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
         assert_response 200
         assert_select "a.search-tag", text: "ownside"
         assert_select "a.search-tag", text: GATED_TAG, count: 0
-        assert_includes PostSets::Post.new("ownside", 1, 20, user: @gold).sidebar_tags.map(&:name), GATED_TAG
+        assert_includes PostSets::Post.new("ownside", 1, 20, user: @reader).sidebar_tags.map(&:name), GATED_TAG
       end
     end
 
-    context "the tag name, for a Gold account" do
+    context "the tag name, with the flag" do
       should "still appear in the tag index" do
-        get_auth tags_path(search: { name_matches: GATED_TAG }), @gold
+        get_auth tags_path(search: { name_matches: GATED_TAG }), @reader
 
         assert_response :success
         assert_match(/#{GATED_TAG}/, response.body)
       end
 
       should "still be suggested by autocomplete" do
-        results = AutocompleteService.new(GATED_TAG[0, 3], :tag_query, current_user: @gold).autocomplete_results
+        results = AutocompleteService.new(GATED_TAG[0, 3], :tag_query, current_user: @reader).autocomplete_results
 
         assert_includes(results.map { _1[:value] }, GATED_TAG)
       end

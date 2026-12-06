@@ -934,7 +934,7 @@ class Post < ApplicationRecord
 
     # The children that exist for `viewer`: every child but those hidden
     # from them (#hidden_from? -- deleted past what they may see, a
-    # creator's narrowing, a hidden creator prefix, gated below Gold). Read
+    # creator's narrowing, a hidden creator prefix, gated without sees_restricted_posts). Read
     # fresh, not
     # through the children association, which a save's own validations load
     # before child: metatags change it; and only for a post whose flag says
@@ -2416,10 +2416,9 @@ class Post < ApplicationRecord
     tag_array.intersect?(Danbooru.config.restricted_tags)
   end
 
-  # Gate 1: a gated post does not exist for a viewer below Gold -- signed
-  # out, Restricted or Member (operator, 2026-10-13: "Gate 1 should hide
-  # sensitive posts to Restricted and Member the same way it withholds the
-  # image") -- unless they uploaded it (the posting bots keep working on
+  # Gate 1: a gated post does not exist for a viewer without the
+  # sees_restricted_posts flag (User#sees_restricted_posts?, set by an admin
+  # alone; every account starts without it, whatever its level) -- unless they uploaded it (the posting bots keep working on
   # their own posts) or its creator let them in (#creator_allows?, gate 9:
   # "the named-creator-allow should control both the post and the image").
   #
@@ -2439,7 +2438,7 @@ class Post < ApplicationRecord
     return false unless gated?
     return true if user.nil? || user.is_anonymous?
 
-    !user.is_gold? && user.id != uploader_id && !creator_allows?(user)
+    !user.sees_restricted_posts? && user.id != uploader_id && !creator_allows?(user)
   end
 
   # A deleted post does not exist, for anyone but its uploader and the people
@@ -2494,7 +2493,7 @@ class Post < ApplicationRecord
   end
 
   # Every reason this post does not exist for `user` other than deletion:
-  # gated from a viewer below Gold (#hidden_as_gated?), under a creator
+  # gated from a viewer without sees_restricted_posts (#hidden_as_gated?), under a creator
   # prefix hidden from them, carrying a flagged tag, or hidden by its
   # creator. Split from hidden_from? for the lists whose deleted posts are
   # their own rule (PostPreviewComponent#render?'s show_deleted); everything
@@ -2665,17 +2664,17 @@ class Post < ApplicationRecord
     CreatorVisibility.widened_ids(user).include?(id) && !hidden_as_deleted?(user) && !hidden_otherwise?(user)
   end
 
-  # The gated posts gate 1 lets `user` see although they are below Gold:
+  # The gated posts gate 1 lets `user` see although they lack the flag:
   # those their creator let them past (CreatorVisibility.widened_ids) and
   # those they uploaded themselves -- the id set PostQuery#gated_metatags
   # and Post.hidden_from exempt, as #hidden_as_gated? does one post at a
   # time. Their uploads are found here, by the uploader_id index (nothing,
   # for an account that uploads nothing), rather than by a user: term in the
   # query, which would make every member's count cache per user. Empty for
-  # a signed-out viewer, and for Gold and up, whom gate 1 does not hold back
-  # at all. Once per request.
+  # a signed-out viewer, and for an account with the flag, whom gate 1 does
+  # not hold back at all. Once per request.
   def self.gated_allowed_ids(user)
-    return Set.new if user.nil? || user.is_anonymous? || user.is_gold? || Danbooru.config.restricted_tags.blank?
+    return Set.new if user.nil? || user.is_anonymous? || user.sees_restricted_posts? || Danbooru.config.restricted_tags.blank?
 
     CreatorVisibility.memoized(:gated_allowed, user) do
       own = where(uploader_id: user.id).where_array_includes_any("string_to_array(posts.tag_string, ' ')", Danbooru.config.restricted_tags).pluck(:id)
@@ -2686,7 +2685,7 @@ class Post < ApplicationRecord
   # gated_allowed_ids as the '{1,2,3}' literal an integer[] parameter binds,
   # or nil when there are none -- built once per request.
   def self.gated_allowed_ids_literal(user)
-    return nil if user.nil? || user.is_anonymous? || user.is_gold?
+    return nil if user.nil? || user.is_anonymous? || user.sees_restricted_posts?
 
     CreatorVisibility.memoized(:gated_allowed_literal, user) do
       ids = gated_allowed_ids(user)
@@ -2737,12 +2736,12 @@ class Post < ApplicationRecord
     # 4.2 s with two, past a member's 3 s statement timeout.
     names = []
 
-    # Gate 1 (#hidden_as_gated?): gated posts, below Gold, less the viewer's
+    # Gate 1 (#hidden_as_gated?): gated posts, without the flag, less the viewer's
     # own uploads and the posts a creator let them past (gated_allowed_ids,
     # which holds both) -- a row filter, so the NOT IN is over the viewer's
     # own allowed set, never over the gated posts (see
     # ApplicationRecord.without_hidden_posts).
-    if Danbooru.config.restricted_tags.present? && !(user.present? && user.is_gold?)
+    if Danbooru.config.restricted_tags.present? && !user&.sees_restricted_posts?
       allowed = gated_allowed_ids_literal(user)
       if allowed
         terms << where_array_includes_any(tags, Danbooru.config.restricted_tags).where("posts.id NOT IN (SELECT unnest(?::integer[]))", allowed)
@@ -2926,7 +2925,7 @@ class Post < ApplicationRecord
   # `viewer` -- the post page and the Modulation payload, which must say the
   # same (review, 2026-10-08). A post that does not exist for the viewer
   # (#hidden_beyond_deletion?: hidden by its creator, under a hidden creator
-  # prefix, gated from a viewer below Gold) is neither counted nor linked;
+  # prefix, gated from a viewer without sees_restricted_posts) is neither counted nor linked;
   # deleted ones keep upstream's rule: shown when this post or its parent is
   # deleted, or the viewer asked to see deleted children.
   #

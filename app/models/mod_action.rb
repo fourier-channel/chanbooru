@@ -45,6 +45,8 @@ class ModAction < ApplicationRecord
     creator_harmonic_unhide
     user_perk_grant
     user_perk_revoke
+    user_restricted_posts_set
+    user_restricted_posts_clear
     tag_flag
     tag_flag_release
     tag_banish
@@ -204,6 +206,10 @@ class ModAction < ApplicationRecord
     # A perk granted to or revoked from an account by an admin (UserPerk).
     user_perk_grant: 1127,
     user_perk_revoke: 1128,
+    # The sees_restricted_posts flag set or cleared by an admin
+    # (Admin::UsersController#update_restricted_posts).
+    user_restricted_posts_set: 1129,
+    user_restricted_posts_clear: 1130,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

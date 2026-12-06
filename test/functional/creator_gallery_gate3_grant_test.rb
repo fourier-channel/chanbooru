@@ -242,7 +242,8 @@ class CreatorGalleryGate3GrantTest < ActionDispatch::IntegrationTest
   # drawn for them has its picture, and one they may not see is absent.
   context "a placed post a signed-out viewer may not see" do
     setup do
-      @gold = create(:gold_user, matrix_id: "@gold:41chan.net")
+      # A viewer past gate 1: the account flag, not the level.
+      @gold = create(:gold_user, sees_restricted_posts: true, matrix_id: "@gold:41chan.net")
       @member = create(:user, matrix_id: "@member:41chan.net")
       @gated = as(@tunnel) { create(:post, uploader: @tunnel, md5: SecureRandom.hex(16), tag_string: "night child", rating: "g") }
       FourierPostCreator.create!(post: @gated, mxid: @gallery.matrix_id, recorded_by: @tunnel.id)
@@ -252,9 +253,9 @@ class CreatorGalleryGate3GrantTest < ActionDispatch::IntegrationTest
       MediaDoorAsk.instance_variable_set(:@door_addresses, nil) # its lookup is kept between requests
     end
 
-    should "be drawn for a Gold viewer outside its rooms, and its image answered open for them" do
+    should "be drawn for a flagged viewer outside its rooms, and its image answered open for them" do
       view(@gold)
-      assert(rendered?(@gated), "a placed post behind a sensitive tag was not drawn for a Gold viewer outside its rooms")
+      assert(rendered?(@gated), "a placed post behind a sensitive tag was not drawn for a flagged viewer outside its rooms")
       assert_not(hidden_from_gold?(@gated))
 
       reset!
@@ -276,11 +277,11 @@ class CreatorGalleryGate3GrantTest < ActionDispatch::IntegrationTest
       assert_equal({ @hero.md5 => false, @gated.md5 => true }, door_ask([@hero, @gated], "@member:41chan.net"))
     end
 
-    should "be drawn for a Gold viewer inside its rooms, as without the grant" do
+    should "be drawn for a flagged viewer inside its rooms, as without the grant" do
       inside = [MatrixViewerRooms::NOT_MATRIX, MatrixViewerRooms::SITE_ASSET, *@gated.room_ids]
       MatrixViewerRooms.stubs(:ids).returns(inside)
       view(@gold)
-      assert(rendered?(@gated), "a Gold viewer inside the rooms was not drawn the gated post")
+      assert(rendered?(@gated), "a flagged viewer inside the rooms was not drawn the gated post")
       assert_not(hidden_from_gold?(@gated, rooms: inside))
     end
 

@@ -73,15 +73,16 @@ class ArchivePulseTest < ActiveSupport::TestCase
       CreatorPrefixes.reset!
     end
 
-    should "not report gated tags to a viewer below Gold" do
+    should "not report gated tags to a viewer without sees_restricted_posts" do
       gated = Danbooru.config.restricted_tags.first
       skip "no gated tags configured" if gated.blank?
 
       create(:post, tag_string: "landscape")
       create(:post, tag_string: gated)
 
-      # Below Gold the names follow the posts (operator, 2026-10-14).
-      assert_includes(Tag.visible_to(create(:gold_user)).where(post_count: 1..).pluck(:name), gated)
+      # Without the flag the names follow the posts; Gold alone is not let in.
+      assert_not_includes(Tag.visible_to(create(:gold_user)).where(post_count: 1..).pluck(:name), gated)
+      assert_includes(Tag.visible_to(create(:user, sees_restricted_posts: true)).where(post_count: 1..).pluck(:name), gated)
       assert_not_includes(Tag.visible_to(create(:user)).where(post_count: 1..).pluck(:name), gated)
       assert_not_includes(Tag.visible_to(User.anonymous).where(post_count: 1..).pluck(:name), gated)
     end
@@ -165,7 +166,8 @@ class ArchivePulseTest < ActiveSupport::TestCase
 
         [900, 720, 540, 360, 180, 6].each { |ago| upload_pass(ago, tags: gated) }
 
-        assert_not_nil(ArchivePulse.new(viewer: create(:gold_user)).cadence)
+        assert_not_nil(ArchivePulse.new(viewer: create(:user, sees_restricted_posts: true)).cadence)
+        assert_nil(ArchivePulse.new(viewer: create(:gold_user)).cadence)
         assert_nil(ArchivePulse.new(viewer: create(:user)).cadence)
         assert_nil(ArchivePulse.new(viewer: User.anonymous).cadence)
       end

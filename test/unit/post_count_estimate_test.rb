@@ -29,7 +29,7 @@ class PostCountEstimateTest < ActiveSupport::TestCase
   setup do
     Danbooru.config.stubs(:restricted_tags).returns(["gatedname"])
     @member = create(:user)
-    @gold = create(:gold_user)
+    @reader = create(:user, sees_restricted_posts: true)
     @shown = create(:post, tag_string: "landscape")
     # A 32-hex md5: the factory's 64-hex one never parses as an md5: search,
     # so an md5 assertion on it would pass for every viewer.
@@ -48,10 +48,10 @@ class PostCountEstimateTest < ActiveSupport::TestCase
 
   should "count a search for one post exactly over what the viewer may see" do
     assert_equal 0, count("id:#{@gated.id}", @member)
-    assert_equal 1, count("id:#{@gated.id}", @gold)
+    assert_equal 1, count("id:#{@gated.id}", @reader)
     assert_equal 0, count("md5:#{@gated.md5}", @member)
     assert_equal 0, count("md5:#{@gated.md5}", User.anonymous)
-    assert_equal 1, count("md5:#{@gated.md5}", @gold)
+    assert_equal 1, count("md5:#{@gated.md5}", @reader)
   end
 
   # A remembered gallery sort appends order:<sort> to every search; an order
@@ -63,15 +63,15 @@ class PostCountEstimateTest < ActiveSupport::TestCase
     assert_equal 2, count("landscape order:comment", @member)
     assert_equal Post.count, count("order:random", @member)
 
-    as(@gold) { create(:artist_commentary, post: @gated) }
+    as(@reader) { create(:artist_commentary, post: @gated) }
     assert_equal 0, count("order:artcomm", @member)
-    assert_equal 1, count("order:artcomm", @gold)
+    assert_equal 1, count("order:artcomm", @reader)
   end
 
   # Every listed order keeps every row: the exact count with it equals the
   # exact count without it.
   should "list only orders that keep every row" do
-    exact = ->(search) { PostQuery.normalize(search, current_user: @gold).with_implicit_metatags.fast_count(estimate_count: false, skip_cache: true) }
+    exact = ->(search) { PostQuery.normalize(search, current_user: @reader).with_implicit_metatags.fast_count(estimate_count: false, skip_cache: true) }
     PostQuery::REORDER_ONLY_ORDERS.each do |order|
       assert_equal exact.call("landscape"), exact.call("landscape order:#{order}"), order
     end
@@ -84,7 +84,7 @@ class PostCountEstimateTest < ActiveSupport::TestCase
     assert_equal 0, count("gatedname", @member)
   end
 
-  # A viewer below Gold who may see SOME posts of a gated name -- their own
+  # A viewer without sees_restricted_posts who may see SOME posts of a gated name -- their own
   # uploads, a creator's allow -- is counted exactly, not 0: a 0 there left
   # the paginator no next page for rows they can see, and related tags
   # divided by it.
@@ -107,13 +107,13 @@ class PostCountEstimateTest < ActiveSupport::TestCase
     create(:post, tag_string: "landscape", rating: "e")
 
     # Counted over what safe mode shows, these would be 1 and 1 (the g post).
-    assert_equal 4, count("landscape", @gold, safe_mode: true)
-    assert_equal Post.count, count("", @gold, safe_mode: true)
+    assert_equal 4, count("landscape", @reader, safe_mode: true)
+    assert_equal Post.count, count("", @reader, safe_mode: true)
   end
 
   should "count a tag name hidden from the viewer as 0, as a name never used" do
     assert_equal 0, count("gatedname", @member)
-    assert_equal 1, count("gatedname", @gold)
+    assert_equal 1, count("gatedname", @reader)
   end
 
   # The exact count is cached for 5 minutes on its search. The hidden tags
@@ -124,7 +124,7 @@ class PostCountEstimateTest < ActiveSupport::TestCase
   context "The exact count's cache" do
     setup do
       Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
-      @admin = create(:admin_user)
+      @admin = create(:admin_user, sees_restricted_posts: true)
       as(create(:builder_user, name: "tunnel")) { create(:post, tag_string: "aichan_alice landscape") }
       CreatorVisibility.forget!
     end
@@ -138,12 +138,12 @@ class PostCountEstimateTest < ActiveSupport::TestCase
       Rails.cache.clear
       assert_equal 1, count("landscape id:>0", User.anonymous)
       assert_equal 3, count("landscape id:>0", @admin)
-      assert_equal 2, count("landscape id:>0", @gold)
+      assert_equal 2, count("landscape id:>0", @reader)
     end
 
     should "key apart viewers whose hidden sets differ, and together those whose sets match" do
       assert_not_equal key.call("landscape id:>0", @admin), key.call("landscape id:>0", User.anonymous)
-      assert_not_equal key.call("landscape id:>0", @gold), key.call("landscape id:>0", User.anonymous)
+      assert_not_equal key.call("landscape id:>0", @reader), key.call("landscape id:>0", User.anonymous)
       assert_equal key.call("landscape id:>0", User.anonymous), key.call("landscape id:>0", User.anonymous)
       assert_equal key.call("landscape id:>0", @member), key.call("landscape id:>0", create(:restricted_user))
     end

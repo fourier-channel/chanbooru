@@ -142,9 +142,9 @@ class AutocompleteService
     withhold_gated_tags(results)
   end
 
-  # Drop gated tag names from the suggestions of a viewer below Gold (signed
-  # out, Restricted, Member): below Gold the gated posts do not exist, and
-  # their names follow them (operator, 2026-10-14).
+  # Drop gated tag names from the suggestions of a viewer without
+  # sees_restricted_posts: for them the gated posts do not exist, and their names
+  # follow them.
   #
   # The tag index hides these, and leaving autocomplete alone would have made
   # that pointless: typing two letters into the search box is a faster way to
@@ -154,7 +154,7 @@ class AutocompleteService
   def withhold_gated_tags(results)
     results = withhold_quarantined_tags(results)
     results = withhold_hidden_creator_tags(results)
-    return results if current_user&.is_gold?
+    return results if current_user&.sees_restricted_posts?
 
     gated = Danbooru.config.restricted_tags
     return results if gated.blank?

@@ -126,6 +126,9 @@ class User < ApplicationRecord
   attribute :upload_points, default: -> { Danbooru.config.initial_upload_points.to_i }
   attribute :bit_prefs, default: 0
   attribute :is_deleted, default: false
+  # Gate 1's flag (Post#hidden_as_gated?): set by an admin alone, never by a
+  # level; every account starts without it.
+  attribute :sees_restricted_posts, default: false
 
   has_bit_flags BOOLEAN_ATTRIBUTES, field: "bit_prefs"
   enum :theme, { auto: 0, light: 50, dark: 100 }, suffix: true

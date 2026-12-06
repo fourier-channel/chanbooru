@@ -194,8 +194,8 @@ class FourierTagSourcesControllerTest < ActionDispatch::IntegrationTest
       assert_equal true, withheld(@gated, create(:user))
     end
 
-    should "answer a Gold member of its rooms as before" do
-      get_auth "/posts/#{@gated.id}/tag_sources.json", create(:gold_user)
+    should "answer a member of its rooms with sees_restricted_posts as before" do
+      get_auth "/posts/#{@gated.id}/tag_sources.json", create(:gold_user, sees_restricted_posts: true)
       assert_response :success
     end
 

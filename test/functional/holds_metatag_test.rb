@@ -36,7 +36,7 @@ class HoldsMetatagTest < ActionDispatch::IntegrationTest
   setup do
     @tunnel = create(:approver_user, name: "tunnel")
     @member = create(:user)
-    @gold = create(:gold_user)
+    @reader = create(:user, sees_restricted_posts: true)
     @admin = create(:admin_user)
     as(@tunnel) do
       @chan = create(:post, uploader: @tunnel, md5: md5, tag_string: "holds_test", source: "https://boards.4chan.org/b/thread/1")
@@ -83,7 +83,7 @@ class HoldsMetatagTest < ActionDispatch::IntegrationTest
 
   should "show a viewer only the posts they may see" do
     assert_equal [], ids_for(@member, "holds:#{@gated.md5}")
-    assert_equal [@gated.id], ids_for(@gold, "holds:#{@gated.md5}")
+    assert_equal [@gated.id], ids_for(@reader, "holds:#{@gated.md5}")
 
     Danbooru.config.stubs(:deleted_post_visibility_level).returns(User::Levels::ADMIN) # production's
     as(@admin) { @chan.delete!("test", user: @admin) }
@@ -176,7 +176,7 @@ class HoldsMetatagTest < ActionDispatch::IntegrationTest
 
     should "answer nothing about a post the viewer may not see" do
       assert_equal({}, holds_for(@member, "holds:#{@gated.md5}"))
-      assert_equal({ @gated.id => [@gated.md5] }, holds_for(@gold, "holds:#{@gated.md5}"))
+      assert_equal({ @gated.id => [@gated.md5] }, holds_for(@reader, "holds:#{@gated.md5}"))
     end
   end
 end

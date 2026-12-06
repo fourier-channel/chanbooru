@@ -65,7 +65,7 @@ class PostsController < ApplicationController
 
   def show
     @post = authorize Post.eager_load(:uploader, :media_asset).find(params[:id])
-    # Gated content does not exist for a viewer below Gold (gate 1, unless they
+    # Gated content does not exist for a viewer without sees_restricted_posts (gate 1, unless they
     # uploaded it or its creator let them in), including by direct
     # link. RecordNotFound rather than a 403: telling someone "there is something
     # here you may not see" is itself a disclosure, and for the tags on this list

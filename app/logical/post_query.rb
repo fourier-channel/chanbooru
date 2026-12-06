@@ -480,7 +480,7 @@ class PostQuery
 
   # Implicit metatags are added by the viewer's situation rather than typed by
   # them: rating:g under safe mode, deleted posts, the untagged jailed posts,
-  # and the gated tags for a viewer below Gold let in to some of them. The
+  # and the gated tags for a viewer without sees_restricted_posts let in to some of them. The
   # creator-prefix names, the banished and flagged tags, the gated tags for a
   # viewer let in to none, and the creator-hidden posts are
   # #hidden_tags_condition's.
@@ -503,7 +503,7 @@ class PostQuery
   # Gate 1 applies to this viewer and lets none of its posts through to them,
   # so it is the restricted tags alone -- a name filter.
   def gated_by_name?
-    Danbooru.config.restricted_tags.present? && !current_user&.is_gold? && Post.gated_allowed_ids(current_user).empty?
+    Danbooru.config.restricted_tags.present? && !current_user&.sees_restricted_posts? && Post.gated_allowed_ids(current_user).empty?
   end
 
   # Posts hidden from this viewer BY ID: only those jailed without the tag
@@ -579,8 +579,8 @@ class PostQuery
   end
 
   # Gate 1 (Post#hidden_as_gated?): gated posts are removed from the searches
-  # of every viewer below Gold -- signed out, Restricted, Member (operator,
-  # 2026-10-13) -- rather than listed with the image withheld.
+  # of every viewer without sees_restricted_posts (User#sees_restricted_posts?), whatever their
+  # level, rather than listed with the image withheld.
   #
   # Here rather than in a filter over the results, because it has to hold for
   # things a filter never sees: the post COUNT, the paginator, "N posts", and
@@ -596,7 +596,7 @@ class PostQuery
   # list is in the query, so in their count cache key; split by
   # #id_metatags, or a long one would answer none and leave out their own.
   def gated_metatags
-    return [] if Danbooru.config.restricted_tags.blank? || current_user&.is_gold?
+    return [] if Danbooru.config.restricted_tags.blank? || current_user&.sees_restricted_posts?
     return [] if gated_by_name?
 
     excluded = Danbooru.config.restricted_tags.map { |tag| -AST.tag(tag) }
@@ -649,7 +649,7 @@ class PostQuery
       return estimated_query.estimated_count(timeout, exact_count_threshold: exact_count_threshold) if estimated_query
 
       if is_simple_tag? && tag_name.in?(Tag.hidden_names_for(current_user, by_creator: false))
-        # A gated name below Gold, for a viewer let in to some of its posts
+        # A gated name, for a viewer without sees_restricted_posts let in to some of its posts
         # (their own uploads, a creator's allow; #gated_metatags): counted
         # exactly over what they may see, never 0 beside rows they can see.
         (tag_name.in?(Danbooru.config.restricted_tags) && Post.gated_allowed_ids(current_user).any?) ? nil : 0

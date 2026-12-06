@@ -119,14 +119,15 @@ class ArchivePulse
   # posts exist and when they arrived. A digest of the viewer's hidden post
   # ids (which also decide the tag names hidden with them) and hidden creator
   # prefix names, so two strangers still share an entry. And of the gated
-  # posts gate 1 lets the viewer see below Gold (Post.gated_allowed_ids,
+  # posts gate 1 lets a viewer without sees_restricted_posts see (Post.gated_allowed_ids,
   # 2026-10-13: a creator's allow or their own upload), or one member a
   # creator named would be served another's count, or the reverse.
   def cached(name, ttl = CACHE_TTL, &)
-    # Whether jailed and banished posts are withheld (the pipeline sees them;
+    # Whether gate 1 holds for the viewer (the account flag, not the level),
+    # whether jailed and banished posts are withheld (the pipeline sees them;
     # TagBanishment.withholds_posts_from?), and the flagged posts this viewer
     # is denied (hidden_digest).
-    Cache.get("archive-pulse/#{name}/#{viewer.level}/#{TagBanishment.withholds_posts_from?(viewer) ? "withheld" : "all"}/#{hidden_digest}", ttl, race_condition_ttl: [ttl, 30.seconds].min, &)
+    Cache.get("archive-pulse/#{name}/#{viewer.level}/#{viewer.sees_restricted_posts? ? "restricted" : "gated"}/#{TagBanishment.withholds_posts_from?(viewer) ? "withheld" : "all"}/#{hidden_digest}", ttl, race_condition_ttl: [ttl, 30.seconds].min, &)
   rescue ActiveRecord::QueryCanceled, ActiveRecord::StatementInvalid
     # A stat that timed out is omitted, not zero. Reporting zero posts because a
     # count was slow would tell the visitor the opposite of the truth.

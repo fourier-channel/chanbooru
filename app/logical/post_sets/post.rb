@@ -377,7 +377,7 @@ module PostSets
       #
       # Fork: without the names hidden from this viewer (Tag.hidden_names_for,
       # as /tags and related tags leave them out). The sidebar is drawn from
-      # the posts on the page, and below Gold that page can hold a gated post
+      # the posts on the page, and without sees_restricted_posts that page can hold a gated post
       # -- the viewer's own upload, or one its creator let them in to -- whose
       # gated name is shown on that post's own tag list and in no listing
       # (operator, 2026-10-14: gated tag names follow the post).

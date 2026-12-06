@@ -17,6 +17,7 @@
           "moderator" => @user.is_moderator?,
           "approver" => @user.is_approver?,
           "browses freely" => @user.can_browse_freely?,
+          "sees restricted posts" => @user.sees_restricted_posts?,
           "verified" => @user.is_verified?,
           "banned" => @user.is_banned?,
         }.each do |label, held| %>
@@ -179,6 +180,25 @@
             <% end %>
             <p class="fineprint">From <%= entry[:default] + 1 %> to <%= entry[:max] %>. A grant replaces the one before it; leave Ends empty for no end.</p>
           </div>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%# The sees_restricted_posts flag (User#sees_restricted_posts?): gate 1
+        reads it, never the level. An admin's alone to set or clear
+        (Admin::UsersController#update_restricted_posts refuses anyone else). %>
+    <% if CurrentUser.user.is_admin? %>
+      <h2 class="my-4">Restricted posts</h2>
+
+      <div class="card-outlined p-2 flex items-center justify-between gap-4" id="user-restricted-posts">
+        <div class="space-y-1">
+          <div class="font-bold">sees_restricted_posts: <%= @user.sees_restricted_posts? ? "on" : "off" %></div>
+          <div class="fineprint max-w-360px">On, this account sees posts with restricted tags. Every account starts off, whatever its level.</div>
+        </div>
+
+        <%= form_tag admin_user_path(@user), method: :put do %>
+          <%= hidden_field_tag :sees_restricted_posts, (@user.sees_restricted_posts? ? "0" : "1"), id: nil %>
+          <%= submit_tag (@user.sees_restricted_posts? ? "Turn off" : "Turn on"), class: "button-primary h-fit" %>
         <% end %>
       </div>
     <% end %>

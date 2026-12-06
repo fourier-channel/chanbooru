@@ -65,7 +65,8 @@ class CreatorGalleryLayoutTest < ActiveSupport::TestCase
 
   setup do
     @tunnel = create(:contributor_user, name: "tunnel")
-    @admin = create(:admin_user)
+    # The curator here sees everything, gate 1 included (the account flag).
+    @admin = create(:admin_user, sees_restricted_posts: true)
     @maple = create(:user)
     @gallery = CreatorGallery.create!(slug: "maple", matrix_id: MXID, user: @maple)
     create(:tag, name: "wren", category: Tag.categories.character)

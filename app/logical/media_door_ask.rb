@@ -9,7 +9,7 @@
 #
 # A MATRIX IMAGE FOLLOWS ITS POST, IN ITS ROOMS TOO (operator, 2026-11-11).
 # The rooms decide who may fetch a Matrix image (Gate 3), but a room member
-# the booru hides the post from -- a sensitive post below Gold (gate 1), a
+# the booru hides the post from -- a gated post without sees_restricted_posts (gate 1), a
 # deleted or jailed one (gate 4), every gate but the rooms -- is refused the
 # image as well, and Technetium pops the message out of the room. For that
 # fourier-auth asks with `media_door=matrix_reader&matrix_id=<the reader>`,
@@ -28,8 +28,8 @@
 # post's rooms -- so open only for a post that is not a Matrix post, or one
 # placed on a public gallery (MatrixViewerRooms.placed_grant) with rooms
 # left. fourier-auth reads it for a reader the rooms refused, so a Gold
-# reader is handed the placed post a Gold viewer is drawn on the gallery, and
-# a member below Gold is refused it, as their gallery leaves its card out.
+# reader is handed the placed post a viewer with sees_restricted_posts is drawn on the gallery,
+# and one without it is refused it, as their gallery leaves its card out.
 module MediaDoorAsk
   PARAM = "media_door"
   MATRIX_READER = "matrix_reader"

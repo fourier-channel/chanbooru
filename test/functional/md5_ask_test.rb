@@ -57,9 +57,10 @@ class Md5AskTest < ActionDispatch::IntegrationTest
   # alone (PostQuery#gated_by_name?). `member` uploaded the own_ posts, is in
   # maple's group and holds the approved claim; `member_in_room` is that
   # member as a verified Matrix reader joined to the room the gate-3 post was
-  # placed in.
-  VIEWERS = %i[anonymous anonymous_unguarded plain_member restricted banned member member_in_room gold moderator admin].freeze
-  SIGNED_IN = %i[plain_member restricted banned member member_in_room gold moderator admin].freeze
+  # placed in. `reader` is a Member with sees_restricted_posts, the account
+  # flag gate 1 reads; gold, moderator and admin are without it.
+  VIEWERS = %i[anonymous anonymous_unguarded plain_member restricted banned member member_in_room reader gold moderator admin].freeze
+  SIGNED_IN = %i[plain_member restricted banned member member_in_room reader gold moderator admin].freeze
 
   # Who the ask answers each post for: derived from the visibility rules
   # (Post#hidden_from? and PostQuery's own terms), and asserted against the
@@ -70,11 +71,11 @@ class Md5AskTest < ActionDispatch::IntegrationTest
     released: VIEWERS, # its creator released from the admins-only prefix
     old: VIEWERS - [:anonymous], # never shown signed out
     members_prefix: SIGNED_IN,
-    own_gated: %i[member member_in_room gold moderator admin], # gate 1 holds back no one at Gold and up, nor its uploader
-    gated: %i[gold moderator admin],
+    own_gated: %i[member member_in_room reader], # gate 1 holds back no one with the flag, nor its uploader
+    gated: %i[reader],
     claimed: %i[member member_in_room admin], # an approved claimant sees their own
     grouped: %i[member member_in_room admin], # the creator's group
-    widened: %i[member member_in_room admin], # gated; the creator lets their group past gate 1
+    widened: %i[member member_in_room], # gated, and narrowed to the creator's group, which it lets past gate 1
     aichan: %i[admin],
     deleted: %i[admin],
     own_deleted: %i[admin], # a search lists no deleted post to its uploader
@@ -354,6 +355,7 @@ class Md5AskTest < ActionDispatch::IntegrationTest
       @plain_member = create(:user)
       @restricted = create(:restricted_user)
       @banned = create(:banned_user)
+      @reader = create(:user, sees_restricted_posts: true)
       @gold = create(:gold_user)
       @moderator = create(:moderator_user)
       @maple = create(:user)

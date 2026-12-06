@@ -310,10 +310,10 @@ class HiddenPostDoorsTest < ActionDispatch::IntegrationTest
 
   # Under test both visibility switches are relaxed, so the rule has to be
   # inert for the inherited suite -- except for gated tags, which no viewer
-  # below Gold is shown in any environment (Post#hidden_as_gated?, operator
-  # 2026-10-13), but for the account that uploaded the post.
+  # without sees_restricted_posts is shown in any environment
+  # (Post#hidden_as_gated?), but for the account that uploaded the post.
   context "Post.hidden_from under the test defaults" do
-    should "hide exactly the gated posts the viewer did not upload, below Gold" do
+    should "hide exactly the gated posts the viewer did not upload, without the flag" do
       member = create(:user)
       gated = create(:post, tag_string: "landscape child")
       own = create(:post, uploader: member, tag_string: "landscape child")
@@ -324,7 +324,8 @@ class HiddenPostDoorsTest < ActionDispatch::IntegrationTest
       assert_equal [gated.id], posts.merge(Post.hidden_from(member)).pluck(:id)
       assert_equal [gated.id, own.id].sort, posts.merge(Post.hidden_from(create(:restricted_user))).pluck(:id).sort
       assert_equal [own.id, plain.id].sort, posts.merge(Post.without_hidden_posts(member)).pluck(:id).sort
-      assert_nil Post.hidden_from(create(:gold_user))
+      assert_equal [gated.id, own.id].sort, posts.merge(Post.hidden_from(create(:gold_user))).pluck(:id).sort
+      assert_nil Post.hidden_from(create(:user, sees_restricted_posts: true))
     end
   end
 
@@ -336,6 +337,8 @@ class HiddenPostDoorsTest < ActionDispatch::IntegrationTest
   context "A post its creator hid" do
     setup do
       Danbooru.config.stubs(:deleted_post_visibility_level).returns(User::Levels::ADMIN)
+      # @gated is jailed: the jail withholds it on its own, as in production.
+      Danbooru.config.stubs(:banished_posts_withheld?).returns(true)
       CreatorPrefixes.reset!
       @bot = create(:builder_user, name: "tunnel")
       @admin = create(:admin_user)
@@ -519,6 +522,7 @@ class HiddenPostDoorsTest < ActionDispatch::IntegrationTest
 
     should "answer a hidden post and a missing one identically" do
       Danbooru.config.stubs(:deleted_post_visibility_level).returns(User::Levels::ADMIN)
+      Danbooru.config.stubs(:banished_posts_withheld?).returns(true)
       hidden = as(create(:user)) { as_the_jail { create(:post, tag_string: "landscape #{JAIL}") } }
       get post_path(hidden, format: :json)
       gone = response.body
