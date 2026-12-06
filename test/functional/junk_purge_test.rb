@@ -1,0 +1,164 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# The junk purge (JunkPurge), on POST /fourier_jail/release.json
+# {"purge": {"md5s": [...]}} by the jail panel's account, which is the
+# sampling account (coordinator, 2026-12-06). It removes the post and every
+# byte the booru holds for each md5 -- the trash/ copies upstream's expunge
+# leaves and the full rendition included -- and only for the caller's own
+# uploads: never a post a person uploaded, never a legal hold.
+class JunkPurgeTest < ActionDispatch::IntegrationTest
+  def purge(md5s, caller: @bot)
+    post_auth fourier_jail_release_path(format: :json), caller, params: { purge: { md5s: md5s }}, as: :json
+  end
+
+  def storage
+    Danbooru.config.storage_manager
+  end
+
+  # Every file the asset's variants are stored at, and their trash copies,
+  # that exist on disk now.
+  def files_of(asset)
+    asset.variants.flat_map { |variant| [variant.file_path, "/trash/#{variant.file_path}"] }
+         .map { |path| storage.send(:full_path, path) }
+         .select { |path| File.exist?(path) }
+  end
+
+  # A completed upload by `uploader` of the asset (the factory's, whose
+  # source is only a record: a completed upload fetches nothing).
+  def upload_of(asset, uploader)
+    create(:completed_source_upload, uploader: uploader, upload_media_assets: [build(:upload_media_asset, media_asset: asset, source_url: "https://example.com/#{asset.md5}.jpg", status: "active")])
+  end
+
+  # A post uploaded by `uploader` from a real file, so its variants are on disk.
+  def post_from(uploader, filename = "jpg/test.jpg")
+    post = create(:post_with_file, filename: filename, uploader: uploader)
+    upload_of(post.media_asset, uploader)
+    post.reload
+  end
+
+  setup do
+    # The jail panel's account, by the real list (fourier_jail_release_names).
+    @bot = create(:approver_user, name: "sample")
+    @person = create(:user)
+  end
+
+  should "expunge the sampling account's post and delete every file and row it held" do
+    post = post_from(@bot)
+    as(@bot) { post.delete!("troll jail: junk", user: @bot) }
+    asset = post.media_asset
+    FourierTagSource.create!(post: post, tag: "tagme", source: FourierTagSource::AUTO, status: FourierTagSource::APPROVED, public: true, created_at: Time.current)
+    assert_not_empty(files_of(asset), "fixture: the post's files are on disk")
+
+    purge([post.md5])
+
+    assert_response :success
+    assert_equal([{ "md5" => post.md5, "expunged" => true, "post_id" => post.id }], response.parsed_body["purged"])
+    assert_not(Post.exists?(post.id), "the post row is still there")
+    assert_not(MediaAsset.exists?(asset.id), "the media asset row is still there")
+    assert_not(UploadMediaAsset.exists?(media_asset_id: asset.id))
+    assert_not(FourierTagSource.exists?(post_id: post.id))
+    assert_empty(files_of(asset), "a purge left files behind; fix: JunkPurge#purge_asset! deletes every variant and its trash copy")
+    assert(ModAction.exists?(category: :post_permanent_delete, description: "permanently deleted post ##{post.id} (md5=#{post.md5})"), "the expunge was not logged")
+  end
+
+  # fourier-sampling deletes the file from storage first, then calls this.
+  should "purge a post whose files are already gone from storage" do
+    post = post_from(@bot)
+    asset = post.media_asset
+    asset.variants.each(&:delete_file!)
+
+    purge([post.md5])
+
+    assert_equal([{ "md5" => post.md5, "expunged" => true, "post_id" => post.id }], response.parsed_body["purged"], "fix: JunkPurge expunges with files: :keep, since trashing copies a file that is gone")
+    assert_not(Post.exists?(post.id))
+    assert_not(MediaAsset.exists?(asset.id))
+  end
+
+  should "never touch a post a person uploaded, and name it" do
+    post = post_from(@person)
+    asset = post.media_asset
+
+    purge([post.md5])
+
+    assert_response :success
+    result = response.parsed_body["purged"].first
+    assert_equal(false, result["expunged"])
+    assert_match(/uploaded by someone else \(post ##{post.id}\)/, result["reason"])
+    assert(Post.exists?(post.id), "a person's post was purged; fix: JunkPurge#refusal_for checks the uploader")
+    assert(MediaAsset.exists?(asset.id))
+    assert_not_empty(files_of(asset), "a person's files were deleted")
+  end
+
+  should "never remove a legal hold" do
+    post = post_from(@bot)
+    as(@bot) { post.delete!("troll jail: radioactive", user: @bot) }
+
+    purge([post.md5])
+
+    assert_match(/legal hold/, response.parsed_body["purged"].first["reason"])
+    assert(Post.exists?(post.id))
+  end
+
+  should "remove the trash copies an earlier expunge left, when the post is already gone" do
+    post = post_from(@bot)
+    asset = post.media_asset
+    as(create(:admin_user)) { post.expunge! }
+    assert_not_empty(files_of(asset), "fixture: upstream's expunge leaves trash copies")
+
+    purge([post.md5])
+
+    assert_equal(true, response.parsed_body["purged"].first["expunged"])
+    assert_empty(files_of(asset), "the trash copies are still there; fix: JunkPurge#purge_asset! deletes /trash/<variant path>")
+    assert_not(MediaAsset.exists?(asset.id))
+  end
+
+  should "not purge a file whose post is gone when anyone else uploaded it too" do
+    post = post_from(@bot)
+    asset = post.media_asset
+    upload_of(asset, @person)
+    as(create(:admin_user)) { post.expunge! }
+
+    purge([post.md5])
+
+    assert_equal(false, response.parsed_body["purged"].first["expunged"])
+    assert(MediaAsset.exists?(asset.id))
+  end
+
+  should "delete the full rendition of a static WebP" do
+    post = post_from(@bot, "webp/fjord.webp")
+    asset = post.media_asset
+    assert(asset.has_variant?(:full), "fixture: a static WebP has a full rendition")
+    full = storage.send(:full_path, asset.variant(:full).file_path)
+    assert(File.exist?(full), "fixture: the full rendition is on disk")
+
+    purge([post.md5])
+
+    assert_not(File.exist?(full), "the full rendition is still there")
+  end
+
+  should "answer an unknown md5 in the body, and refuse a malformed request" do
+    purge(["0" * 32])
+    assert_response :success
+    assert_equal([{ "md5" => "0" * 32, "expunged" => false, "reason" => "no such post or file" }], response.parsed_body["purged"])
+
+    purge(["not-an-md5"])
+    assert_response 422
+
+    purge([])
+    assert_response 422
+
+    purge(Array.new(JunkPurge::MAX_MD5S + 1) { SecureRandom.hex(16) })
+    assert_response 422
+  end
+
+  should "answer the jail panel's account alone" do
+    post = post_from(@bot)
+
+    purge([post.md5], caller: create(:admin_user))
+
+    assert_response 403
+    assert(Post.exists?(post.id))
+  end
+end

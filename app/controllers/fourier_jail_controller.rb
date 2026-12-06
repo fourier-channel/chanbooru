@@ -60,6 +60,14 @@
 # older than this verb answers an unbanish as a release with no md5: 422,
 # "md5 must be 32 hex characters".
 #
+# PURGE (coordinator, 2026-12-06): POST {"purge": {"md5s": [...]}} -- the
+# junk purge. For each md5 the booru expunges the post and deletes every file
+# and row it holds for it, the trash/ copies included (JunkPurge says what,
+# and what it never touches: only the caller's own uploads, never a legal
+# hold). 200 with {"purged": [{md5, expunged, post_id | reason}]}; 422 for a
+# missing, malformed or over-long list. A booru older than this verb answers
+# it as a release with no md5: 422, "md5 must be 32 hex characters".
+#
 # GATE 3 FOR POSTS (fourier-basis docs/design/GATE3_MATRIX_POSTS.md), more
 # modes of the same route -- no new route (ruling 2026-09-24):
 #
@@ -164,6 +172,7 @@ class FourierJailController < ApplicationController
 
     jail_panel_only!
     return unbanish if params.key?(:unbanish)
+    return purge if params.key?(:purge)
     return flagged_verdict(:release) if params.key?(:release_flagged)
     return flagged_verdict(:banish) if params.key?(:banish_flagged)
 
@@ -192,6 +201,14 @@ class FourierJailController < ApplicationController
   end
 
   private
+
+  # The junk purge, for the jail panel (see the header): one result per md5.
+  def purge
+    md5s = params.dig(:purge, :md5s)
+    render json: { purged: JunkPurge.new(CurrentUser.user).purge!(md5s) }
+  rescue JunkPurge::Invalid => e
+    render json: { purged: [], reason: e.message }, status: 422
+  end
 
   # Take a banished tag off the list, for the jail panel (see the header).
   # A name that is not banished is answered in the body, 200, so a retry of

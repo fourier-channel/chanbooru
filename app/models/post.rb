@@ -977,7 +977,11 @@ class Post < ApplicationRecord
   end
 
   concerning :DeletionMethods do
-    def expunge!(current_user = CurrentUser.user)
+    # Fork: files: :trash moves the asset's files to trash/, as upstream
+    # does. files: :keep leaves them where they are, for a caller that
+    # deletes them itself (JunkPurge): trashing is a copy, and copying a file
+    # already deleted from storage fails and rolls the expunge back.
+    def expunge!(current_user = CurrentUser.user, files: :trash)
       transaction do
         Post.without_timeout do
           ModAction.log("permanently deleted post ##{id} (md5=#{md5})", :post_permanent_delete, subject: nil, user: current_user)
@@ -986,7 +990,7 @@ class Post < ApplicationRecord
           Tag.decrement_post_counts(tag_array)
           remove_from_all_pools
           remove_from_fav_groups
-          media_asset.trash!(current_user, log: false)
+          media_asset.trash!(current_user, log: false) if files == :trash
           destroy
           update_parent_on_destroy
         end
