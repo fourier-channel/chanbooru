@@ -199,11 +199,11 @@ ARG FFMPEG_BUILD_OPTIONS="\
     --enable-muxer=mp4 --enable-muxer=webm --enable-muxer=matroska --enable-muxer=image2 --enable-muxer=null \
   --disable-demuxers \
     --enable-demuxer=mov,mp4,m4a,3gp,3g2,mj2 --enable-demuxer=matroska,webm --enable-demuxer=image2 \
-    --enable-demuxer=apng --enable-demuxer=gif --enable-demuxer=concat \
+    --enable-demuxer=apng --enable-demuxer=gif --enable-demuxer=concat --enable-demuxer=ogg \
   --disable-filters \
     --enable-filter=scale --enable-filter=thumbnail --enable-filter=silencedetect --enable-filter=ebur128 \
     --enable-filter=aresample --enable-filter=anull --enable-filter=null --enable-filter=copy \
-    --enable-filter=pad --enable-filter=fillborders \
+    --enable-filter=pad --enable-filter=fillborders --enable-filter=showwavespic \
   --disable-encoders \
     --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9 --enable-encoder=libx264 --enable-encoder=libx265 --enable-encoder=libsvtav1 \
     --enable-encoder=png --enable-encoder=null --enable-encoder=wrapped_avframe --enable-encoder=pcm_s16le \
