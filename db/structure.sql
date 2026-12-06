@@ -2375,6 +2375,44 @@ ALTER SEQUENCE public.post_approvals_id_seq OWNED BY public.post_approvals.id;
 
 
 --
+-- Name: post_clip_references; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.post_clip_references (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    provider character varying NOT NULL,
+    video_id character varying NOT NULL,
+    start_ms integer NOT NULL,
+    end_ms integer NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT post_clip_references_provider CHECK (((provider)::text = 'youtube'::text)),
+    CONSTRAINT post_clip_references_slice CHECK (((start_ms >= 0) AND (start_ms < end_ms))),
+    CONSTRAINT post_clip_references_youtube_id CHECK ((((provider)::text <> 'youtube'::text) OR ((video_id)::text ~ '^[A-Za-z0-9_-]{11}$'::text)))
+);
+
+
+--
+-- Name: post_clip_references_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.post_clip_references_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: post_clip_references_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.post_clip_references_id_seq OWNED BY public.post_clip_references.id;
+
+
+--
 -- Name: post_disapprovals; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4281,6 +4319,13 @@ ALTER TABLE ONLY public.post_approvals ALTER COLUMN id SET DEFAULT nextval('publ
 
 
 --
+-- Name: post_clip_references id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.post_clip_references ALTER COLUMN id SET DEFAULT nextval('public.post_clip_references_id_seq'::regclass);
+
+
+--
 -- Name: post_disapprovals id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5007,6 +5052,14 @@ ALTER TABLE ONLY public.post_appeals
 
 ALTER TABLE ONLY public.post_approvals
     ADD CONSTRAINT post_approvals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: post_clip_references post_clip_references_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.post_clip_references
+    ADD CONSTRAINT post_clip_references_pkey PRIMARY KEY (id);
 
 
 --
@@ -7244,6 +7297,13 @@ CREATE INDEX index_post_approvals_on_user_id ON public.post_approvals USING btre
 --
 
 CREATE INDEX index_post_approvals_on_user_id_and_created_at ON public.post_approvals USING btree (user_id, created_at);
+
+
+--
+-- Name: index_post_clip_references_on_post_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_post_clip_references_on_post_id ON public.post_clip_references USING btree (post_id);
 
 
 --
@@ -9576,6 +9636,14 @@ ALTER TABLE ONLY public.post_votes
 
 
 --
+-- Name: post_clip_references fk_rails_f58aab44f0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.post_clip_references
+    ADD CONSTRAINT fk_rails_f58aab44f0 FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: upload_media_assets fk_rails_f6bce0ea3f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9638,6 +9706,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261206000002'),
 ('20261206000001'),
 ('20261124000001'),
 ('20261123000001'),

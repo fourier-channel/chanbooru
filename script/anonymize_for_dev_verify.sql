@@ -204,7 +204,7 @@ BEGIN
                            'creator_join_requests', 'creator_claim_requests', 'creator_audience_groups', 'creator_gallery_messages', 'creator_tag_releases',
                            'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'user_perks',
                            'artist_claims', 'character_claims', 'tag_grants', 'tag_quarantines', 'landing_categories', 'landing_settings',
-                           'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'artist_commentaries', 'artist_commentary_versions',
+                           'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'post_clip_references', 'artist_commentaries', 'artist_commentary_versions',
                            'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors'] LOOP
     metric := 'rows:' || tname;
     EXECUTE format('SELECT count(*)::text FROM public.%I', tname) INTO val;

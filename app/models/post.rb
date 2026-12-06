@@ -77,6 +77,7 @@ class Post < ApplicationRecord
   validates :source, length: { maximum: 1200 }
   validates_with Danbooru::RefusedHosts::Validator, attributes: %i[source]
   validate :validate_source_created_at # fork: the original date, see default_source_created_at
+  validate :validate_clip_source # fork: a Waveboard clip keeps its mxc, see PostClipReference
   validates :parent, presence: { message: "post does not exist" }, if: -> { parent_id.present? && parent_id_changed? }
   before_save :parse_pixiv_id
   before_save :added_tags_are_valid
@@ -109,6 +110,7 @@ class Post < ApplicationRecord
   has_one :media_asset, -> { active }, foreign_key: :md5, primary_key: :md5, inverse_of: :post
   has_one :media_metadata, through: :media_asset
   has_one :artist_commentary, dependent: :destroy
+  has_one :clip_reference, class_name: "PostClipReference", dependent: :destroy, autosave: true # fork: Waveboard
   has_one :vote_by_current_user, -> { active.where(user_id: CurrentUser.id) }, class_name: "PostVote" # XXX using current user here is wrong
   has_many :flags, class_name: "PostFlag", dependent: :destroy
   has_many :appeals, class_name: "PostAppeal", dependent: :destroy
@@ -150,7 +152,7 @@ class Post < ApplicationRecord
     has_many :versions, -> { Rails.env.test? ? order("post_versions.updated_at ASC, post_versions.id ASC") : order("post_versions.updated_at ASC") }, class_name: "PostVersion", dependent: :destroy
   end
 
-  def self.new_from_upload(upload_media_asset, tag_string: nil, rating: nil, parent_id: nil, source: nil, artist_commentary: {}, is_pending: nil, add_artist_tag: false, source_created_at: nil, source_created_at_precision: nil)
+  def self.new_from_upload(upload_media_asset, tag_string: nil, rating: nil, parent_id: nil, source: nil, artist_commentary: {}, is_pending: nil, add_artist_tag: false, source_created_at: nil, source_created_at_precision: nil, clip: nil)
     upload = upload_media_asset.upload
     media_asset = upload_media_asset.media_asset
 
@@ -178,6 +180,7 @@ class Post < ApplicationRecord
       artist_commentary: commentary,
       source_created_at: source_created_at.presence,
       source_created_at_precision: source_created_at_precision.presence,
+      clip_reference: clip.present? ? PostClipReference.new(clip.to_h.slice(*%w[provider video_id start_ms end_ms])) : nil, # fork: Waveboard
     )
   end
 
@@ -2606,6 +2609,17 @@ class Post < ApplicationRecord
     elsif source_created_at_precision.present? && source_created_at.nil? && @source_created_at_unreadable.nil?
       errors.add(:source_created_at_precision, "was given without a source_created_at. Fix: send the date with it, or leave both out")
     end
+  end
+
+  # A Waveboard clip's post keeps its mxc as its source, from its first save
+  # to its last (coordinator rulings, posts #325 and #330). A source that is
+  # not an mxc makes the media gate release the file outside its rooms, so the
+  # clip is refused before any post is made, and an edit away from it is
+  # refused too. The clip's own reference is PostClipReference.
+  def validate_clip_source
+    return if clip_reference.nil? || source.to_s.match?(MatrixMedia::MXC)
+
+    errors.add(:base, "A clip post's source must be its mxc:// URI, got #{source.to_s.truncate(80).inspect}. Fix: send the clip's own mxc as post[source]; the video it was sliced from goes in post[clip], never in the source")
   end
 
   # A new Matrix post starts closed ({}): until fourier-auth has answered for

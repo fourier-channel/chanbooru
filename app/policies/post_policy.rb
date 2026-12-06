@@ -168,6 +168,7 @@ class PostPolicy < ApplicationPolicy
       :upload_id, :media_asset_id, :upload_media_asset_id, :tag_string, :rating, :parent_id, :source, :is_pending,
       :source_created_at, :source_created_at_precision,
       { artist_commentary: %i[original_title original_description translated_title translated_description] },
+      { clip: %i[provider video_id start_ms end_ms] }, # fork: Waveboard, see PostClipReference
     ]
   end
 

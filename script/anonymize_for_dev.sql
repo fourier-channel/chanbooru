@@ -181,6 +181,7 @@ notes: body=fill
 pool_versions: name=fill description=fill category=keep post_ids=keep added_post_ids=keep removed_post_ids=keep
 pools: name=fill description=fill post_ids=keep category=keep
 post_appeals: reason=fill
+post_clip_references: provider=keep video_id=keep
 post_disapprovals: reason=keep message=fill
 post_flags: reason=derive
 post_replacements: original_url=map replacement_url=map old_file_ext=keep old_md5=keep file_ext=keep md5=keep
