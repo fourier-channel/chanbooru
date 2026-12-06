@@ -26,6 +26,15 @@ class WaveboardAudioTest < ActionDispatch::IntegrationTest
       assert_equal(%i[180x180 360x360 720x720 original], asset.variant_types)
     end
 
+    should "ask no tagger about it: the waveform says nothing a tag could" do
+      AutotaggerClient.any_instance.expects(:evaluate!).never
+      upload = assert_successful_upload("test/files/ogg/opus-mono-2s.ogg", user: @user)
+      asset = upload.media_assets.first
+
+      assert_empty(asset.ai_tags, "a sound clip's waveform was sent to the autotagger; fix: MediaAsset.upload! skips ai_tags for audio")
+      assert_empty(asset.generate_ai_tags, "regenerating asked the autotagger about a waveform; fix: MediaAsset#generate_ai_tags skips audio")
+    end
+
     should "refuse an Ogg file holding video" do
       create_upload!("test/files/ogg/theora-video.ogg", user: @user)
       assert_match("File type is not supported", Upload.last.error)

@@ -346,7 +346,8 @@ class MediaAsset < ApplicationRecord
         yield media_asset if block_given?
 
         # XXX shouldn't generate thumbnail twice (very slow for ugoira)
-        task1 = Danbooru.async { media_asset.update!(ai_tags: media_file.preview!(360, 360).ai_tags) }
+        # Fork: no tagger is asked about a sound clip; its preview is a waveform (generate_ai_tags).
+        task1 = Danbooru.async { media_asset.update!(ai_tags: media_file.is_audio? ? [] : media_file.preview!(360, 360).ai_tags) }
         task2 = Danbooru.async { media_asset.update!(media_metadata: MediaMetadata.new(file: media_file)) }
         media_asset.distribute_files!(media_file)
         task1.wait!
@@ -484,8 +485,10 @@ class MediaAsset < ApplicationRecord
       update!(ai_tags: generate_ai_tags)
     end
 
+    # Fork: none for a sound clip. Its preview is its waveform, which says
+    # nothing a tag could, and the autotagger would answer it all the same.
     def generate_ai_tags
-      return [] if !has_variant?("360x360")
+      return [] if is_audio? || !has_variant?("360x360")
 
       variant("360x360").open_file! do |media_file|
         media_file.ai_tags

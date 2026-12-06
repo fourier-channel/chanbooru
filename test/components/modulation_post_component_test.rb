@@ -43,7 +43,8 @@ class ModulationPostComponentTest < ViewComponent::TestCase
     source = Rails.root.join(FILES.last).read
     built = source.scan(/<(?:img|video) class="mod-image"[^>]*>/)
 
-    assert_equal(3, built.size, "the post view builds its picture somewhere this test does not read; fix: point this test at it")
+    # Image, video, sound clip (its waveform) and the "other" link-out.
+    assert_equal(4, built.size, "the post view builds its picture somewhere this test does not read; fix: point this test at it")
     built.each { |tag| assert_includes(tag, "data-error-card", "#{tag} carries no data-error-card, so a failed load shows the broken-image glyph; fix: add data-error-card to it") }
   end
 
