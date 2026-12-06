@@ -170,6 +170,7 @@ login_sessions: login_id=purge session_id=purge
 matrix_media: mxc=map uploader=map room_ids=keep
 matrix_placement_cursors: stream=keep
 matrix_rooms: room_id=map
+matrix_voice_sets: matrix_ids=purge created_ms=purge
 media_assets: md5=keep file_ext=keep file_key=keep pixel_hash=keep
 media_metadata: metadata=derive
 mod_actions: description=derive subject_type=keep
@@ -195,6 +196,7 @@ saved_searches: query=map labels=map
 schema_migrations: version=keep
 signup_tokens: token=purge note=purge
 site_credentials: credential=purge metadata=purge
+stock_submissions: last_count=keep
 tag_aliases: antecedent_name=map consequent_name=map status=keep reason=fill
 tag_grants: tag=map ability=keep
 tag_implications: antecedent_name=map consequent_name=map status=keep reason=fill
@@ -698,11 +700,12 @@ $$ SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN '{}'::jsonb EL
 -- ---------------------------------------------------------------------------
 -- Job queue (a dev worker would replay production's mail, Discord and upload
 -- jobs), throttles, geolocation cache, third-party credentials, API keys,
--- invites, upgrade codes, IP bans, sessions and session events, and the
--- derived link table (every text it indexed is replaced below).
+-- invites, upgrade codes, IP bans, sessions and session events, the Voice+
+-- set (Matrix ids; stale on any copy, so it would count no votes anyway), and
+-- the derived link table (every text it indexed is replaced below).
 TRUNCATE good_job_executions, good_jobs, good_job_batches, good_job_processes, good_job_settings,
          rate_limits, ip_geolocations, site_credentials, api_keys, signup_tokens, ip_bans, dtext_links,
-         user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades;
+         user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades, matrix_voice_sets;
 
 -- ---------------------------------------------------------------------------
 \echo '[anon] 6/9 delete what is not a booru post'

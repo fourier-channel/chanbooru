@@ -1921,6 +1921,42 @@ ALTER SEQUENCE public.matrix_rooms_id_seq OWNED BY public.matrix_rooms.id;
 
 
 --
+-- Name: matrix_voice_sets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.matrix_voice_sets (
+    id bigint NOT NULL,
+    at_ms bigint NOT NULL,
+    rooms integer NOT NULL,
+    matrix_ids text[] DEFAULT '{}'::text[] NOT NULL,
+    created_ms jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT matrix_voice_sets_counts CHECK (((at_ms > 0) AND (rooms >= 0))),
+    CONSTRAINT matrix_voice_sets_one_row CHECK ((id = 1))
+);
+
+
+--
+-- Name: matrix_voice_sets_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.matrix_voice_sets_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: matrix_voice_sets_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.matrix_voice_sets_id_seq OWNED BY public.matrix_voice_sets.id;
+
+
+--
 -- Name: media_assets; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2986,6 +3022,40 @@ CREATE SEQUENCE public.site_credentials_id_seq
 --
 
 ALTER SEQUENCE public.site_credentials_id_seq OWNED BY public.site_credentials.id;
+
+
+--
+-- Name: stock_submissions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.stock_submissions (
+    id bigint NOT NULL,
+    post_id bigint NOT NULL,
+    submitter_id bigint,
+    last_count jsonb DEFAULT '{}'::jsonb NOT NULL,
+    counted_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: stock_submissions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.stock_submissions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: stock_submissions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.stock_submissions_id_seq OWNED BY public.stock_submissions.id;
 
 
 --
@@ -4235,6 +4305,13 @@ ALTER TABLE ONLY public.matrix_rooms ALTER COLUMN id SET DEFAULT nextval('public
 
 
 --
+-- Name: matrix_voice_sets id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.matrix_voice_sets ALTER COLUMN id SET DEFAULT nextval('public.matrix_voice_sets_id_seq'::regclass);
+
+
+--
 -- Name: media_assets id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -4414,6 +4491,13 @@ ALTER TABLE ONLY public.signup_tokens ALTER COLUMN id SET DEFAULT nextval('publi
 --
 
 ALTER TABLE ONLY public.site_credentials ALTER COLUMN id SET DEFAULT nextval('public.site_credentials_id_seq'::regclass);
+
+
+--
+-- Name: stock_submissions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stock_submissions ALTER COLUMN id SET DEFAULT nextval('public.stock_submissions_id_seq'::regclass);
 
 
 --
@@ -4959,6 +5043,14 @@ ALTER TABLE ONLY public.matrix_rooms
 
 
 --
+-- Name: matrix_voice_sets matrix_voice_sets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.matrix_voice_sets
+    ADD CONSTRAINT matrix_voice_sets_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: media_assets media_assets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5172,6 +5264,14 @@ ALTER TABLE ONLY public.signup_tokens
 
 ALTER TABLE ONLY public.site_credentials
     ADD CONSTRAINT site_credentials_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: stock_submissions stock_submissions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stock_submissions
+    ADD CONSTRAINT stock_submissions_pkey PRIMARY KEY (id);
 
 
 --
@@ -7868,6 +7968,20 @@ CREATE INDEX index_site_credentials_on_usage_count ON public.site_credentials US
 
 
 --
+-- Name: index_stock_submissions_on_post_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_stock_submissions_on_post_id ON public.stock_submissions USING btree (post_id);
+
+
+--
+-- Name: index_stock_submissions_on_submitter_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_stock_submissions_on_submitter_id ON public.stock_submissions USING btree (submitter_id);
+
+
+--
 -- Name: index_tag_aliases_on_antecedent_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -8996,11 +9110,27 @@ ALTER TABLE ONLY public.dmails
 
 
 --
+-- Name: stock_submissions fk_rails_48d997cc37; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stock_submissions
+    ADD CONSTRAINT fk_rails_48d997cc37 FOREIGN KEY (post_id) REFERENCES public.posts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: post_flags fk_rails_4a92b4b725; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.post_flags
     ADD CONSTRAINT fk_rails_4a92b4b725 FOREIGN KEY (post_id) REFERENCES public.posts(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: stock_submissions fk_rails_4ab3f2dd2a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stock_submissions
+    ADD CONSTRAINT fk_rails_4ab3f2dd2a FOREIGN KEY (submitter_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -9706,6 +9836,8 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261206000004'),
+('20261206000003'),
 ('20261206000002'),
 ('20261206000001'),
 ('20261124000001'),

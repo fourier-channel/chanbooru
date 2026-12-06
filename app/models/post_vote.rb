@@ -15,6 +15,9 @@ class PostVote < ApplicationRecord
   before_save :create_mod_action_on_delete_or_undelete
   before_create :update_score_on_create
   before_create :remove_conflicting_votes
+  # Fork: a vote on a post submitted to the Waveboard stock library counts it
+  # again (WaveboardStock.count!, in a job: the vote never waits on the count).
+  after_commit { WaveboardStockCountJob.perform_later(post_id) if post&.has_tag?(WaveboardStock::SUBMITTED) }
 
   scope :positive, -> { where("post_votes.score > 0") }
   scope :negative, -> { where("post_votes.score < 0") }

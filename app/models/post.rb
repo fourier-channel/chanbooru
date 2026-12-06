@@ -100,6 +100,7 @@ class Post < ApplicationRecord
   after_save :apply_post_metatags
   after_save :report_jailing_entered
   after_save :note_jail_state_change # fork: boo.122 D3, see Post.untagged_jailed_ids
+  after_save :sync_stock_submission # fork: Waveboard, see WaveboardStock
   after_save :jail_on_banished_tags # fork: LAST, because it saves again (see create_version)
   after_create_commit :update_iqdb
   after_commit :announce_jail_state_change # fork: boo.122 D3
@@ -2310,19 +2311,27 @@ class Post < ApplicationRecord
       errors.add(:base, JAIL_TAG_CHANGE_REFUSAL)
     end
 
-    # The stock tag (WaveboardStock): added only by its vote approval
-    # (#list_in_stock!), taken off by staff or by that approval. Judged as the
-    # jail tag is, against the locked row and after aliases and implications,
-    # so a relationship onto the tag is refused as well; and never by the
-    # system user's identity, which every approved alias saves as.
+    # The stock tags (WaveboardStock). `stock` is added only by its vote
+    # approval (#list_in_stock!); `stock_submitted` by anyone who may edit the
+    # post. Staff take either off, and the approval swaps the second for the
+    # first. Judged as the jail tag is, against the locked row and after
+    # aliases and implications, so a relationship onto a tag is refused as
+    # well; and never by the system user's identity, which every approved
+    # alias saves as.
     def validate_stock_tag_change
-      stock = WaveboardStock::TAG
-      had = !new_record? && (tag_string_changed? ? Post.where(id: id).lock.pick(:tag_string).to_s.split : tag_array_was).include?(stock)
-      has = tag_array.include?(stock)
-      return if has == had || @stock_by_the_approval
-      return if had && CurrentUser.user&.is_moderator?
+      return if @stock_by_the_approval
 
-      errors.add(:base, STOCK_TAG_CHANGE_REFUSAL)
+      # A new post has no row: the read finds none, so it had no tags.
+      before = tag_string_changed? ? Post.where(id: id).lock.pick(:tag_string).to_s.split : tag_array_was
+      { WaveboardStock::TAG => STOCK_TAG_CHANGE_REFUSAL, WaveboardStock::SUBMITTED => STOCK_SUBMISSION_REFUSAL }.each do |tag, refusal|
+        had = before.include?(tag)
+        has = tag_array.include?(tag)
+        next if has == had
+        next if had && CurrentUser.user&.is_moderator?
+        next if has && tag == WaveboardStock::SUBMITTED
+
+        errors.add(:base, refusal)
+      end
     end
 
     def validate_tag_count
@@ -3204,6 +3213,7 @@ class Post < ApplicationRecord
   JAIL_TAG_ON_LIVE_POST = "this post is not jailed but carries troll_jail, which only the jail adds and takes off: the jail panel's release removes it"
   # Post#validate_jail_tag_change's refusal (R2, operator 2026-11-20).
   STOCK_TAG_CHANGE_REFUSAL = "#{WaveboardStock::TAG} lists a post in the Waveboard stock library: only its vote approval adds it, and only staff take it off. Fix: leave the #{WaveboardStock::TAG} tag as it was".freeze
+  STOCK_SUBMISSION_REFUSAL = "#{WaveboardStock::SUBMITTED} submits a post to the Waveboard stock library: whoever may edit the post adds it, and only staff take it off (its vote approval swaps it for #{WaveboardStock::TAG}). Fix: leave the #{WaveboardStock::SUBMITTED} tag as it was".freeze
   JAIL_TAG_CHANGE_REFUSAL = "troll_jail is added and taken off only by the jail. To jail this post use the jail panel (fourier-sampling), the jail switch on the post page, or banish a tag it carries; a jailed post is released from the jail panel alone"
   UNREPORTED_JAILING = "the jail panel has not been told of this jailing yet: an admin runs script/fourier_report_past_jailings.rb (a dry run first, then -- --apply), after which it is unjailed from the panel"
 
@@ -3485,6 +3495,20 @@ class Post < ApplicationRecord
     # rename or deprecation of troll_jail normalises it away, and a jailing
     # whose tag silently vanished is a deletion the panel never sees as the
     # jail's.
+    # Who submitted the post to stock, and when (StockSubmission): made when
+    # it gains stock_submitted, kept while it is submitted or in stock, gone
+    # when staff take it out of both.
+    def sync_stock_submission
+      return unless saved_change_to_tag_string?
+
+      if has_tag?(WaveboardStock::SUBMITTED)
+        submitter = CurrentUser.user unless CurrentUser.user.nil? || CurrentUser.user.is_anonymous?
+        StockSubmission.create_or_find_by!(post_id: id) { it.submitter = submitter }
+      elsif !has_tag?(WaveboardStock::TAG)
+        StockSubmission.where(post_id: id).delete_all
+      end
+    end
+
     # Its vote approval lists a post in the stock library here, and nowhere
     # else (#validate_stock_tag_change). Raises if the tag did not land, as
     # #add_jail_tag! does.
@@ -3495,6 +3519,7 @@ class Post < ApplicationRecord
       begin
         @stock_by_the_approval = true
         add_tag(stock)
+        remove_tag(WaveboardStock::SUBMITTED)
         save!
       ensure
         @stock_by_the_approval = false

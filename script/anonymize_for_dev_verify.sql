@@ -205,7 +205,7 @@ BEGIN
                            'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'user_perks',
                            'artist_claims', 'character_claims', 'tag_grants', 'tag_quarantines', 'landing_categories', 'landing_settings',
                            'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'post_clip_references', 'artist_commentaries', 'artist_commentary_versions',
-                           'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors'] LOOP
+                           'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors', 'stock_submissions'] LOOP
     metric := 'rows:' || tname;
     EXECUTE format('SELECT count(*)::text FROM public.%I', tname) INTO val;
     RETURN NEXT;
@@ -641,7 +641,7 @@ BEGIN
   END IF;
   FOREACH t IN ARRAY ARRAY['api_keys', 'good_jobs', 'good_job_executions', 'good_job_batches', 'good_job_processes', 'good_job_settings',
                            'ip_bans', 'ip_geolocations', 'login_sessions', 'rate_limits', 'signup_tokens', 'site_credentials',
-                           'upgrade_codes', 'user_events', 'user_sessions', 'user_upgrades', 'dtext_links'] LOOP
+                           'upgrade_codes', 'user_events', 'user_sessions', 'user_upgrades', 'dtext_links', 'matrix_voice_sets'] LOOP
     EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n;
     IF n > 0 THEN RAISE EXCEPTION '%: % rows survived the purge', t, n; END IF;
   END LOOP;

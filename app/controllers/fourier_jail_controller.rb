@@ -159,6 +159,7 @@ class FourierJailController < ApplicationController
   end
 
   def create
+    return voice if params.key?(:voice)
     return placements if params.key?(:placements)
 
     jail_panel_only!
@@ -224,6 +225,22 @@ class FourierJailController < ApplicationController
     payload = payload.to_unsafe_h if payload.respond_to?(:to_unsafe_h)
     render json: MatrixPlacements.apply!(payload)
   rescue MatrixPlacements::Invalid => e
+    render json: { error: e.message }, status: 422
+  end
+
+  # Hold fourier-auth's Voice+ set for stock votes (MatrixVoiceSet): a request
+  # of its own, so a refused set never stops a placements push and the
+  # reverse.
+  def voice
+    gate_account_only!
+    if params.key?(:placements)
+      return render json: { error: "voice and placements are one request each: send the voice set in a body of its own" }, status: 422
+    end
+
+    payload = params[:voice]
+    payload = payload.to_unsafe_h if payload.respond_to?(:to_unsafe_h)
+    render json: { voice: MatrixVoiceSet.receive!(payload) }
+  rescue MatrixVoiceSet::Invalid => e
     render json: { error: e.message }, status: 422
   end
 
