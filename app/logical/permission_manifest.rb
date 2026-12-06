@@ -43,11 +43,7 @@ class PermissionManifest
     raise Error, "manifest has no version" if @data["version"].blank?
   end
 
-  def tiers = data.fetch("tiers", {})
-  def realms = data.fetch("realms", {})
   def actions = data.fetch("actions", {})
-
-  def tier_name(tier) = tiers.dig(tier, "name")
 
   # @param level [Integer] the user's level, read from their account
   # @param action [String] "surface.action"
@@ -62,24 +58,6 @@ class PermissionManifest
     return :abstain if minimum.nil?     # explicitly undecided
 
     (level >= minimum) ? :allow : :deny
-  end
-
-  # The flat per-tier keys, derived rather than stored so the two forms cannot
-  # drift apart. booru_t5_artist_update => true
-  def flat_keys(realm: "booru")
-    actions.each_with_object({}) do |(action, entry), out|
-      minimum = entry[realm]
-      next if minimum.nil?
-
-      TIERS.each { |t| out["#{realm}_t#{t}_#{action.tr(".", "_")}"] = t >= minimum }
-    end
-  end
-
-  # Action keys named here that no policy actually answers for. A rule about an
-  # action that does not exist is not a rule, it is a typo with a comment above
-  # it -- and it fails silently forever, since nothing ever asks it anything.
-  def unknown_actions(inventory = self.class.inventory)
-    actions.keys - inventory
   end
 
   # Real actions with no entry. These are OFF for every tier by default; the

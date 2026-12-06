@@ -50,11 +50,4 @@ class TagGrant < ApplicationRecord
 
     where(user_id: user.id, ability: ability, tag: names).exists?
   end
-
-  # The tags `user` holds `ability` over, for bulk checks.
-  def self.tags_for(user, ability)
-    return [] if user.nil? || !user.respond_to?(:id) || user.id.nil?
-
-    where(user_id: user.id, ability: ability).pluck(:tag)
-  end
 end

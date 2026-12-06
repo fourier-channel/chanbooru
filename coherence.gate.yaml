@@ -79,3 +79,19 @@ exclude:
   - test/
   - app/views/static/
   - app/views/dmcas/
+
+# The code-mass lamp (coherence codemass, weekly): measure the fork, not
+# Danbooru -- dead code and duplication in the files the fork added, plus a
+# count of lines added inside upstream files, against the merge base with
+# master. The JS dependencies live only in the dev image, at /node_modules
+# (Node finds them by walking up from /danbooru); the host's node_modules is
+# an empty mount point.
+codemass:
+  upstream: master
+  keep:
+    - symbol: current_feature
+      path: app/models/creator_gallery.rb
+      why: parked 2026-09-17, not deleted; kept for pinning a gallery to the Featured Creators row (featured_at)
+  node_modules:
+    image: danbooru:development
+    path: /node_modules

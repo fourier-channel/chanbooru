@@ -1,4 +1,5 @@
 @use "../../javascript/src/styles/modulation/stage" as *;
+@use "../../javascript/src/styles/modulation/cards" as *;
 @use "../../javascript/src/styles/modulation/pill" as *;
 @use "../../javascript/src/styles/modulation/wheel_toggle" as *;
 
@@ -557,28 +558,8 @@
     // wears. overflow: hidden clips the sweep to the card.
     position: relative;
     overflow: hidden;
-    transition: transform var(--mod-raise-ease), box-shadow var(--mod-raise-ease), border-color var(--mod-raise-ease);
-    will-change: transform;
 
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0; bottom: 0; left: -60%; width: 220%;
-      z-index: 2;
-      pointer-events: none;
-      background: var(--mod-sweep);
-      opacity: 0;
-      transform: translateX(-40%);
-    }
-
-    &:hover, &:focus-visible {
-      transform: scale(var(--mod-raise-scale));
-      z-index: 4;
-      box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
-      border-color: var(--mod-active-fg);
-
-      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
-    }
+    @include mod-raise;
   }
 
   .modland-promoted-thumb {

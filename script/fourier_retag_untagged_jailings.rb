@@ -19,21 +19,7 @@
 # post's row lock. Nothing else about a post changes. The dry run lists the
 # posts by id and writes nothing. Output is ids and counts only: never a
 # post's tags (operator 2026-11-11, tags may be a creator's secret).
-require "optparse"
-
-apply = false
-parser = OptionParser.new do |opts|
-  # A write is asked for by its whole name, never an abbreviation.
-  opts.require_exact = true
-  opts.on("--apply") { apply = true }
-end
-begin
-  parser.parse!(ARGV.reject { |arg| arg == "--" })
-rescue OptionParser::ParseError => e
-  warn "FAIL: #{e.message}"
-  warn "fix:  the only option is --apply, spelled out in full; run with none for a dry run."
-  exit 2
-end
+apply = ScriptApplyFlag.parse!(ARGV)
 
 # A production runner has no statement timeout of its own.
 ActiveRecord::Base.connection.execute("SET statement_timeout = '60s'")

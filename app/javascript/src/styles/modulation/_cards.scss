@@ -1,3 +1,31 @@
+// THE RAISE (canon --mod-raise-*), the hover every clickable picture wears:
+// it scales on its own layer with the ring, the lift and the sweep. The
+// includer positions the card (the sweep is absolute) and clips it.
+@mixin mod-raise {
+  transition: transform var(--mod-raise-ease), box-shadow var(--mod-raise-ease), border-color var(--mod-raise-ease);
+  will-change: transform;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0; left: -60%; width: 220%;
+    z-index: 2;
+    pointer-events: none;
+    background: var(--mod-sweep);
+    opacity: 0;
+    transform: translateX(-40%);
+  }
+
+  &:hover, &:focus-visible {
+    transform: scale(var(--mod-raise-scale));
+    z-index: 4;
+    box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
+    border-color: var(--mod-active-fg);
+
+    &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
+  }
+}
+
 // THE POST CARD AND ITS GRID, ONCE: the gallery (.modgal) and every post strip
 // (.modstrip) on a drawn page include this under their own root, so a card on
 // an artist page is the card on /posts -- the same box, crop, chips and THE
@@ -71,28 +99,7 @@
     // THE RAISE (canon --mod-raise-*): the card is a picture you can click,
     // so it scales on its own layer with the ring, the lift and the sweep,
     // and the grid around it does not move. Replaces a 2px nudge.
-    transition: transform var(--mod-raise-ease), box-shadow var(--mod-raise-ease), border-color var(--mod-raise-ease);
-    will-change: transform;
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0; bottom: 0; left: -60%; width: 220%;
-      z-index: 2;
-      pointer-events: none;
-      background: var(--mod-sweep);
-      opacity: 0;
-      transform: translateX(-40%);
-    }
-
-    &:hover, &:focus-visible {
-      transform: scale(var(--mod-raise-scale));
-      z-index: 4;
-      box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
-      border-color: var(--mod-active-fg);
-
-      &::before { opacity: 1; animation: mod-sweep var(--mod-sweep-period) ease-in-out 2 alternate; }
-    }
+    @include mod-raise;
   }
   .modgal-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
 

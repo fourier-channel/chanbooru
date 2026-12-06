@@ -16,27 +16,12 @@
 #
 # Output is tab-separated, post ids and counts only -- never a tag, because the
 # tags are the private data (FourierPrivateTagCleanup.report_lines).
-require "optparse"
-
-options = { apply: false }
-parser = OptionParser.new do |opts|
-  # OptionParser completes an unambiguous prefix by default, so -a, --a and
-  # --ap would all mean --apply. A write is asked for by its whole name.
-  opts.require_exact = true
-  opts.on("--apply") { options[:apply] = true }
-end
-begin
-  parser.parse!(ARGV.reject { |arg| arg == "--" })
-rescue OptionParser::ParseError => e
-  warn "FAIL: #{e.message}"
-  warn "fix:  the only option is --apply, spelled out in full; run with no options for a dry run."
-  exit 2
-end
+apply = ScriptApplyFlag.parse!(ARGV)
 
 plan = FourierPrivateTagCleanup.plan
 puts FourierPrivateTagCleanup.report_lines(plan)
 
-unless options[:apply]
+unless apply
   puts "# DRY RUN: nothing was written. Re-run with -- --apply to edit the #{plan.posts.size} post(s)."
   exit 0
 end

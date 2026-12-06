@@ -11,7 +11,7 @@ class PermissionManifestTest < ActiveSupport::TestCase
       # with a comment above it -- and it fails silently forever, because
       # nothing ever asks it anything. This is the check that catches a policy
       # being renamed out from under an entry here.
-      assert_empty(@manifest.unknown_actions, "manifest names actions that no policy has")
+      assert_empty(@manifest.actions.keys - PermissionManifest.inventory, "manifest names actions that no policy has")
     end
 
     should "abstain entirely outside the tier band" do
@@ -46,21 +46,6 @@ class PermissionManifestTest < ActiveSupport::TestCase
 
         assert(states[allowed_from..].all? { |s| s == :allow },
                "#{action} is allowed at one tier and not at a higher one")
-      end
-    end
-
-    should "derive flat keys that agree with the resolver" do
-      # The two representations exist because the operator thinks in
-      # booru_t5_artist_update and Matrix thinks in thresholds. They may never
-      # disagree, which is why only one of them is stored.
-      @manifest.flat_keys.each do |key, value|
-        tier = key[/\Abooru_t(\d)_/, 1].to_i
-        action = key.sub(/\Abooru_t\d_/, "").tr("_", ".")
-        # tr is lossy where an action itself contains an underscore, so only
-        # assert on keys that round-trip cleanly.
-        next unless @manifest.actions.key?(action)
-
-        assert_equal(value, @manifest.state(level: tier, action: action) == :allow, key)
       end
     end
 
