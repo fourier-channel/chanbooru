@@ -178,15 +178,25 @@ else
   echo "unattributed attempts: $((asked + routes)) ($asked lookups by name, $routes packets to an address; none left the container)"
   [ -n "$LOOKUPS" ] && sed 's/^/  /' <<< "$LOOKUPS"
 fi
-[ -z "${TEST_TIMING:-}" ] && exit "$rc"
 # The JUnit reporter has already timed every class, one report per class, in
 # the container's tmp; its <testsuite> line carries the name, count and time.
-mkdir -p "$(dirname "$TEST_TIMING")"
-"${IN_TEST[@]}" \
+TIMES="$("${IN_TEST[@]}" \
     sh -c 'cat /danbooru/tmp/junit-test-results/*.xml' </dev/null 2>/dev/null \
   | gawk 'match($0, /<testsuite name="([^"]+)" filepath="([^"]+)".* tests="([0-9]+)".* time="([0-9.]+)"/, m) {
             printf "%.1f\t%d\t%s\n", m[4], m[3], m[2] }' \
-  | sort -rn > "$TEST_TIMING"
+  | sort -rn)"
+# TEST-SECONDS, every run: the tests' own times summed over the workers. The
+# wall clock is about this over the worker count on a quiet box; a run slower
+# than that was sharing the CPU, not running a bigger suite (gate budget
+# report, 2026-12-06: the same 6114 tests took 12,268 and 20,015).
+if [ -n "$TIMES" ]; then
+  echo "test-seconds: $(awk -F'\t' -v w="$WORKERS" '{ s += $1; t += $2 } END { printf "%.1f over %d tests, %d workers: %.1f min each on a quiet box", s, t, w, s / w / 60 }' <<< "$TIMES")"
+else
+  echo "WARNING: no JUnit reports were read from the container, so this run's test-seconds are unknown."
+fi
+[ -z "${TEST_TIMING:-}" ] && exit "$rc"
+mkdir -p "$(dirname "$TEST_TIMING")"
+[ -n "$TIMES" ] && printf '%s\n' "$TIMES" > "$TEST_TIMING" || : > "$TEST_TIMING"
 if [ -s "$TEST_TIMING" ]; then
   echo "per-file timing: $TEST_TIMING, slowest first ($(head -1 "$TEST_TIMING" | cut -f3) at $(head -1 "$TEST_TIMING" | cut -f1)s)"
 else
