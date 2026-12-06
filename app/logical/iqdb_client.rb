@@ -110,9 +110,14 @@ class IqdbClient
   end
 
   # Add a post to IQDB.
+  #
+  # Fork: not a sound clip. Its preview is its waveform, and every waveform
+  # looks like every other, so a similar-image search would match clips by
+  # nothing they share.
+  #
   # @param post [Post] the post to add
   def add_post(post)
-    return unless enabled? && post.has_preview?
+    return unless enabled? && post.has_preview? && !post.is_audio?
     preview_file = post.file(:"180x180")
     add(post.id, preview_file)
   end

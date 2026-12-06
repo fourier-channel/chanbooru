@@ -252,8 +252,13 @@ class Post < ApplicationRecord
       file_ext =~ /zip/i
     end
 
+    # Fork: a sound clip (MediaFile::Audio); its preview is its waveform.
+    def is_audio?
+      file_ext == "ogg"
+    end
+
     def has_preview?
-      is_image? || is_video? || is_ugoira?
+      is_image? || is_video? || is_ugoira? || is_audio?
     end
   end
 

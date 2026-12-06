@@ -136,7 +136,9 @@ class PostPreviewComponent < ApplicationComponent
     }
   end
 
+  # Fork: anything with a length, so a sound clip (which is not an animation)
+  # shows its sound icon too.
   def has_sound?
-    is_animated? && post.has_tag?("sound")
+    duration.present? && post.has_tag?("sound")
   end
 end

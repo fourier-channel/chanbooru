@@ -21,7 +21,7 @@ class FFmpeg
   ENCODE_TIMEOUT = 5.minutes
 
   # The ffmpeg demuxers allowed for each file type. Broken APNGs are read as regular PNGs by image2.
-  DEMUXERS = { mp4: "mov", avif: "mov", webm: "matroska", mkv: "matroska", gif: "gif", png: "apng,image2", webp: "image2", jpg: "image2" }.freeze
+  DEMUXERS = { mp4: "mov", avif: "mov", webm: "matroska", mkv: "matroska", gif: "gif", png: "apng,image2", webp: "image2", jpg: "image2", ogg: "ogg" }.freeze
 
   attr_reader :file
 
@@ -55,6 +55,25 @@ class FFmpeg
     MediaFile.open(vp)
   rescue StandardError
     vp&.close
+    raise
+  end
+
+  # Fork: draw a sound clip's waveform as a .png of the given size: every channel mixed into one trace, peak
+  # amplitude on a square-root scale so a quiet clip still shows its shape. The background is transparent, and the
+  # previews flatten it onto white (MediaFile::Image#resize!).
+  #
+  # https://ffmpeg.org/ffmpeg-filters.html#showwavespic
+  #
+  # @return [MediaFile] the waveform image
+  # @raise [Error] The error if drawing it fails (probably because FFmpeg couldn't decode the clip)
+  def waveform!(width, height)
+    image = Danbooru::Tempfile.new(["danbooru-waveform-#{file.md5}-", ".png"], binmode: true)
+    filter = "showwavespic=s=#{width}x#{height}:split_channels=0:scale=sqrt:filter=peak:colors=0x3d6ea8"
+    FFmpeg.shell!("ffmpeg #{input_args} -filter_complex #{filter} -frames:v 1 -y #{image.path.shellescape}")
+
+    MediaFile.open(image)
+  rescue StandardError
+    image&.close
     raise
   end
 

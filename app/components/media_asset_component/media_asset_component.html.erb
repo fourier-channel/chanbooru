@@ -18,6 +18,8 @@
       <%= tag.img src: variant(:original).file_url, width: image_width, height: image_height, draggable: "false", class: "media-asset-image" -%>
     <% elsif is_video? || is_ugoira? %>
       <%= render VideoComponent.new(media_asset, default_quality: (current_user.default_image_size == "original" ? "original" : "sample"), html: { class: "media-asset-image" }) %>
+    <% elsif is_audio? %>
+      <%= render AudioComponent.new(media_asset, html: { class: "media-asset-image" }) %>
     <% elsif is_flash? %>
       <p>Flash files are not played here.</p>
     <% end %>

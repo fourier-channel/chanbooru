@@ -27,6 +27,13 @@ class FileTypeDetector
     in /\A[CFZ]WS/
       :swf
 
+    # Fork: an Ogg file, by the capture pattern that starts every Ogg page. Which streams it holds is checked later,
+    # in `MediaFile::Audio#is_supported?`.
+    #
+    # https://www.rfc-editor.org/rfc/rfc3533#section-6
+    in /\AOggS\x00/n
+      :ogg
+
     # This detects the Matroska (.mkv) header. WebM files have a DocType of "webm", which is checked later in `MediaFile::Video#is_supported?`.
     #
     # https://www.rfc-editor.org/rfc/rfc8794.html#section-8.1

@@ -37,8 +37,8 @@ class MediaAsset < ApplicationRecord
   # this origin runs it with the viewer's cookies. FileTypeDetector still
   # recognises the header, so an swf is refused by name below rather than
   # slipping through as an unknown type.
-  FILE_TYPES = %w[jpg png gif webp avif mp4 webm zip]
-  FILE_MIME_TYPES = %w[image/jpeg image/png image/gif image/webp image/avif video/mp4 video/webm video/x-ugoira]
+  FILE_TYPES = %w[jpg png gif webp avif mp4 webm zip ogg]
+  FILE_MIME_TYPES = %w[image/jpeg image/png image/gif image/webp image/avif video/mp4 video/webm video/x-ugoira audio/ogg]
   FILE_KEY_LENGTH = 9
   VARIANTS = %i[180x180 360x360 720x720 sample full original]
   MAX_FILE_SIZE = Danbooru.config.max_file_size.to_i
@@ -394,8 +394,8 @@ class MediaAsset < ApplicationRecord
         elsif media_file.file_size > MAX_FILE_SIZE
           raise Error, "File size too large (size: #{media_file.file_size.to_fs(:human_size)}; max size: #{MAX_FILE_SIZE.to_fs(:human_size)})"
         # Check the frame count before the dimensions, because getting a video's dimensions requires reading every frame.
-        elsif media_file.is_video? && media_file.packet_count > FFmpeg::MAX_PACKET_COUNT
-          raise Error, "Video has too many frames (max: #{FFmpeg::MAX_PACKET_COUNT})"
+        elsif (media_file.is_video? || media_file.is_audio?) && media_file.packet_count > FFmpeg::MAX_PACKET_COUNT
+          raise Error, "#{media_file.is_audio? ? "Sound clip" : "Video"} has too many frames (max: #{FFmpeg::MAX_PACKET_COUNT})"
         elsif media_file.resolution > MAX_IMAGE_RESOLUTION
           raise Error, "Image resolution is too large (resolution: #{(media_file.resolution / 1_000_000.0).round(1)} megapixels (#{media_file.width}x#{media_file.height}); max: #{MAX_IMAGE_RESOLUTION / 1_000_000} megapixels)"
         elsif media_file.width.to_i > MAX_IMAGE_WIDTH
@@ -594,8 +594,14 @@ class MediaAsset < ApplicationRecord
       file_ext == "swf"
     end
 
+    # Fork: a sound clip (MediaFile::Audio). It has a duration but is not an
+    # animation: its post is tagged sound, not animated.
+    def is_audio?
+      file_ext == "ogg"
+    end
+
     def is_animated?
-      duration.present?
+      duration.present? && !is_audio?
     end
 
     def is_animated_gif?

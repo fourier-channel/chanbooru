@@ -55,6 +55,8 @@ class MediaFile
       MediaFile::Flash.new(file, **options)
     in :webm | :mp4
       MediaFile::Video.new(file, **options)
+    in :ogg
+      MediaFile::Audio.new(file, **options)
     in :ugoira
       MediaFile::Ugoira.new(file, **options)
     in :zip if frame_delays.present?
@@ -174,6 +176,12 @@ class MediaFile
   # @return [Boolean] true if the file is a video
   def is_video?
     file_ext.in?([:webm, :mp4])
+  end
+
+  # Fork: a sound clip (an Ogg file; MediaFile::Audio).
+  # @return [Boolean] true if the file is a sound clip
+  def is_audio?
+    file_ext == :ogg
   end
 
   # @return [Boolean] True if the file is a MP4.

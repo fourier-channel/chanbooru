@@ -167,6 +167,7 @@
     function mediaHTML(m) {
       if (!m || !m.src) return '<div class="mod-frame mod-image mod-image--placeholder">media gated</div>';
       if (m.kind === "video") return '<div class="mod-frame"><video class="mod-image" data-error-card src="' + esc(m.src) + '" poster="' + esc(m.poster) + '" controls loop playsinline></video></div>';
+      if (m.kind === "audio") return '<div class="mod-frame mod-frame--audio"><img class="mod-image" data-error-card src="' + esc(m.poster) + '" alt="waveform"><audio class="mod-audio" src="' + esc(m.src) + '" controls preload="none"></audio></div>';
       if (m.kind === "other") return '<div class="mod-frame"><a href="' + esc(m.href || "#") + '"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></a></div>';
       return '<div class="mod-frame"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></div>';
     }

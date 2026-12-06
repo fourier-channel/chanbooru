@@ -674,9 +674,22 @@
   // published thread): the FRAME scales on its own layer with a ring, a lift
   // and the sweep, and nothing around it moves. Only a still image: a video's
   // controls should not slide away under the pointer.
-  .mod-stage-center .mod-frame img { cursor: zoom-in; }
+  .mod-stage-center .mod-frame:not(.mod-frame--audio) img { cursor: zoom-in; }
 
-  .mod-stage-center .mod-frame:has(> img) {
+  // A sound clip's frame is its waveform with the player laid over its foot.
+  // It opens no viewer and does not raise: the player's controls should not
+  // slide away under the pointer, as a video's do not.
+  .mod-frame--audio { position: relative; }
+
+  .mod-frame--audio > .mod-audio {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+  }
+
+  .mod-stage-center .mod-frame:has(> img):not(.mod-frame--audio) {
     position: relative;
     transition: transform var(--mod-raise-ease), box-shadow var(--mod-raise-ease), border-color var(--mod-raise-ease);
     will-change: transform;

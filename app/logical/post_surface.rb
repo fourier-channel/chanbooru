@@ -594,6 +594,10 @@ class PostSurface
       { kind: "image", src: (visible ? shown.file_url : nil), full: ((visible && centre) ? target.tagged_file_url : nil), w: target.image_width, h: target.image_height, box: (visible ? [shown.width, shown.height] : nil) }
     elsif target.is_video?
       { kind: "video", src: (visible ? target.file_url : nil), poster: (visible ? target.preview_file_url : nil), w: target.image_width, h: target.image_height, box: (visible ? [asset.image_width, asset.image_height] : nil) }
+    elsif target.is_audio?
+      # A sound clip: its waveform (the 720 rendition, the clip's own size)
+      # with a player laid over its foot.
+      { kind: "audio", src: (visible ? target.file_url : nil), poster: (visible ? asset.variant(:"720x720").file_url : nil), w: target.image_width, h: target.image_height, box: (visible ? [asset.image_width, asset.image_height] : nil) }
     else
       # ugoira / flash / other: Modulation shows the preview + a link out. The
       # preview is the 180 rendition; flash has none (a fixed placeholder).

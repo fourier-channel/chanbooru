@@ -1,0 +1,4 @@
+<%= tag.div class: ["audio-component", "flex", "flex-col", "max-w-full", html_options[:class]], **html_options.except(:class) do %>
+  <%= tag.img src: waveform.file_url, width: waveform.width, height: waveform.height, alt: "waveform", draggable: "false", class: "audio-component-waveform max-w-full h-auto" %>
+  <%= tag.audio src: media_asset.variant(:original).file_url, controls: true, preload: "none", class: "audio-component-player w-full" %>
+<% end %>
