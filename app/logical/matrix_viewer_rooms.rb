@@ -97,19 +97,21 @@ class MatrixViewerRooms
   end
 
   # What gate 3 shows `user`, as one row condition: the rooms meet theirs,
-  # or the post is placed (#placed_grant) and has rooms left --
-  # REDACTION STILL WINS (operator, 2026-10-15): a post whose every placement
-  # was redacted, or a new one still closed, is {} and stays hidden. The
-  # grant's ids are inlined as one literal, unnested, as the room set is
-  # (#literal), and only when there are any, so an empty record reads
-  # exactly as before. PostQuery#matrix_rooms_condition
+  # or the post is placed (#placed_grant) or a Waveboard stock item
+  # (WaveboardStock) and has rooms left -- REDACTION STILL WINS (operator,
+  # 2026-10-15): a post whose every placement was redacted, or a new one
+  # still closed, is {} and stays hidden. The grant's ids are inlined as one
+  # literal, unnested, as the room set is (#literal), and only when there
+  # are any. PostQuery#matrix_rooms_condition
   # filters on it; Post.hidden_from inverts it.
   def self.condition(user)
     overlap = "posts.room_ids && #{literal(user)}"
     placed = placed_grant
-    return overlap if placed.empty?
+    # A Waveboard stock item opens outside its rooms as a placed post does
+    # (WaveboardStock), with the same redaction rule.
+    open = placed.empty? ? WaveboardStock::CONDITION : "(#{WaveboardStock::CONDITION} OR posts.id IN (SELECT unnest('{#{placed.map { |id| Integer(id) }.sort.join(",")}}'::integer[])))"
 
-    "(#{overlap} OR (cardinality(posts.room_ids) > 0 AND posts.id IN (SELECT unnest('{#{placed.map { |id| Integer(id) }.sort.join(",")}}'::integer[]))))"
+    "(#{overlap} OR (cardinality(posts.room_ids) > 0 AND #{open}))"
   end
 
   def self.identity(user, request)

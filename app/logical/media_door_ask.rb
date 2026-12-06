@@ -79,7 +79,7 @@ module MediaDoorAsk
   def closed_outside_rooms?(post)
     return false if post.room_ids == [MatrixViewerRooms::NOT_MATRIX]
 
-    post.room_ids.empty? || MatrixViewerRooms.placed_grant.exclude?(post.id)
+    post.room_ids.empty? || (MatrixViewerRooms.placed_grant.exclude?(post.id) && !WaveboardStock.listed?(post))
   end
 
   # Whether `post`, already hidden from `user`, is a Matrix image the door

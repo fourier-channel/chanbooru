@@ -70,6 +70,7 @@ class Post < ApplicationRecord
   validate :validate_creator_prefixed_tags
   validate :validate_flagged_tags
   validate :validate_jail_tag_change
+  validate :validate_stock_tag_change # fork: Waveboard, see WaveboardStock
   validate :validate_tag_count
   validates :md5, uniqueness: { message: ->(post, _data) { "Duplicate of post ##{Post.find_by_md5(post.md5).id}" }}, on: :create
   validates :rating, presence: { message: "not selected" }
@@ -2309,6 +2310,21 @@ class Post < ApplicationRecord
       errors.add(:base, JAIL_TAG_CHANGE_REFUSAL)
     end
 
+    # The stock tag (WaveboardStock): added only by its vote approval
+    # (#list_in_stock!), taken off by staff or by that approval. Judged as the
+    # jail tag is, against the locked row and after aliases and implications,
+    # so a relationship onto the tag is refused as well; and never by the
+    # system user's identity, which every approved alias saves as.
+    def validate_stock_tag_change
+      stock = WaveboardStock::TAG
+      had = !new_record? && (tag_string_changed? ? Post.where(id: id).lock.pick(:tag_string).to_s.split : tag_array_was).include?(stock)
+      has = tag_array.include?(stock)
+      return if has == had || @stock_by_the_approval
+      return if had && CurrentUser.user&.is_moderator?
+
+      errors.add(:base, STOCK_TAG_CHANGE_REFUSAL)
+    end
+
     def validate_tag_count
       if tag_array.size > MAX_TAG_COUNT
         errors.add(:base, "Post cannot have more than #{MAX_TAG_COUNT} tags")
@@ -2540,7 +2556,7 @@ class Post < ApplicationRecord
     return false if rooms == [MatrixViewerRooms::NOT_MATRIX]
     return false if rooms.intersect?(MatrixViewerRooms.ids(user))
 
-    rooms.empty? || MatrixViewerRooms.placed_grant.exclude?(id)
+    rooms.empty? || (MatrixViewerRooms.placed_grant.exclude?(id) && !WaveboardStock.listed?(self))
   end
 
   # THE ORIGINAL DATE (fourier-basis docs/design/ORIGINAL_DATES.md): when the
@@ -3187,6 +3203,7 @@ class Post < ApplicationRecord
   # jailed door's words; only the jail takes the tag off (R2).
   JAIL_TAG_ON_LIVE_POST = "this post is not jailed but carries troll_jail, which only the jail adds and takes off: the jail panel's release removes it"
   # Post#validate_jail_tag_change's refusal (R2, operator 2026-11-20).
+  STOCK_TAG_CHANGE_REFUSAL = "#{WaveboardStock::TAG} lists a post in the Waveboard stock library: only its vote approval adds it, and only staff take it off. Fix: leave the #{WaveboardStock::TAG} tag as it was".freeze
   JAIL_TAG_CHANGE_REFUSAL = "troll_jail is added and taken off only by the jail. To jail this post use the jail panel (fourier-sampling), the jail switch on the post page, or banish a tag it carries; a jailed post is released from the jail panel alone"
   UNREPORTED_JAILING = "the jail panel has not been told of this jailing yet: an admin runs script/fourier_report_past_jailings.rb (a dry run first, then -- --apply), after which it is unjailed from the panel"
 
@@ -3468,6 +3485,25 @@ class Post < ApplicationRecord
     # rename or deprecation of troll_jail normalises it away, and a jailing
     # whose tag silently vanished is a deletion the panel never sees as the
     # jail's.
+    # Its vote approval lists a post in the stock library here, and nowhere
+    # else (#validate_stock_tag_change). Raises if the tag did not land, as
+    # #add_jail_tag! does.
+    def list_in_stock!
+      stock = WaveboardStock::TAG
+      return if has_tag?(stock)
+
+      begin
+        @stock_by_the_approval = true
+        add_tag(stock)
+        save!
+      ensure
+        @stock_by_the_approval = false
+      end
+      return if has_tag?(stock)
+
+      raise ActiveRecord::RecordNotSaved.new("post ##{id}: #{stock} did not land, the tag string normalised it away. An alias, implication, rename or deprecation of #{stock} does that: remove it, then approve the post again", self)
+    end
+
     def add_jail_tag!
       jail = Danbooru.config.troll_jail_tag
       return if has_tag?(jail)

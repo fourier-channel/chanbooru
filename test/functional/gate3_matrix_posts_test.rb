@@ -254,7 +254,7 @@ class Gate3MatrixPostsTest < ActionDispatch::IntegrationTest
         sql = CurrentUser.set(user: user, request: @request) do
           PostQuery.normalize("gate3_tag", current_user: user).with_implicit_metatags.posts.to_sql
         end
-        assert_includes sql, "(posts.room_ids && '{0}'::integer[] OR (cardinality(posts.room_ids) > 0 AND #{grant}))"
+        assert_includes sql, "(posts.room_ids && '{0}'::integer[] OR (cardinality(posts.room_ids) > 0 AND (#{WaveboardStock::CONDITION} OR #{grant})))"
       end
 
       Rails.cache.clear
