@@ -422,10 +422,15 @@ class FFmpeg
     #
     #   True peak:
     #     Peak:       -2.2 dBFS
+    #
+    # Fork: the summary is read by its own lines, wherever they fall in the next 40, not as the 14 lines after
+    # "Summary:". The filter prints it from its thread while the muxer thread prints the output header, and on a
+    # short file a header line can land inside it, which pushed "Peak:" out of a fixed window (two deploy gates,
+    # 2026-12-06 and 2026-12-07; test/unit/ffmpeg_loudness_summary_test.rb). No other line ends in LUFS, LU or dBFS.
     ebur128_index = lines.rindex { |line| /Parsed_ebur128.*Summary:/ === line }
 
     if ebur128_index
-      ebur128_lines = lines[ebur128_index..(ebur128_index + 13)].join("\n")
+      ebur128_lines = lines[ebur128_index, 40].join("\n")
       ebur128_info = ebur128_lines.scan(/^ *[a-z ]+: *-?(?:inf|[0-9.]+) (?:LUFS|LU|dBFS)$/i).to_h do |pair|
         key, value = pair.split(/: */)
         value = -1000.0 if value == "-inf dBFS" # "Peak: -inf dBFS" for silent audio tracks.
