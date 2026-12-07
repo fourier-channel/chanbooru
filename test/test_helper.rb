@@ -39,6 +39,8 @@ end
 # Fork: refuses to run tests where they could contact an outside site; see the file.
 require_relative "fourier_network_guard"
 FourierNetworkGuard.check!
+# Fork: the coverage map for the selected deploy tier, off unless COVERAGE_MAP_DIR is set; see the file.
+require_relative "coverage_map_recorder"
 require_relative "../config/environment"
 # Fork addition, kept to one line here so this inherited file barely diverges.
 # Refuses to run against a production database; see the file for what happened.
@@ -48,6 +50,7 @@ require "rails/test_help"
 
 Rails.root.glob("test/factories/*.rb").each { |file| require file }
 Rails.root.glob("test/test_helpers/*.rb").each { |file| require file }
+CoverageMapRecorder.install! if CoverageMapRecorder.enabled?
 
 Minitest::Reporters.use!([
   Minitest::Reporters::ProgressReporter.new,
@@ -102,6 +105,7 @@ class ActiveSupport::TestCase
     if defined?(SimpleCov)
       SimpleCov.result
     end
+    CoverageMapRecorder.write if CoverageMapRecorder.enabled?
   end
 
   setup do

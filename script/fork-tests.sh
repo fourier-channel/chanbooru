@@ -64,4 +64,4 @@ echo
 # The run, its dev-image check and its timing are script/run-tests.sh's,
 # shared with the commit gate. Every full run writes each test class's time,
 # so the next budget is set from a measurement.
-TEST_TIER="${TEST_TIER:-full}" TEST_TIMING="${TEST_TIMING:-${XDG_STATE_HOME:-$HOME/.local/state}/chanbooru/fork-test-timing.tsv}" exec bash script/run-tests.sh "${EXISTING[@]}"
+COVERAGE_MAP=1 TEST_TIER="${TEST_TIER:-full}" TEST_TIMING="${TEST_TIMING:-${XDG_STATE_HOME:-$HOME/.local/state}/chanbooru/fork-test-timing.tsv}" exec bash script/run-tests.sh "${EXISTING[@]}"

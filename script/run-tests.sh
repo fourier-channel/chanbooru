@@ -126,8 +126,20 @@ fi
 WORKERS="${WORKERS:-$(nproc --ignore=1)}"
 LIGHT=()
 [ -n "${LIGHT_RUN:-}" ] && LIGHT=(nice -n 19)
+
+# THE COVERAGE MAP, written by a full run (COVERAGE_MAP=1, script/fork-tests.sh)
+# for the selected deploy tier: which app files each test file runs
+# (test/coverage_map_recorder.rb). The container's tmp is a tmpfs, so the
+# merged map is kept on the host, beside the timing file.
+MAP_RECORDS=/danbooru/tmp/coverage-map/records
+MAP_FILE="${COVERAGE_MAP_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/chanbooru/coverage-map.json}"
+MAP_ENV=()
+if [ -n "${COVERAGE_MAP:-}" ]; then
+  "${IN_TEST[@]}" rm -rf "$MAP_RECORDS" </dev/null
+  MAP_ENV=(-e COVERAGE_MAP_DIR="$MAP_RECORDS")
+fi
 RUN=("${COMPOSE[@]}" exec -T
-     -e RAILS_ENV=test -e PARALLEL_WORKERS="$WORKERS"
+     -e RAILS_ENV=test -e PARALLEL_WORKERS="$WORKERS" "${MAP_ENV[@]}"
      test "${LIGHT[@]}" bin/rails test)
 
 # THE LOAD AND LINT CHECKS RUN FIRST, IN BOTH TIERS, and a red one does not
@@ -195,6 +207,29 @@ else
   echo "unattributed attempts: $((asked + routes)) ($asked lookups by name, $routes packets to an address; none left the container)"
   [ -n "$LOOKUPS" ] && sed 's/^/  /' <<< "$LOOKUPS"
 fi
+# Only a PASS writes the map: a failed test may have stopped short of code it
+# reaches, and a map built from a tree no commit holds describes nothing the
+# selector can diff against. Either way the last map stands, and the selector
+# reads its age and commit.
+if [ -n "${COVERAGE_MAP:-}" ]; then
+  if [ "$rc" -ne 0 ]; then
+    echo "coverage map: not written, the run did not pass; the last map stands."
+  elif [ -n "$(git status --porcelain -- . ':!docs/' ':!.vscode/')" ]; then
+    echo "coverage map: not written, the tree differs from HEAD; the last map stands."
+  else
+    mkdir -p "$(dirname "$MAP_FILE")"
+    if "${IN_TEST[@]}" ruby script/coverage_map.rb "$MAP_RECORDS" "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+         </dev/null > "$MAP_FILE.tmp" && [ -s "$MAP_FILE.tmp" ]; then
+      mv "$MAP_FILE.tmp" "$MAP_FILE"
+      echo "coverage map: $(jq '.tests | length' "$MAP_FILE") test files, built on $(git rev-parse --short=12 HEAD), in $MAP_FILE"
+    else
+      rm -f "$MAP_FILE.tmp"
+      echo "WARNING: coverage map NOT written: script/coverage_map.rb failed (above); the last map stands and ages toward a full deploy tier."
+      echo "fix:     run it by hand: bin/dev exec test ruby script/coverage_map.rb $MAP_RECORDS \$(git rev-parse HEAD) \$(date -u +%FT%TZ)"
+    fi
+  fi
+fi
+
 # The JUnit reporter has already timed every class, one report per class, in
 # the container's tmp; its <testsuite> line carries the name, count and time.
 TIMES="$("${IN_TEST[@]}" \
