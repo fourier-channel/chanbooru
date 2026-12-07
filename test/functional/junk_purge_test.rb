@@ -153,6 +153,36 @@ class JunkPurgeTest < ActionDispatch::IntegrationTest
     assert_response 422
   end
 
+  # nginx gives up on the app at 60 s and the app cuts itself at 65 s, so a
+  # request that ran on would be cut mid-purge (a 504, 2026-12-07). Past the
+  # budget no new md5 starts; the first always does, so every request moves.
+  context "past its time budget" do
+    should "start no new md5 and answer the rest as not reached, to resend" do
+      first = post_from(@bot)
+      second = post_from(@bot, "png/test.png")
+
+      purged = JunkPurge.new(@bot, budget: 0).purge!([first.md5, second.md5])
+
+      assert_equal({ "md5" => first.md5, "expunged" => true, "post_id" => first.id }, purged.first.stringify_keys)
+      assert_equal(second.md5, purged.second[:md5])
+      assert_equal(false, purged.second[:expunged])
+      assert_equal(true, purged.second[:resend], "fix: JunkPurge#purge! marks an md5 past the budget resend: true")
+      assert_match(/\Anot reached/, purged.second[:reason])
+      assert(Post.exists?(second.id), "an md5 past the budget was purged anyway")
+    end
+
+    should "be 40 seconds on the route, under nginx's 60" do
+      assert_equal(40.seconds, JunkPurge::TIME_BUDGET)
+      first = post_from(@bot)
+      second = post_from(@bot, "png/test.png")
+
+      purge([first.md5, second.md5])
+
+      assert_response :success
+      assert_equal([true, true], response.parsed_body["purged"].pluck("expunged"))
+    end
+  end
+
   should "answer the jail panel's account alone" do
     post = post_from(@bot)
 

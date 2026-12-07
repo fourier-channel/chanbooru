@@ -64,7 +64,9 @@
 # junk purge. For each md5 the booru expunges the post and deletes every file
 # and row it holds for it, the trash/ copies included (JunkPurge says what,
 # and what it never touches: only the caller's own uploads, never a legal
-# hold). 200 with {"purged": [{md5, expunged, post_id | reason}]}; 422 for a
+# hold). 200 with {"purged": [{md5, expunged, post_id | reason}]}, where an md5
+# past the request's time budget (JunkPurge::TIME_BUDGET) is answered
+# expunged: false, resend: true, reason "not reached ..."; 422 for a
 # missing, malformed or over-long list. A booru older than this verb answers
 # it as a release with no md5: 422, "md5 must be 32 hex characters".
 #

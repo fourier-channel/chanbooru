@@ -32,12 +32,19 @@ class JunkPurge
   MD5 = /\A[0-9a-f]{32}\z/
   # The most md5s one request purges; sampling pages a larger thread.
   MAX_MD5S = 200
+  # The time one request spends starting purges. nginx gives up on the app at
+  # 60 s and the app cuts itself at 65 s, mid-purge (a 504, 2026-12-07, at
+  # about 3.2 s per md5). Past it no new md5 starts, and the rest are answered
+  # "not reached" with resend: true; the first always starts.
+  TIME_BUDGET = 40.seconds
 
-  attr_reader :caller
+  attr_reader :caller, :budget
 
   # @param caller [User] the account asking, whose uploads alone it removes
-  def initialize(caller)
+  # @param budget [ActiveSupport::Duration] see TIME_BUDGET
+  def initialize(caller, budget: TIME_BUDGET)
     @caller = caller
+    @budget = budget
   end
 
   # @param md5s [Array<String>] the md5s to purge
@@ -49,10 +56,19 @@ class JunkPurge
     bad = md5s.map(&:to_s).grep_v(MD5)
     raise Invalid, "md5 must be 32 lowercase hex characters: #{bad.first(3).map { it.truncate(40) }.join(", ")}" if bad.any?
 
-    md5s.map(&:to_s).uniq.map { |md5| purge_one!(md5) }
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + budget.to_f
+    md5s.map(&:to_s).uniq.each_with_index.map do |md5, i|
+      next not_reached(md5) if i > 0 && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      purge_one!(md5)
+    end
   end
 
   private
+
+  def not_reached(md5)
+    { md5: md5, expunged: false, resend: true, reason: "not reached: this request used its #{budget.to_i} s; resend this md5" }
+  end
 
   def purge_one!(md5)
     post = Post.find_by(md5: md5)
