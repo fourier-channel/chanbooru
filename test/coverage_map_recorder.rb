@@ -23,9 +23,10 @@
 module CoverageMapRecorder
   DIR = ENV.fetch("COVERAGE_MAP_DIR", "")
   ROOT = "#{File.expand_path("..", __dir__)}/"
-  # App files a change can reach a test through. test/ itself is not: a
+  # Files a change can reach a test through (a script a test loads in-process
+  # included; one it runs as a subprocess is not seen). test/ itself is not: a
   # changed test file runs because it changed.
-  APP = %r{\A(?:app|config|lib|db)/}
+  APP = %r{\A(?:app|config|lib|db|script)/}
   RENDERS = %w[render_template.action_view render_partial.action_view render_layout.action_view render_collection.action_view].freeze
 
   class << self
