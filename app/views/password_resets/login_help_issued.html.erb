@@ -1,0 +1,23 @@
+<%# Fork: the one showing of a Login Help link (PasswordResetsController,
+    an admin's Approve). The link is in this response only: sent no-store and
+    no-referrer, never stored or logged, and nothing here is fragment-cached. %>
+<% page_title "Login Help Link" %>
+
+<div id="c-password-resets">
+  <div id="a-login-help-issued">
+    <div class="card mt-8 p-4 max-w-720px mx-auto flex flex-col gap-4 items-center">
+      <h1>Link for <%= @login_help.username %></h1>
+
+      <pre class="block w-full text-center whitespace-pre-wrap break-all"><%= @issued.link %></pre>
+      <%= tag.button class: "button-outline-primary", onclick: "Danbooru.Utility.copyToClipboard('#{j @issued.link}')" do %>
+        <%= copy_icon %> Copy
+      <% end %>
+
+      <p class="w-full">This is the only time the link is shown. Copy it now and send it through the contact the person gave<% if @login_help.contact %>: <strong class="whitespace-pre-wrap break-words"><%= @login_help.contact %></strong><% end %>.</p>
+
+      <p class="w-full">It works once, until <%= @issued.expires_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>. Until it is opened, the account's password is unchanged.<% if @login_help.sign_out_all %> When it is opened, every session on the account is signed out.<% end %></p>
+
+      <p class="w-full"><%= link_to "Back to the dashboard", moderator_dashboard_path(anchor: "login-help-queue") %></p>
+    </div>
+  </div>
+</div>

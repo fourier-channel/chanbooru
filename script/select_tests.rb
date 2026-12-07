@@ -36,7 +36,8 @@
 require "json"
 
 # The always-run set: the page recordings, the outside-site guard, and the
-# security refusals -- jail, restricted, purge, sign-in, uploads and fetches.
+# security refusals -- jail, restricted, purge, sign-in, Login Help, uploads and
+# fetches.
 # A file listed here that is gone is an error: a set that quietly shrinks is
 # the confident green this tier must never become.
 ALWAYS = %w[
@@ -55,6 +56,7 @@ ALWAYS = %w[
   test/functional/junk_purge_test.rb
   test/functional/matrix_account_test.rb
   test/functional/sessions_controller_test.rb
+  test/functional/login_help_controller_test.rb
   test/functional/uploads_controller_test.rb
   test/functional/posting_accounts_test.rb
   test/functional/source_fetch_test.rb
@@ -93,7 +95,7 @@ browser = assets.any? ? fork_tests.grep(BROWSER_TESTS) : []
 list = (ALWAYS + changed_tests + unmapped_tests + browser + reached.values.flatten).uniq.select { fork_tests.include?(it) }.sort
 
 rules = [
-  { rule: "always_run", fired: true, why: "#{ALWAYS.size} files: the page recordings, the outside-site guard, and the jail, restricted, purge, sign-in, upload and fetch refusals" },
+  { rule: "always_run", fired: true, why: "#{ALWAYS.size} files: the page recordings, the outside-site guard, and the jail, restricted, purge, sign-in, Login Help, upload and fetch refusals" },
   rule("changed_tests", changed_tests, "%<n>d changed test file(s): %<first>s"),
   rule("unmapped_tests", unmapped_tests, "%<n>d test file(s) with no map entry (added since the map was built): %<first>s"),
   rule("covered", reached.values.flatten.uniq, "%<n>d test file(s) whose map entry holds a changed file"),

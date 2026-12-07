@@ -1,17 +1,35 @@
-<% page_title "Reset Password" %>
+<% page_title "Login Help" %>
 <%= render "sessions/secondary_links" %>
 
 <div id="c-password-resets">
   <div id="a-show">
-    <div class="card mt-8 p-4 max-w-480px mx-auto flex flex-col items-center">
-      <h1 class="pb-4">Reset Password</h1>
+    <div class="card mt-8 p-4 max-w-480px mx-auto flex flex-col gap-4 items-center">
+      <h1>Login Help</h1>
 
-      <%# Fork: 41chan keeps no email addresses (operator, 2026-11-07), so no reset link can be emailed. %>
-      <p class="w-full">41chan keeps no email addresses, so a reset link can't be emailed to you.</p>
+      <%# Fork: Login Help (LoginHelpRequest; fourier-auth docs/login-help.md). 41chan keeps no email addresses (operator, 2026-11-07), so no reset link can be emailed. Plain text, no character voice (coordinator #530, O-c). %>
+      <p class="w-full">Can't sign in? We don't keep email addresses, so we can't email you a reset link. Ask for help here instead: an admin reviews each request by hand, so it may not be quick.</p>
 
-      <p class="w-full">If your booru account came with your 41chan Matrix account, or you have linked the two, open the booru while you're signed in to Matrix: you're signed in here too, and <strong>Settings &rarr; Change password</strong> takes a new password without the old one.</p>
+      <p class="w-full">If it's approved, the admin reaches you through the contact you give and sends a one-time link with a new password. Once you're back in, change it and keep it in a password manager so this doesn't happen again.</p>
 
-      <p class="w-full">Otherwise, ask an administrator in the 41chan chat. They can send you a one-time link that shows you a new password, once.</p>
+      <%# The vault line: empty until one is chosen (Developer, board #538). %>
+      <% if Danbooru.config.fourier_login_help_vault_line.present? %>
+        <p class="w-full login-help-vault-line"><%= Danbooru.config.fourier_login_help_vault_line %></p>
+      <% end %>
+
+      <p class="w-full">The contact you give is used only for this request and deleted within 7 days of the decision.</p>
+
+      <%= simple_form_for(@login_help, as: :login_help, url: password_reset_path, method: :post, html: { class: "w-full stacked-form stacked-hints" }) do |f| %>
+        <%= f.input :username, as: :string, label: "Your 41chan username", required: true, hint: "The name you sign in with, like alice or @alice:41chan.net.", input_html: { autocomplete: "username", autocapitalize: "none", spellcheck: false } %>
+        <%= f.input :contact, as: :text, label: "How can an admin reach you?", required: false, hint: "Optional. A friend on the chat, another account, a handle somewhere else.", input_html: { rows: 2, maxlength: LoginHelpRequest::TEXT_MAX } %>
+        <%= f.input :note, as: :text, label: "Anything that shows it's you", required: false, hint: "Optional. When you joined, rooms you're in, anything only you would know.", input_html: { rows: 3, maxlength: LoginHelpRequest::TEXT_MAX } %>
+        <%= f.submit "Ask for help", class: "button-primary" %>
+      <% end %>
+
+      <h2 class="w-full">Your booru password</h2>
+
+      <p class="w-full">If your booru account came with your 41chan account, or you have linked the two, open the booru while you're signed in to 41chan: you're signed in here too, and <strong>Settings &rarr; Change password</strong> takes a new password without the old one.</p>
+
+      <p class="w-full">A booru account of its own, not linked to 41chan? Ask an administrator in the 41chan chat. They can send you a one-time link that shows you a new booru password, once.</p>
     </div>
   </div>
 </div>

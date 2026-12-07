@@ -166,6 +166,7 @@ ip_bans: ip_addr=purge reason=purge
 ip_geolocations: ip_addr=purge network=purge organization=purge time_zone=purge continent=purge country=purge region=purge city=purge carrier=purge
 landing_categories: key=keep label=map kind=keep board=keep tags=map ordering=keep
 landing_settings: board=keep label=map error_page_post_ids=keep
+login_help_requests: username=purge contact=purge note=purge status=purge source_digest=purge
 login_sessions: login_id=purge session_id=purge
 matrix_media: mxc=map uploader=map room_ids=keep
 matrix_placement_cursors: stream=keep
@@ -701,11 +702,13 @@ $$ SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN '{}'::jsonb EL
 -- Job queue (a dev worker would replay production's mail, Discord and upload
 -- jobs), throttles, geolocation cache, third-party credentials, API keys,
 -- invites, upgrade codes, IP bans, sessions and session events, the Voice+
--- set (Matrix ids; stale on any copy, so it would count no votes anyway), and
--- the derived link table (every text it indexed is replaced below).
+-- set (Matrix ids; stale on any copy, so it would count no votes anyway), Login
+-- Help requests (account names, contacts and notes), and the derived link
+-- table (every text it indexed is replaced below).
 TRUNCATE good_job_executions, good_jobs, good_job_batches, good_job_processes, good_job_settings,
          rate_limits, ip_geolocations, site_credentials, api_keys, signup_tokens, ip_bans, dtext_links,
-         user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades, matrix_voice_sets;
+         user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades, matrix_voice_sets,
+         login_help_requests;
 
 -- ---------------------------------------------------------------------------
 \echo '[anon] 6/9 delete what is not a booru post'

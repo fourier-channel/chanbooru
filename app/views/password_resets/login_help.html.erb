@@ -1,0 +1,83 @@
+<%# Fork: a Login Help request's review page (PasswordResetsController#edit,
+    ?login_help=<id>), for moderators and admins; Approve and Deny for admins
+    only. Sent no-store. The aids come from fourier-auth (LoginHelp#aids) and
+    the booru; no message text and no tags are in either. %>
+<% page_title "Login Help Request ##{@login_help.id}" %>
+<% decides = PasswordResetPolicy.new(CurrentUser.user, CurrentUser.user).decide_login_help? %>
+
+<div id="c-password-resets">
+  <div id="a-login-help">
+    <div class="card mt-8 p-4 max-w-720px mx-auto flex flex-col gap-4">
+      <h1>Login Help request #<%= @login_help.id %></h1>
+
+      <% if @failure %>
+        <p class="login-help-failure text-danger"><%= @failure %></p>
+      <% end %>
+
+      <table class="striped">
+        <tbody>
+          <tr><th>Account</th><td><strong><%= @login_help.username %></strong></td></tr>
+          <tr><th>Asked</th><td><%= time_ago_in_words_tagged(@login_help.created_at) %></td></tr>
+          <tr><th>Status</th><td><%= @login_help.status %><% if @login_help.decider %> by <%= link_to_user @login_help.decider %>, <%= time_ago_in_words_tagged(@login_help.decided_at) %><% end %></td></tr>
+          <tr><th>Contact</th><td class="whitespace-pre-wrap break-words"><%= @login_help.contact || (@login_help.open? ? "none given" : "none, or erased") %></td></tr>
+          <tr><th>Note</th><td class="whitespace-pre-wrap break-words"><%= @login_help.note || (@login_help.open? ? "none given" : "none, or erased") %></td></tr>
+        </tbody>
+      </table>
+
+      <h2>What fourier-auth says</h2>
+      <% if @aids_failure %>
+        <p class="text-danger"><%= @aids_failure %></p>
+      <% elsif !@aids["exists"] %>
+        <p>There is no 41chan account by this name.</p>
+      <% else %>
+        <table class="striped">
+          <tbody>
+            <tr><th>Registered</th><td><%= @aids["registered_day"] %></td></tr>
+            <tr><th>Signed in now</th><td><%= @aids["signed_in_sessions"] %> session(s)<% if @aids["last_active_day"] %>, last active <%= @aids["last_active_day"] %><% end %></td></tr>
+            <tr><th>Locked / deactivated</th><td><%= @aids["locked"] ? "locked" : "not locked" %> / <%= @aids["deactivated"] ? "deactivated" : "active" %></td></tr>
+            <tr><th>Voice+</th><td><%= @aids["voice_plus"].nil? ? "unknown" : (@aids["voice_plus"] ? "yes" : "no") %></td></tr>
+            <tr><th>Panel rooms joined</th><td><%= @aids["panel_rooms_joined"].nil? ? "unknown" : @aids["panel_rooms_joined"] %></td></tr>
+          </tbody>
+        </table>
+        <p>Strongest check: if the account is signed in somewhere, DM it in Matrix and ask the owner to confirm from that device.</p>
+      <% end %>
+
+      <h2>What the booru knows</h2>
+      <% booru = @login_help.booru_account %>
+      <p>
+        <% if booru %>
+          Linked booru account: <%= link_to_user booru %>, made <%= time_ago_in_words_tagged(booru.created_at) %>, <%= booru.post_upload_count %> upload(s).
+        <% else %>
+          No booru account is linked to this 41chan account.
+        <% end %>
+      </p>
+      <% earlier = @login_help.earlier.to_a %>
+      <p>
+        <% if earlier.empty? %>
+          No earlier requests for this account.
+        <% else %>
+          Earlier requests: <%= safe_join(earlier.map { |e| "##{e.id} #{e.status}, #{e.created_at.to_date}" }, "; ") %>.
+        <% end %>
+      </p>
+
+      <% if @login_help.open? && decides %>
+        <%= form_tag(password_reset_path, method: :put, class: "flex flex-col gap-2") do %>
+          <%= hidden_field_tag "login_help[id]", @login_help.id %>
+          <%= hidden_field_tag "login_help[decision]", "approve" %>
+          <label><%= check_box_tag "login_help[sign_out_all]", "1", false %> Sign out everywhere (when the review suggests someone else has the account)</label>
+          <%= submit_tag "Approve", class: "button-primary" %>
+        <% end %>
+        <%= form_tag(password_reset_path, method: :put) do %>
+          <%= hidden_field_tag "login_help[id]", @login_help.id, id: nil %>
+          <%= hidden_field_tag "login_help[decision]", "deny", id: nil %>
+          <%= submit_tag "Deny", class: "button-outline-danger" %>
+        <% end %>
+        <p class="text-sm text-muted">Approve shows you a one-time link, once: send it through the contact above. Deny or leaving it changes nothing on the account; an open request expires after <%= LoginHelpRequest::OPEN_FOR.inspect %>.</p>
+      <% elsif @login_help.open? %>
+        <p class="text-sm text-muted">Only an admin can approve or deny this request.</p>
+      <% end %>
+
+      <p><%= link_to "Back to the dashboard", moderator_dashboard_path(anchor: "login-help-queue") %></p>
+    </div>
+  </div>
+</div>

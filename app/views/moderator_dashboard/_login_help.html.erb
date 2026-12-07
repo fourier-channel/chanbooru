@@ -1,0 +1,27 @@
+<%# Fork: the Login Help queue (LoginHelpRequest), for moderators and admins.
+    It names the account and the time only; the contact and note are on each
+    request's own page. %>
+<% waiting = LoginHelpRequest.waiting.order(:created_at).to_a %>
+<% decided = LoginHelpRequest.where.not(status: "open").includes(:decider).order(decided_at: :desc).limit(10).to_a %>
+<div id="login-help-queue">
+  <h2>Login Help</h2>
+  <% if waiting.empty? %>
+    <p>No requests are waiting.</p>
+  <% else %>
+    <table class="striped w-full">
+      <thead><tr><th>Request</th><th>Account</th><th>Asked</th></tr></thead>
+      <tbody>
+        <% waiting.each do |request| %>
+          <tr>
+            <td><%= link_to "##{request.id}", edit_password_reset_path(login_help: request.id) %></td>
+            <td><%= request.username %></td>
+            <td><%= time_ago_in_words_tagged(request.created_at) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+  <% if decided.any? %>
+    <p class="text-sm text-muted">Recently decided: <%= safe_join(decided.map { |r| link_to("##{r.id} #{r.username} #{r.status}", edit_password_reset_path(login_help: r.id)) }, ", ") %></p>
+  <% end %>
+</div>

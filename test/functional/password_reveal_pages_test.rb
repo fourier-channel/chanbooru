@@ -235,7 +235,7 @@ class PasswordRevealPagesTest < ActionDispatch::IntegrationTest
       victim = create(:user, password: "password")
       login_as(victim)
       get password_reset_path
-      assert_redirected_to profile_path
+      assert_equal(victim.id, session[:user_id])
 
       PasswordReveal.new.reset!(victim)
       get password_reset_path

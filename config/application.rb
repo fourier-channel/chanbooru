@@ -104,6 +104,11 @@ module Danbooru
     # ?url= carries the page's whole address. config/nginx.conf masks the same.
     config.filter_parameters += [:reveal, ->(_key, value) { value.gsub!(/(reveal(?:=|%3D))[^&\s]+/i, "\\1[FILTERED]") if value.is_a?(String) }]
 
+    # Fork: a Login Help request's contact and note (LoginHelpRequest) are
+    # never in a log, in any environment. Named by their full key so other
+    # notes and contacts are not hidden.
+    config.filter_parameters += ["login_help.contact", "login_help.note"]
+
     raise "Danbooru.config.secret_key_base not configured" if Danbooru.config.secret_key_base.blank?
     config.secret_key_base = Danbooru.config.secret_key_base
 

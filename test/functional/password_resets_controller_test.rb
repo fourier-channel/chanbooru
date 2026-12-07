@@ -2,106 +2,32 @@ require "test_helper"
 
 class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
   context "The passwords resets controller" do
+    # Fork: show and create are the Login Help form (LoginHelpRequest; its
+    # own tests are test/functional/login_help_controller_test.rb). Upstream's
+    # emailed reset link is gone with email (operator, 2026-11-07).
     context "show action" do
       should "work for a logged-out user" do
         get password_reset_path
         assert_response :success
       end
 
-      should "say no reset link can be emailed, and ask for no name or email" do
+      should "say no reset link can be emailed, and ask for no email address" do
         get password_reset_path
 
-        assert_select "p", text: /keeps no email addresses/
-        assert_select "#a-show form", count: 0
-      end
-
-      should "redirect to the profile page for a logged-in user" do
-        get_auth password_reset_path, create(:user)
-
-        assert_redirected_to profile_path
-        assert_equal("Already logged in", flash[:notice])
+        assert_select "p", text: /We don't keep email addresses/
+        assert_select "#a-show form input[name='user[name]']", count: 0
+        assert_select "#a-show form input[type=email]", count: 0
       end
     end
 
     context "create action" do
-      should "redirect to the profile page for a logged-in user" do
-        post_auth password_reset_path, create(:user), params: { user: { name: "foobar@gmail.com" }}
+      should "send no email and record no reset request, asked by name or by upstream's old form" do
+        @user = create(:user)
+        post password_reset_path, params: { login_help: { username: @user.name }}
+        post password_reset_path, params: { user: { name: "foobar@gmail.com" }}
 
-        assert_redirected_to profile_path
-        assert_equal("Already logged in", flash[:notice])
-      end
-
-      context "for an account identified by an email address" do
-        should "send a password reset email if the account exists and has a verified email address" do
-          @user = create(:user, email_address: create(:email_address, address: "Foo.Bar+nospam@Googlemail.com", is_verified: true))
-          post password_reset_path, params: { user: { name: "foobar@gmail.com" }}
-
-          assert_redirected_to password_reset_path
-          assert_equal(true, @user.user_events.password_reset_request.exists?(login_session_id: nil))
-          assert_enqueued_email_with UserMailer.with_request(request), :password_reset, args: [@user], queue: "default"
-          perform_enqueued_jobs
-          assert_performed_jobs(1, only: MailDeliveryJob)
-        end
-
-        should "send a password reset email if the account exists and has an unverified email address" do
-          @user = create(:user, email_address: create(:email_address, address: "Foo.Bar+nospam@Googlemail.com", is_verified: false))
-          post password_reset_path, params: { user: { name: "foobar@gmail.com" }}
-
-          assert_redirected_to password_reset_path
-          assert_equal(true, @user.user_events.password_reset_request.exists?(login_session_id: nil))
-          assert_enqueued_email_with UserMailer.with_request(request), :password_reset, args: [@user], queue: "default"
-          perform_enqueued_jobs
-          assert_performed_jobs(1, only: MailDeliveryJob)
-        end
-
-        should "not send an email if an account with the email doesn't exist" do
-          post password_reset_path, params: { user: { name: "foobar@gmail.com" }}
-
-          assert_redirected_to password_reset_path
-          assert_no_enqueued_emails
-          assert_equal(false, UserEvent.password_reset_request.exists?)
-        end
-      end
-
-      context "for an account identified by a username" do
-        should "send a password reset email if the account exists and has a verified email address" do
-          @user = create(:user, email_address: create(:email_address, address: "Foo.Bar+nospam@Googlemail.com", is_verified: true))
-          post password_reset_path, params: { user: { name: @user.name }}
-
-          assert_redirected_to password_reset_path
-          assert_equal(true, @user.user_events.password_reset_request.exists?(login_session_id: nil))
-          assert_enqueued_email_with UserMailer.with_request(request), :password_reset, args: [@user], queue: "default"
-          perform_enqueued_jobs
-          assert_performed_jobs(1, only: MailDeliveryJob)
-        end
-
-        should "send a password reset email if the account exists and has an unverified email address" do
-          @user = create(:user, email_address: create(:email_address, address: "Foo.Bar+nospam@Googlemail.com", is_verified: false))
-          post password_reset_path, params: { user: { name: @user.name }}
-
-          assert_redirected_to password_reset_path
-          assert_equal(true, @user.user_events.password_reset_request.exists?(login_session_id: nil))
-          assert_enqueued_email_with UserMailer.with_request(request), :password_reset, args: [@user], queue: "default"
-          perform_enqueued_jobs
-          assert_performed_jobs(1, only: MailDeliveryJob)
-        end
-
-        should "not send an email if the user doesn't have an email address" do
-          @user = create(:user)
-          post password_reset_path, params: { user: { name: @user.name }}
-
-          assert_redirected_to password_reset_path
-          assert_no_enqueued_emails
-          assert_equal(true, @user.user_events.password_reset_request.exists?(login_session_id: nil))
-        end
-
-        should "not send an email if the user does not exist" do
-          post password_reset_path, params: { user: { name: "qoi23oti" }}
-
-          assert_redirected_to password_reset_path
-          assert_no_enqueued_emails
-          assert_equal(false, UserEvent.password_reset_request.exists?)
-        end
+        assert_no_enqueued_emails
+        assert_equal(false, UserEvent.password_reset_request.exists?)
       end
     end
 

@@ -15,6 +15,9 @@ module DanbooruMaintenance
     # 2026-11-01). Hourly, not daily, so they outlive it by at most an hour
     # rather than a day.
     queue PruneIpDataJob
+    # Fork: Login Help requests: the source digest after a day, the contact and
+    # note 7 days after the decision, the row after a year (LoginHelpRequest).
+    queue PruneLoginHelpRequestsJob
     # LandingShowcaseRefreshJob is NOT here any more: it runs on its own
     # clock in config/initializers/clockwork.rb, every
     # LandingShowcaseCache::REFRESH_EVERY, because hourly was far too long for

@@ -59,7 +59,7 @@
           <%= nav_link_to("Reports", main_app.moderation_reports_path) %>
         <% end %>
 
-        <%= nav_link_to("Dashboard", main_app.moderator_dashboard_path) %>
+        <%= nav_link_to("Dashboard", main_app.moderator_dashboard_path) %><%# Fork: open Login Help requests, a count only, for the admins who decide them (LoginHelpRequest). One line, so a page with none waiting draws exactly as before. %><% if current_user.is_admin? && (login_help_waiting = LoginHelpRequest.waiting.count) > 0 %><%= nav_link_to("Login Help #{tag.span(login_help_waiting, class: "badge-blue")}".html_safe, main_app.moderator_dashboard_path(anchor: "login-help-queue"), id: "login-help-alert") %><% end %>
       <% end %>
 
       <%= nav_link_to("More »", main_app.site_map_path) %>

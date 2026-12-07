@@ -1098,6 +1098,22 @@ module Danbooru
       "http://fourier-auth:8010"
     end
 
+    # LOGIN HELP (LoginHelp, LoginHelpRequest): the secret the booru sends
+    # fourier-auth in X-Fourier-Login-Help, the same value as fourier-auth's
+    # LOGIN_HELP_SECRET (declared in fourier-secrets). A secret: set
+    # DANBOORU_FOURIER_LOGIN_HELP_SECRET in the gitignored .env.local, never
+    # here. nil: the form still takes requests, and the review page says the
+    # calls to fourier-auth are off and how to switch them on.
+    def fourier_login_help_secret
+      nil
+    end
+
+    # One line on the Login Help form naming a password vault. Empty until
+    # one is chosen (Developer, board #538): the form's advice stays generic.
+    def fourier_login_help_vault_line
+      nil
+    end
+
     # fourier-tunnel's internal server on the booru's Docker network (alias
     # fourier-tunnel, port 8011; it is not published on the host).
     # MatrixVisibilityPush POSTs /visibility/<post id> here when a post placed

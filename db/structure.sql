@@ -1783,6 +1783,47 @@ ALTER SEQUENCE public.landing_settings_id_seq OWNED BY public.landing_settings.i
 
 
 --
+-- Name: login_help_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.login_help_requests (
+    id bigint NOT NULL,
+    username text NOT NULL,
+    contact text,
+    note text,
+    status text DEFAULT 'open'::text NOT NULL,
+    source_digest text,
+    decider_id bigint,
+    decided_at timestamp(6) without time zone,
+    sign_out_all boolean DEFAULT false NOT NULL,
+    link_expires_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT login_help_requests_decided CHECK (((status = 'open'::text) = (decided_at IS NULL))),
+    CONSTRAINT login_help_requests_status CHECK ((status = ANY (ARRAY['open'::text, 'approved'::text, 'denied'::text, 'expired'::text])))
+);
+
+
+--
+-- Name: login_help_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.login_help_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: login_help_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.login_help_requests_id_seq OWNED BY public.login_help_requests.id;
+
+
+--
 -- Name: login_sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2714,7 +2755,7 @@ CREATE TABLE public.post_room_links (
     source character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT post_room_links_source CHECK (((source)::text = ANY ((ARRAY['lens'::character varying, 'backfill'::character varying])::text[])))
+    CONSTRAINT post_room_links_source CHECK (((source)::text = ANY (ARRAY[('lens'::character varying)::text, ('backfill'::character varying)::text])))
 );
 
 
@@ -4277,6 +4318,13 @@ ALTER TABLE ONLY public.landing_settings ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
+-- Name: login_help_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.login_help_requests ALTER COLUMN id SET DEFAULT nextval('public.login_help_requests_id_seq'::regclass);
+
+
+--
 -- Name: login_sessions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5008,6 +5056,14 @@ ALTER TABLE ONLY public.landing_categories
 
 ALTER TABLE ONLY public.landing_settings
     ADD CONSTRAINT landing_settings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: login_help_requests login_help_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.login_help_requests
+    ADD CONSTRAINT login_help_requests_pkey PRIMARY KEY (id);
 
 
 --
@@ -6893,6 +6949,34 @@ CREATE INDEX index_landing_categories_on_creator_gallery_id ON public.landing_ca
 --
 
 CREATE UNIQUE INDEX index_landing_categories_on_key ON public.landing_categories USING btree (key);
+
+
+--
+-- Name: index_login_help_requests_on_decider_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_login_help_requests_on_decider_id ON public.login_help_requests USING btree (decider_id);
+
+
+--
+-- Name: index_login_help_requests_on_source_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_login_help_requests_on_source_digest ON public.login_help_requests USING btree (source_digest) WHERE (source_digest IS NOT NULL);
+
+
+--
+-- Name: index_login_help_requests_on_username_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_login_help_requests_on_username_and_created_at ON public.login_help_requests USING btree (username, created_at);
+
+
+--
+-- Name: index_login_help_requests_one_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_login_help_requests_one_open ON public.login_help_requests USING btree (username) WHERE (status = 'open'::text);
 
 
 --
@@ -9558,6 +9642,14 @@ ALTER TABLE ONLY public.post_votes
 
 
 --
+-- Name: login_help_requests fk_rails_ba4885fdd1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.login_help_requests
+    ADD CONSTRAINT fk_rails_ba4885fdd1 FOREIGN KEY (decider_id) REFERENCES public.users(id);
+
+
+--
 -- Name: tag_implications fk_rails_bec6ee1cbe; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9836,6 +9928,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261207000001'),
 ('20261206000004'),
 ('20261206000003'),
 ('20261206000002'),
