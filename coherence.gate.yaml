@@ -15,7 +15,15 @@
 #           stopped and FAILS; each run prints its time against it.
 #   deploy_gate     optional: the whole suite, where `gate` is narrowed to
 #                   what a change touches. `coherence gate --deploy` runs it in
-#                   place of `gate`, before a deploy.
+#                   place of `gate`, before a deploy, unless deploy_select
+#                   chooses fewer; the nightly runs it whole.
+#   deploy_select   optional: the command that chooses the deploy tier's tests
+#                   (COHERENCE_DEPLOY_BASE, COHERENCE_SELECTION); with it,
+#   deploy_selected the command that runs a chosen list (COHERENCE_TEST_LIST),
+#   deploy_full_when the path prefixes whose change forces deploy_gate, and
+#   deploy_map_max_age_days the oldest coverage map a selection may use.
+#   test_lock       the lock every test run holds; the nightly skips while
+#                   it is held.
 #   deploy_timeout  its budget in seconds (default 1800).
 #   deploy_stamp    optional, true or false: a `--deploy` PASS pushes the tag
 #                   deploy-gate/<commit>, the record a serving box may require.
@@ -28,28 +36,78 @@
 # live in the devbooru stack (`docker-compose.dev.yaml`, project name devbooru,
 # `bin/dev` is the shortcut).
 #
-# TWO TIERS (operator ruling 2026-10-24). The tests this fork owns had grown
-# to 3,173 and 38m04s on vesper (measured 2026-10-24, one failure, since
-# fixed) -- too long to run before every commit. So:
+# THE GATES (Developer, 2026-12-06, coordinator #604; replaces the tiers of
+# 2026-10-24). The tests this fork owns had grown to 343 files and over 70
+# minutes on vesper (2026-12-07), too long to run whole before every deploy.
+# So:
 #
-#   gate         script/change-tests.sh: the tests the change touches, mapped
-#                from the files that differ from origin/chanbooru, plus a
-#                three-file smoke set. Minutes. A change to what every test
-#                stands on (runtime, schema, test helpers, base classes) is
-#                not narrowed: it runs the fork set.
-#   deploy_gate  script/fork-tests.sh: every test file the fork owns, derived
-#                from upstream/master...HEAD. Before a deploy,
-#                `coherence gate --deploy`. Each run writes per-file times to
-#                ~/.local/state/chanbooru/fork-test-timing.tsv.
+#   gate            script/change-tests.sh: the tests the change touches, mapped
+#                   from the files that differ from origin/chanbooru, plus a
+#                   three-file smoke set. Minutes. A change to what every test
+#                   stands on (runtime, schema, test helpers, base classes) is
+#                   not narrowed: it runs the fork set.
+#   deploy_select   script/select-tests.sh: before a deploy, `coherence gate
+#   deploy_selected --deploy` runs the tests the change since the last
+#                   deploy-gate stamp reaches, by the coverage map, plus a fixed
+#                   always-run set (the page recordings, the outside-site guard,
+#                   and the jail, restricted, purge, sign-in, upload and fetch
+#                   refusals; ALWAYS in script/select_tests.rb). A changed file
+#                   the map cannot place runs the whole fork set, as do the
+#                   prefixes in deploy_full_when, a map older than
+#                   deploy_map_max_age_days or not an ancestor of HEAD, and a
+#                   selection of nothing. Coherence checks those from git
+#                   alone, so a selector bug can only widen a run.
+#   deploy_gate     script/fork-tests.sh: every test file the fork owns,
+#                   derived from upstream/master...HEAD. The full tier, and
+#                   the nightly (`coherence gate --nightly`). Every full run
+#                   that passes on a clean tree rewrites the coverage map
+#                   (~/.local/state/chanbooru/coverage-map.json); per-file
+#                   times go to ~/.local/state/chanbooru/fork-test-timing.tsv.
+#   test_lock       every tier runs through script/run-tests.sh, which holds
+#                   this lock for its whole run and refuses at once, naming
+#                   the holder, when another run has it: one test run per
+#                   container, as a mechanism.
 #
-# The accepted cost, in the operator's terms: the branch can go red between
-# deploys, and the deploy gate catches it before production does.
+# The accepted cost: the branch can go red between deploys, and a deploy can
+# miss what only an unselected test would catch. The nightly full run catches
+# that within a day, and an unread nightly FAIL blocks the next deploy.
 #
 # Not the full upstream suite: it tests code this fork did not change. It
 # still matters before an upstream merge.
 gate: bash script/change-tests.sh
+deploy_select: bash script/select-tests.sh
+deploy_selected: bash script/select-tests.sh --run
 deploy_gate: bash script/fork-tests.sh
 suite: bash script/fork-tests.sh
+# What every test stands on, and the machinery that chooses and runs them:
+# a change here is not judged by the map it might change. coherence.gate.yaml
+# itself is added by coherence.
+deploy_full_when:
+  - Gemfile
+  - Gemfile.lock
+  - .ruby-version
+  - package.json
+  - yarn.lock
+  - Dockerfile
+  - db/
+  - config/
+  - test/test_helper.rb
+  - test/test_helpers/
+  - test/factories/
+  - test/fixtures/
+  - test/coverage_map_recorder.rb
+  - test/fourier_
+  - test/application_system_test_case.rb
+  - app/controllers/application_controller.rb
+  - app/models/application_record.rb
+  - script/run-tests.sh
+  - script/fork-tests.sh
+  - script/change-tests.sh
+  - script/select-tests.sh
+  - script/select_tests.rb
+  - script/coverage_map.rb
+deploy_map_max_age_days: 7
+test_lock: ~/.local/state/chanbooru/test-run.lock
 # The fork set took 38m04s at 216 files. The 2026-11-11 upstream security
 # picks touched 66 more upstream test files, so the set is 282, and it ran
 # past 60 minutes still passing tests: 2 hours each, a commit gate that

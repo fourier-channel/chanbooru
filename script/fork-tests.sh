@@ -12,11 +12,14 @@
 # is relative to the merge base, so upstream advancing does not change it, and
 # it picks up upstream tests we MODIFIED as well as ones we added.
 #
-# THE DEPLOY GATE (operator ruling 2026-10-24). By then this was 3,173 tests
-# and 38 minutes, too long to run before every commit, so a commit runs
-# script/change-tests.sh -- what the change touches -- and this runs before a
-# deploy (`coherence gate --deploy`). The full upstream suite still matters
-# before an upstream merge.
+# THE FULL TIER (Developer, 2026-12-06, coordinator #604). A commit runs
+# script/change-tests.sh, what the change touches. A deploy runs the tests the
+# change since the last deploy reaches, by the coverage map, plus an always-run
+# set (script/select-tests.sh); this runs instead when that cannot account for
+# the change, and nightly (`coherence gate --nightly`). Every run of it that
+# passes on a clean tree rewrites the coverage map. The rules are written once,
+# in coherence.gate.yaml. The full upstream suite still matters before an
+# upstream merge.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

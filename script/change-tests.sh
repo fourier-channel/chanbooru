@@ -3,12 +3,10 @@
 # THE COMMIT GATE: the tests this change touches, derived from the change.
 #
 # WHY NOT THE FORK SET. script/fork-tests.sh runs every test file the fork owns,
-# and by 2026-10-24 that was 3,173 tests and over half an hour -- long enough
-# that the default gate budget cut it off unfinished. A commit gate that long
-# stops being run. So the operator ruled two tiers (2026-10-24): this one for a
-# commit, minutes; the fork set for a deploy (`coherence gate --deploy`), which
-# catches what this misses before production does. The cost was accepted in
-# plain words: the branch can go red between deploys.
+# 343 files and over 70 minutes (2026-12-07). A commit gate that long stops
+# being run. So a commit runs this, minutes, and the deploy gate (`coherence
+# gate --deploy`, coherence.gate.yaml) catches what this misses before
+# production does. The cost is accepted: the branch can go red between deploys.
 #
 # DERIVED, NEVER A KEPT LIST -- and from the change, never from memory of it:
 #   1. the change is every file differing from the branch's upstream: commits
