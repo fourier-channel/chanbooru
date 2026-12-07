@@ -65,7 +65,8 @@ class FourierGenerationDataVisibilityTest < ActionDispatch::IntegrationTest
     @admin = create(:admin_user)
     @meta = create(:media_metadata, metadata: GENERATION_METADATA)
     @asset = @meta.media_asset
-    @post = create(:post, md5: @asset.md5, media_asset: @asset, file_ext: "png")
+    # Rated g: the creator, signed in by identity alone, browses in safe mode.
+    @post = create(:post, md5: @asset.md5, media_asset: @asset, file_ext: "png", rating: "g")
     FourierPostCreator.create!(post: @post, mxid: CREATOR, recorded_by: @post.uploader_id)
   end
 

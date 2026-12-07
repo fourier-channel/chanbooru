@@ -43,11 +43,13 @@ class FourierCreatorOnlyDataTest < ActionDispatch::IntegrationTest
   # A post as the tunnel makes one: the stripped image, its ExifTool row
   # (still carrying a prompt, as rows written before stripping do), the
   # prompt's private creator tag -- a sidecar row, NOT in tag_string -- and
-  # the filed generation record, owned by `poster`.
+  # the filed generation record, owned by `poster`. Rated g: a creator signed
+  # in by identity alone browses in safe mode (SessionLoader#set_safe_mode),
+  # and this file tests who the creator is, not the rating.
   def make_post(uploader:, tags: "landscape", poster: CREATOR, meta: nil)
     meta ||= create(:media_metadata, metadata: { "File:FileType" => "PNG", "PNG:ColorType" => "RGB", "PNG:Parameters" => EXIF_PROMPT })
     post = create(:post, uploader: uploader, md5: meta.media_asset.md5, media_asset: meta.media_asset, file_ext: "png",
-                         rating: "s", tag_string: tags)
+                         rating: "g", tag_string: tags)
     FourierTagSource.record_partition!(post, { creator: [SECRET_TAG], auto: tags.split }, uploader)
     assert_not_includes post.reload.tag_array, SECRET_TAG, "the fixture must be the tunnel's shape"
     if poster
