@@ -22,26 +22,18 @@
   "posts": {
     "status": 200,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
-    "secrets": [
-      "banned_artist"
-    ],
+    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
   "posts_tag_search": {
     "status": 200,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
-    "secrets": [
-      "banned_artist"
-    ],
+    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
@@ -72,7 +64,7 @@
   },
   "posts_random": {
     "status": 302,
-    "redirect": "http://www.example.com/posts/50000",
+    "redirect": "http://www.example.com/posts/50002",
     "posts": [],
     "secrets": [],
     "blacklist_box": false,
@@ -81,8 +73,7 @@
   "post_art": {
     "status": 200,
     "posts": [
-      50002,
-      50003
+      50002
     ],
     "secrets": [],
     "blacklist_box": true,
@@ -91,8 +82,7 @@
   "post_child": {
     "status": 200,
     "posts": [
-      50002,
-      50003
+      50002
     ],
     "secrets": [],
     "blacklist_box": true,
@@ -152,13 +142,9 @@
   "stray_posts_tooltip": {
     "status": 200,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
-    "secrets": [
-      "banned_artist"
-    ],
+    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
@@ -420,9 +406,7 @@
   "artist_show": {
     "status": 200,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
     "secrets": [],
     "blacklist_box": true,
@@ -447,7 +431,6 @@
   "wiki_show": {
     "status": 200,
     "posts": [
-      50000,
       50002
     ],
     "secrets": [],
@@ -457,9 +440,7 @@
   "wiki_landscape": {
     "status": 404,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
     "secrets": [],
     "blacklist_box": true,
@@ -491,9 +472,7 @@
   "explore_popular": {
     "status": 200,
     "posts": [
-      50000,
-      50002,
-      50003
+      50002
     ],
     "secrets": [],
     "blacklist_box": true,
@@ -501,25 +480,27 @@
   },
   "posts_paged": {
     "status": 200,
-    "posts": [],
-    "secrets": [
-      "banned_artist"
+    "posts": [
+      50002
     ],
+    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
   "posts_tag_search_paged": {
     "status": 200,
-    "posts": [],
-    "secrets": [
-      "banned_artist"
+    "posts": [
+      50002
     ],
+    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
   "explore_popular_paged": {
     "status": 200,
-    "posts": [],
+    "posts": [
+      50002
+    ],
     "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0

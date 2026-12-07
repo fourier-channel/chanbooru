@@ -364,16 +364,20 @@ class SessionLoader
     CurrentUser.safe_mode = safe_mode
   end
 
-  # A viewer with no booru account sees rating g only (operator, 2026-11-08:
-  # "only sfw images to signed out viewers"). That holds with a verified Matrix
-  # identity too: one is signed in to its own Restricted account on its first
-  # request (load_matrix_account), and one left without an account (its name
+  # A viewer with no booru account sees rating g only: signed out, under the
+  # default-deny rule (operator, 2026-11-08: "only sfw images to signed out
+  # viewers"); and with a verified Matrix identity, whether or not that rule is
+  # on. An identity is signed in to its own Restricted account on its first
+  # request (load_matrix_account); one left without an account (its name
   # refused or taken, its account deleted or deactivated, a two-factor code
-  # still owed) has not left Restricted either. fourier-auth asks about a
+  # still owed) has not left Restricted either, and the default-deny rule
+  # changes nothing for a Matrix-signed viewer. fourier-auth asks about a
   # Matrix reader by their Matrix id instead (MediaDoorAsk), never through
   # this. Published pages are sampling's, never served from here, and unchanged.
   def accountless_safe_mode?
-    MembersOnly.default_deny? && !MembersOnly.member?(CurrentUser.user)
+    return false if MembersOnly.member?(CurrentUser.user)
+
+    MembersOnly.default_deny? || FourierIdentity.current(request).present?
   end
 
   # https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Save-Data

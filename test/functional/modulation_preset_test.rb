@@ -575,11 +575,12 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
       # count includes posts the viewer cannot see (operator, 2026-10-17), and
       # a full account would not show those either.
       context "the cut-off note" do
+        # Rating g: a Restricted account browses in safe mode (SessionLoader#set_safe_mode).
         setup do
           Danbooru.config.stubs(:restricted_browsing_per_page).returns(2)
           Danbooru.config.stubs(:restricted_tags).returns(["capnote_gated"])
-          as(@member) { create_list(:post, 2, tag_string: "capnote") }
-          as(@member) { create(:post, tag_string: "capnote capnote_gated") }
+          as(@member) { create_list(:post, 2, tag_string: "capnote", rating: "g") }
+          as(@member) { create(:post, tag_string: "capnote capnote_gated", rating: "g") }
         end
 
         should "not claim more to browse when the rest is hidden from everyone at this level" do
@@ -589,7 +590,7 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
         end
 
         should "never show a full account the note" do
-          as(@member) { create(:post, tag_string: "capnote") }
+          as(@member) { create(:post, tag_string: "capnote", rating: "g") }
           get_auth posts_path(preset: "modulation", tags: "capnote", limit: 2), @member
           assert_response :success
           assert_select ".modgal-capped", 0
@@ -598,7 +599,7 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
         # The probe is unordered: under order:random the page samples, and a
         # sorted probe would order every matching row.
         should "decide it without the page's order" do
-          as(@member) { create(:post, tag_string: "capnote") }
+          as(@member) { create(:post, tag_string: "capnote", rating: "g") }
           probes = []
           collect = ->(*, payload) { probes << payload[:sql] if payload[:sql].match?(/\ASELECT "posts"\."id" FROM/) && payload[:sql].include?("OFFSET") }
           ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
@@ -612,7 +613,7 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
         end
 
         should "say so when a further visible post exists" do
-          as(@member) { create(:post, tag_string: "capnote") }
+          as(@member) { create(:post, tag_string: "capnote", rating: "g") }
           get_auth posts_path(preset: "modulation", tags: "capnote"), @restricted
           assert_response :success
           assert_select ".modgal-capped", 1

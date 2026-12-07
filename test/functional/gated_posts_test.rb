@@ -18,8 +18,10 @@ class GatedPostsTest < ActionDispatch::IntegrationTest
       # its own user, so `as(...)` alone does not make @uploader the uploader --
       # which is exactly the relationship the last test in this file asserts.
       # 32-hex md5s, as a real file's: the md5: metatag reads only that shape.
-      @gated = create(:post, uploader: @uploader, tag_string: "aaaa #{GATED_TAG}", md5: SecureRandom.hex(16))
-      @plain = create(:post, uploader: @uploader, tag_string: "aaaa bbbb", md5: SecureRandom.hex(16))
+      # Rating g, so the gate alone hides @gated and @plain is answered: a
+      # Restricted account browses in safe mode (SessionLoader#set_safe_mode).
+      @gated = create(:post, uploader: @uploader, tag_string: "aaaa #{GATED_TAG}", md5: SecureRandom.hex(16), rating: "g")
+      @plain = create(:post, uploader: @uploader, tag_string: "aaaa bbbb", md5: SecureRandom.hex(16), rating: "g")
       @member = create(:user)
       # Gate 1 is the account flag, not the level: a Gold account without it
       # is refused like any other, and a Member with it is let in.

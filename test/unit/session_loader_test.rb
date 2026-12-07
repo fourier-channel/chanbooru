@@ -14,6 +14,7 @@ class SessionLoaderTest < ActiveSupport::TestCase
       @request.stubs(:query_parameters).returns({})
       @request.stubs(:session).returns({})
       @request.stubs(:headers).returns({})
+      @request.stubs(:get_header).returns(nil) # no Matrix identity
       SessionLoader.any_instance.stubs(:initialize_session_cookies)
     end
 
@@ -151,6 +152,19 @@ class SessionLoaderTest < ActiveSupport::TestCase
 
           assert_equal(true, CurrentUser.safe_mode?)
         end
+      end
+
+      # The default-deny rule changes nothing for a Matrix-signed viewer.
+      should "be on for a verified Matrix identity with no booru account, with the default-deny rule off" do
+        Danbooru.config.stubs(:anonymous_default_deny?).returns(false)
+        @request.stubs(:get_header).returns(nil)
+        @request.stubs(:get_header).with(FourierIdentity::HEADER).returns("@bob:41chan.net")
+        @request.stubs(:get_header).with("fourier_identity.from_proxy").returns(true)
+        @request.stubs(:has_header?).returns(true)
+        SessionLoader.new(@request).load
+
+        assert_equal(true, CurrentUser.user.is_anonymous?, "fixture: no account is made for this request")
+        assert_equal(true, CurrentUser.safe_mode?, "fix: SessionLoader#accountless_safe_mode? holds for an identity whether or not default-deny is on")
       end
 
       should "not raise if the request has no remote ip" do

@@ -21,7 +21,8 @@ class StaticControllerTest < ActionDispatch::IntegrationTest
       should "list #{klass.model_name.plural} files that each serve their whole range" do
         Danbooru.config.stubs(:restricted_browsing_per_page).returns(2)
         member = create(:user)
-        as(member) { create_list(klass.model_name.singular.to_sym, 3) }
+        # Posts rated g: a Restricted account browses in safe mode (SessionLoader#set_safe_mode).
+        as(member) { create_list(klass.model_name.singular.to_sym, 3, **((klass == Post) ? { rating: "g" } : {})) }
         relation = { Tag => Tag.nonempty, Artist => Artist.undeleted, ForumTopic => ForumTopic.undeleted, Pool => Pool.undeleted, WikiPage => WikiPage.undeleted }.fetch(klass, klass.all)
 
         [member, create(:restricted_user)].each do |viewer|

@@ -36,7 +36,7 @@ class GalleryWindowTest < ActionDispatch::IntegrationTest
   context "The gallery window" do
     setup do
       @member = create(:user)
-      @posts = as(@member) { create_list(:post, CHUNK + 2, tag_string: "gwtest") }
+      @posts = as(@member) { create_list(:post, CHUNK + 2, tag_string: "gwtest", rating: "g") } # g: a Restricted viewer browses in safe mode
       @ids = @posts.map(&:id).sort.reverse
     end
 
