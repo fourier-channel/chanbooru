@@ -356,18 +356,24 @@ class SessionLoader
     Time.zone = CurrentUser.user.time_zone
   end
 
+  # A Restricted account always browses in safe mode, whatever its own setting
+  # says (Developer, 2026-12-06). Leaving Restricted is the switch that will
+  # sit behind age verification; the setting's toggle is locked for it.
   def set_safe_mode
-    safe_mode = request.host.in?(Danbooru.config.safe_mode_hostnames) || params[:safe_mode].to_s.truthy? || CurrentUser.user.enable_safe_mode? || signed_out_safe_mode?
+    safe_mode = request.host.in?(Danbooru.config.safe_mode_hostnames) || params[:safe_mode].to_s.truthy? || CurrentUser.user.enable_safe_mode? || CurrentUser.user.is_restricted? || accountless_safe_mode?
     CurrentUser.safe_mode = safe_mode
   end
 
-  # A signed-out viewer sees rating g only (operator, 2026-11-08: "only sfw
-  # images to signed out viewers"). Signed out as MembersOnly means it: no
-  # booru account and no verified Matrix identity. fourier-auth asks about a
+  # A viewer with no booru account sees rating g only (operator, 2026-11-08:
+  # "only sfw images to signed out viewers"). That holds with a verified Matrix
+  # identity too: one is signed in to its own Restricted account on its first
+  # request (load_matrix_account), and one left without an account (its name
+  # refused or taken, its account deleted or deactivated, a two-factor code
+  # still owed) has not left Restricted either. fourier-auth asks about a
   # Matrix reader by their Matrix id instead (MediaDoorAsk), never through
   # this. Published pages are sampling's, never served from here, and unchanged.
-  def signed_out_safe_mode?
-    MembersOnly.default_deny? && MembersOnly.signed_out?(CurrentUser.user, request)
+  def accountless_safe_mode?
+    MembersOnly.default_deny? && !MembersOnly.member?(CurrentUser.user)
   end
 
   # https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Save-Data

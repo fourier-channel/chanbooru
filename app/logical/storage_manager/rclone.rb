@@ -22,8 +22,14 @@ class StorageManager::Rclone < StorageManager
     rclone "copyto", file.path, key(path)
   end
 
+  # Fork: `deletefile`, not upstream's `delete`. `rclone delete <file>` lists
+  # the file's whole parent first, and on R2 the parent of an original is
+  # media/, millions of objects: one delete ran past 6.5 minutes (measured
+  # 2026-12-07). `deletefile` asks for the one object. It exits 4 when there
+  # is no such object, which is done, as StorageManager::Local's rm_f.
   def delete(path)
-    rclone "delete", key(path)
+    return if system(rclone_path, *rclone_options, "deletefile", key(path))
+    raise Error, "rclone deletefile #{key(path)}: #{$?}" unless $?.exitstatus == 4
   end
 
   # Returns the Tempfile itself, reopened on what rclone wrote (rclone replaces

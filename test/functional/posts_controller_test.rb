@@ -685,6 +685,15 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
         assert_response :success
       end
 
+      should "hide an explicit post from a Restricted account, saying safe mode is always on for it" do
+        post = create(:post, rating: "e")
+        get_auth post_path(post), create(:restricted_user, enable_safe_mode: false)
+
+        assert_response :success
+        assert_select "#image", 0
+        assert_select "p", text: /always on for a Restricted account/
+      end
+
       context "with everything" do
         setup do
           @admin = create(:admin_user)

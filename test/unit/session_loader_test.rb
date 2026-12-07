@@ -85,6 +85,30 @@ class SessionLoaderTest < ActiveSupport::TestCase
         assert_equal(true, CurrentUser.safe_mode?)
       end
 
+      # Developer, 2026-12-06 (board q-new-account-safe-mode, B): a Restricted
+      # account always browses in safe mode, with no opt-out. Leaving
+      # Restricted is the switch that will sit behind age verification.
+      context "for a Restricted account" do
+        setup do
+          @user = create(:restricted_user, enable_safe_mode: false)
+          login_session = create(:login_session, user: @user)
+          @request.stubs(:session).returns(user_id: @user.id, login_id: login_session.login_id)
+        end
+
+        should "be on, whatever its own setting says" do
+          SessionLoader.new(@request).load
+
+          assert_equal(true, CurrentUser.safe_mode?, "fix: SessionLoader#set_safe_mode turns safe mode on for a Restricted account")
+        end
+
+        should "be off once the account is a Member" do
+          @user.update!(level: User::Levels::MEMBER)
+          SessionLoader.new(@request).load
+
+          assert_equal(false, CurrentUser.safe_mode?)
+        end
+      end
+
       context "for a viewer signed out, with the default-deny rule in force" do
         setup do
           Danbooru.config.stubs(:anonymous_default_deny?).returns(true)
@@ -108,13 +132,15 @@ class SessionLoaderTest < ActiveSupport::TestCase
           assert_equal(false, CurrentUser.safe_mode?)
         end
 
-        should "be off for a verified Matrix identity" do
+        # An identity left without a booru account has not left Restricted.
+        should "be on for a verified Matrix identity with no booru account" do
           @request.stubs(:get_header).with(FourierIdentity::HEADER).returns("@bob:41chan.net")
           @request.stubs(:get_header).with("fourier_identity.from_proxy").returns(true)
           @request.stubs(:has_header?).returns(true)
           SessionLoader.new(@request).load
 
-          assert_equal(false, CurrentUser.safe_mode?)
+          assert_equal(true, CurrentUser.user.is_anonymous?, "fixture: no account is made for this request")
+          assert_equal(true, CurrentUser.safe_mode?, "fix: SessionLoader#accountless_safe_mode? holds for a verified identity with no account")
         end
 
         should "stay on for the retired token-holder ask, even from the media door" do

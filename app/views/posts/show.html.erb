@@ -300,7 +300,11 @@
     <% elsif @post.safeblocked? -%>
       <%# Upstream's copy said "Go to Danbooru" here -- it assumed a safe-mode
           mirror of a site that holds the image. Nothing here is on Danbooru. %>
-      <p>This image is hidden by safe mode. Disable safe mode in your settings to view it (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
+      <% if CurrentUser.user.is_restricted? -%>
+        <p>This image is hidden by safe mode, which is always on for a Restricted account (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
+      <% else -%>
+        <p>This image is hidden by safe mode. Disable safe mode in your settings to view it (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
+      <% end -%>
     <% elsif @post.is_flash? -%>
       <p>Flash files are not played here.</p>
     <% elsif @post.is_video? || @post.is_ugoira? -%>

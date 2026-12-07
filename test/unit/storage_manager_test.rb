@@ -280,5 +280,36 @@ class StorageManagerTest < ActiveSupport::TestCase
         assert_raises(StorageManager::Rclone::Error) { @storage_manager.open("missing.txt") }
       end
     end
+
+    context "#delete method" do
+      should "delete the file and leave its neighbours" do
+        tempfile("a") { |f| @storage_manager.store(f, "dir/a.txt") }
+        tempfile("b") { |f| @storage_manager.store(f, "dir/b.txt") }
+        @storage_manager.delete("dir/a.txt")
+
+        assert_not(File.exist?("#{@temp_dir}/dir/a.txt"))
+        assert(File.exist?("#{@temp_dir}/dir/b.txt"))
+      end
+
+      should "not fail if the file doesn't exist" do
+        assert_nothing_raised { @storage_manager.delete("missing.txt") }
+      end
+
+      # `rclone delete <file>` lists the file's whole parent first. On R2 the
+      # parent of an original is media/, millions of objects: one delete ran
+      # past 6.5 minutes (measured 2026-12-07). `deletefile` asks for the one
+      # object (0.4 s).
+      should "delete the one object, without listing its parent" do
+        @storage_manager.expects(:system).with(@storage_manager.rclone_path, *@storage_manager.rclone_options, "deletefile", @storage_manager.key("dir/a.txt")).returns(true)
+
+        @storage_manager.delete("dir/a.txt")
+      end
+
+      should "raise when rclone fails for any other reason" do
+        @storage_manager.stubs(:rclone_path).returns("/bin/false")
+
+        assert_raises(StorageManager::Rclone::Error) { @storage_manager.delete("dir/a.txt") }
+      end
+    end
   end
 end

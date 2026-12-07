@@ -70,8 +70,9 @@ class FourierGenerationMetadata < ApplicationRecord
   # which may carry a hyphen (Caption-Abstract, Writer-Editor). gif:Comment is
   # a literal: a GIF has one comment carrier, and the tunnel names it so.
   # A video key is the carrier's own name, like a PNG keyword: 1 to 79
-  # printable characters, the tunnel's cut.
-  FIELD_KEY = /\A(?:png:[^\x00-\x1f\x7f]{1,79}|exif:[A-Za-z][A-Za-z0-9]{0,63}|iptc:[A-Za-z][A-Za-z0-9-]{0,63}|xmp|webp:xmp|jpeg:COM|gif:Comment|mp4:[^\x00-\x1f\x7f]{1,79}|webm:[^\x00-\x1f\x7f]{1,79})\z/
+  # printable characters, the tunnel's cut. A sound key (ogg:) is a
+  # Vorbis or Opus comment name, cut the same way.
+  FIELD_KEY = /\A(?:png:[^\x00-\x1f\x7f]{1,79}|exif:[A-Za-z][A-Za-z0-9]{0,63}|iptc:[A-Za-z][A-Za-z0-9-]{0,63}|xmp|webp:xmp|jpeg:COM|gif:Comment|mp4:[^\x00-\x1f\x7f]{1,79}|webm:[^\x00-\x1f\x7f]{1,79}|ogg:[^\x00-\x1f\x7f]{1,79})\z/
   # Keys plus values, in bytes. A ComfyUI workflow is tens of kilobytes; four
   # megabytes is room for several and still refuses a body that is not text
   # taken out of one image.

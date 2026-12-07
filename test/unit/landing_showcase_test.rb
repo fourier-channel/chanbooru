@@ -214,7 +214,7 @@ class LandingShowcaseTest < ActiveSupport::TestCase
     end
   end
 
-  # A signed-out viewer is shown rating g only (SessionLoader#signed_out_safe_mode?).
+  # A signed-out viewer is shown rating g only (SessionLoader#accountless_safe_mode?).
   # The row asks the database for what this viewer may see -- the viewer's own
   # search, PostQuery#with_implicit_metatags under the request's safe mode --
   # rather than fetching the newest posts of any rating and discarding the ones

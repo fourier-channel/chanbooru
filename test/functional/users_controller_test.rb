@@ -843,6 +843,22 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
         get_auth edit_user_path(@user), create(:admin_user)
         assert_response 403
       end
+
+      # A Restricted account always browses in safe mode (SessionLoader#set_safe_mode),
+      # so its toggle shows on and cannot be switched off.
+      should "lock the safe mode toggle on for a Restricted account" do
+        user = create(:restricted_user, enable_safe_mode: false)
+        get_auth edit_user_path(user), user
+
+        assert_response :success
+        assert_select "input[type=checkbox][name='user[enable_safe_mode]'][checked][disabled]", 1, "fix: users/edit locks the safe mode toggle on for a Restricted account"
+      end
+
+      should "leave the safe mode toggle free for a Member" do
+        get_auth edit_user_path(@user), @user
+
+        assert_select "input[type=checkbox][name='user[enable_safe_mode]']:not([disabled])", 1
+      end
     end
 
     context "settings action" do

@@ -51,6 +51,8 @@ class FourierGenerationMetadataControllerTest < ActionDispatch::IntegrationTest
     "xmp", "webp:xmp", "jpeg:COM", "gif:Comment",
     # video text: MP4 metadata keys and fourccs, WebM SimpleTag names
     "mp4:prompt", "mp4:workflow", "mp4:\u00A9nam", "webm:PROMPT", "webm:WORKFLOW",
+    # sound text: Vorbis/Opus comment names in an Ogg file
+    "ogg:PROMPT", "ogg:comment", "ogg:DESCRIPTION",
   ].freeze
 
   def body_for(md5, **overrides)
