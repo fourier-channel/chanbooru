@@ -189,4 +189,4 @@ fi
 echo
 
 [ -n "$LIST_ONLY" ] && exit 0
-exec bash script/run-tests.sh "${RUN[@]}"
+TEST_TIER="${TEST_TIER:-commit}" exec bash script/run-tests.sh "${RUN[@]}"

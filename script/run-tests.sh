@@ -19,6 +19,23 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+# THE TEST LOCK. One chanbooru test run at a time on this box, whatever its
+# tier (commit, selected, full, nightly): every tier comes through here. Held
+# for the whole run on an flock; the file's text names the holder, which
+# `coherence gate` and the nightly timer read when they find it held
+# (coherence.gate.yaml `test_lock:`, posts #606/#608). Refused at once, never
+# waited on: a run queued behind a 70-minute gate is a run nobody is watching.
+TEST_LOCK="${CHANBOORU_TEST_LOCK:-${XDG_STATE_HOME:-$HOME/.local/state}/chanbooru/test-run.lock}"
+mkdir -p "$(dirname "$TEST_LOCK")"
+exec {LOCK_FD}<>"$TEST_LOCK"
+if ! flock -n "$LOCK_FD"; then
+  echo "FAIL: another chanbooru test run holds the test lock $TEST_LOCK: $(head -c 200 "$TEST_LOCK")"
+  echo "fix:  wait for it to end (ask on the board whose it is), then rerun. Never stop another session's run."
+  exit 2
+fi
+printf 'tier=%s commit=%s start=%s pid=%s\n' "${TEST_TIER:-unnamed}" "$(git rev-parse --short=12 HEAD)" \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" > "$TEST_LOCK"
+
 # THE DEV IMAGE MUST HAVE HEAD'S RUNTIME. The tests run in the dev image while
 # production runs an image built from HEAD's Dockerfile and gems, so a dev
 # image built from another runtime tests code against the wrong Ruby, vips or
