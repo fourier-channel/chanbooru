@@ -89,6 +89,27 @@ class LoginHelpControllerTest < ActionDispatch::IntegrationTest
       assert_no_match(/friend on the chat/, response.body)
     end
 
+    # The Modulation navbar draws NavSurface, not the classic template (#813:
+    # the owner saw no item there while request #1 waited).
+    should "be a Login Help pill with the count in the Modulation navbar, for an admin and the owner only" do
+      [@admin, create(:owner_user)].each do |user|
+        get_auth posts_path(preset: "modulation"), user
+        assert_select "#top.modnav a.modnav-pill[href=?]", moderator_dashboard_path(anchor: "login-help-queue"), text: /Login Help\s*1/, count: 1
+      end
+
+      get_auth posts_path(preset: "modulation"), @moderator
+      assert_select "#top.modnav .modnav-pill", text: /Login Help/, count: 0
+    end
+
+    should "leave the pill out when nothing is waiting" do
+      LoginHelpRequest.waiting.find_each { it.update!(status: "denied", decided_at: Time.zone.now) }
+
+      get_auth posts_path(preset: "modulation"), @admin
+      assert_select "#top.modnav .modnav-pill", text: /Login Help/, count: 0
+      get_auth posts_path, @admin
+      assert_select "#nav-login-help-alert", count: 0
+    end
+
     should "show the open requests to a moderator on the dashboard" do
       get_auth moderator_dashboard_path, @moderator
 

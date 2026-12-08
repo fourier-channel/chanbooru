@@ -85,6 +85,11 @@ class NavSurface
       list << { label: "Dashboard", href: routes.moderator_dashboard_path, category: "meta" }
     end
 
+    # Login Help requests waiting for an admin's Approve or Deny
+    # (LoginHelpRequest; coordinator #530). A count only, shown while
+    # something waits, like Claims; the classic navbar draws the same.
+    list << { label: "Login Help", href: routes.moderator_dashboard_path(anchor: "login-help-queue"), category: "meta", count: login_help_count } if viewer.is_admin? && login_help_count > 0
+
     # Creator claims waiting for an admin (CREATOR_VISIBILITY Q6, 2026-10-07:
     # admins decide). Shown only while something waits: the queue is rare
     # work, and the site map's Admin block is the standing way in.
@@ -140,5 +145,10 @@ class NavSurface
   # creator claims and the original character claims the queue holds.
   def pending_claim_count
     @pending_claim_count ||= ArtistClaim.pending.count + CharacterClaim.pending.count
+  end
+
+  # Counted once, and only for the admins who can see the entry at all.
+  def login_help_count
+    @login_help_count ||= LoginHelpRequest.waiting.count
   end
 end
