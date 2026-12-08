@@ -123,6 +123,10 @@ CREATE TEMP TABLE anon_class (tbl text, col text, action text, PRIMARY KEY (tbl,
 INSERT INTO anon_class (tbl, col, action)
 SELECT btrim(split_part(l, ':', 1)), split_part(e, '=', 1), split_part(e, '=', 2)
   FROM regexp_split_to_table($cls$
+affiliate_earnings: currency=keep source=keep
+affiliate_placements: location=keep disclosure=keep
+affiliate_programs: name=keep network=keep notes=fill
+affiliate_status_changes: status=keep
 api_keys: key=purge name=purge permissions=purge permitted_ip_addresses=purge last_ip_address=purge
 ar_internal_metadata: key=keep value=derive
 artist_claims: status=keep note=fill tag_name=map

@@ -126,6 +126,147 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: affiliate_earnings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.affiliate_earnings (
+    id bigint NOT NULL,
+    affiliate_program_id bigint NOT NULL,
+    period_start date NOT NULL,
+    period_end date NOT NULL,
+    amount numeric(12,2) NOT NULL,
+    currency text NOT NULL,
+    source text DEFAULT 'manual'::text NOT NULL,
+    recorder_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT affiliate_earnings_currency CHECK ((currency ~ '^[A-Z]{3}$'::text)),
+    CONSTRAINT affiliate_earnings_period CHECK ((period_end >= period_start))
+);
+
+
+--
+-- Name: affiliate_earnings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.affiliate_earnings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: affiliate_earnings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.affiliate_earnings_id_seq OWNED BY public.affiliate_earnings.id;
+
+
+--
+-- Name: affiliate_placements; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.affiliate_placements (
+    id bigint NOT NULL,
+    affiliate_program_id bigint NOT NULL,
+    location text NOT NULL,
+    live boolean DEFAULT false NOT NULL,
+    disclosure text DEFAULT ''::text NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: affiliate_placements_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.affiliate_placements_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: affiliate_placements_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.affiliate_placements_id_seq OWNED BY public.affiliate_placements.id;
+
+
+--
+-- Name: affiliate_programs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.affiliate_programs (
+    id bigint NOT NULL,
+    name text NOT NULL,
+    network text DEFAULT ''::text NOT NULL,
+    notes text DEFAULT ''::text NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: affiliate_programs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.affiliate_programs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: affiliate_programs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.affiliate_programs_id_seq OWNED BY public.affiliate_programs.id;
+
+
+--
+-- Name: affiliate_status_changes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.affiliate_status_changes (
+    id bigint NOT NULL,
+    affiliate_program_id bigint NOT NULL,
+    status text NOT NULL,
+    changed_on date NOT NULL,
+    recorder_id bigint,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT affiliate_status_changes_status CHECK ((status = ANY (ARRAY['researching'::text, 'applied'::text, 'approved'::text, 'live'::text, 'ended'::text])))
+);
+
+
+--
+-- Name: affiliate_status_changes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.affiliate_status_changes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: affiliate_status_changes_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.affiliate_status_changes_id_seq OWNED BY public.affiliate_status_changes.id;
+
+
+--
 -- Name: ai_tags; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4024,6 +4165,34 @@ ALTER SEQUENCE public.wiki_pages_id_seq OWNED BY public.wiki_pages.id;
 
 
 --
+-- Name: affiliate_earnings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_earnings ALTER COLUMN id SET DEFAULT nextval('public.affiliate_earnings_id_seq'::regclass);
+
+
+--
+-- Name: affiliate_placements id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_placements ALTER COLUMN id SET DEFAULT nextval('public.affiliate_placements_id_seq'::regclass);
+
+
+--
+-- Name: affiliate_programs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_programs ALTER COLUMN id SET DEFAULT nextval('public.affiliate_programs_id_seq'::regclass);
+
+
+--
+-- Name: affiliate_status_changes id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_status_changes ALTER COLUMN id SET DEFAULT nextval('public.affiliate_status_changes_id_seq'::regclass);
+
+
+--
 -- Name: api_keys id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -4672,6 +4841,38 @@ ALTER TABLE ONLY public.wiki_page_versions ALTER COLUMN id SET DEFAULT nextval('
 --
 
 ALTER TABLE ONLY public.wiki_pages ALTER COLUMN id SET DEFAULT nextval('public.wiki_pages_id_seq'::regclass);
+
+
+--
+-- Name: affiliate_earnings affiliate_earnings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_earnings
+    ADD CONSTRAINT affiliate_earnings_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: affiliate_placements affiliate_placements_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_placements
+    ADD CONSTRAINT affiliate_placements_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: affiliate_programs affiliate_programs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_programs
+    ADD CONSTRAINT affiliate_programs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: affiliate_status_changes affiliate_status_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_status_changes
+    ADD CONSTRAINT affiliate_status_changes_pkey PRIMARY KEY (id);
 
 
 --
@@ -5479,6 +5680,48 @@ ALTER TABLE ONLY public.wiki_pages
 --
 
 CREATE UNIQUE INDEX idx_on_creator_group_id_user_id_ca53aa7df1 ON public.creator_group_memberships USING btree (creator_group_id, user_id);
+
+
+--
+-- Name: index_affiliate_earnings_on_affiliate_program_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_affiliate_earnings_on_affiliate_program_id ON public.affiliate_earnings USING btree (affiliate_program_id);
+
+
+--
+-- Name: index_affiliate_earnings_on_recorder_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_affiliate_earnings_on_recorder_id ON public.affiliate_earnings USING btree (recorder_id);
+
+
+--
+-- Name: index_affiliate_placements_on_affiliate_program_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_affiliate_placements_on_affiliate_program_id ON public.affiliate_placements USING btree (affiliate_program_id);
+
+
+--
+-- Name: index_affiliate_programs_on_lower_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_affiliate_programs_on_lower_name ON public.affiliate_programs USING btree (lower(name));
+
+
+--
+-- Name: index_affiliate_status_changes_on_affiliate_program_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_affiliate_status_changes_on_affiliate_program_id ON public.affiliate_status_changes USING btree (affiliate_program_id);
+
+
+--
+-- Name: index_affiliate_status_changes_on_recorder_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_affiliate_status_changes_on_recorder_id ON public.affiliate_status_changes USING btree (recorder_id);
 
 
 --
@@ -9042,6 +9285,14 @@ ALTER TABLE ONLY public.tag_versions
 
 
 --
+-- Name: affiliate_earnings fk_rails_2ee8fc5956; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_earnings
+    ADD CONSTRAINT fk_rails_2ee8fc5956 FOREIGN KEY (affiliate_program_id) REFERENCES public.affiliate_programs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: wiki_page_versions fk_rails_2fc7c35d5a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9103,6 +9354,14 @@ ALTER TABLE ONLY public.post_mxcs
 
 ALTER TABLE ONLY public.tag_versions
     ADD CONSTRAINT fk_rails_373a0aa141 FOREIGN KEY (updater_id) REFERENCES public.users(id);
+
+
+--
+-- Name: affiliate_earnings fk_rails_395b29baa2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_earnings
+    ADD CONSTRAINT fk_rails_395b29baa2 FOREIGN KEY (recorder_id) REFERENCES public.users(id);
 
 
 --
@@ -9330,6 +9589,14 @@ ALTER TABLE ONLY public.saved_searches
 
 
 --
+-- Name: affiliate_status_changes fk_rails_63fab6cb33; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_status_changes
+    ADD CONSTRAINT fk_rails_63fab6cb33 FOREIGN KEY (recorder_id) REFERENCES public.users(id);
+
+
+--
 -- Name: creator_audience_groups fk_rails_6800a14be6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9442,6 +9709,14 @@ ALTER TABLE ONLY public.character_claims
 
 
 --
+-- Name: affiliate_placements fk_rails_7bb81f71d0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_placements
+    ADD CONSTRAINT fk_rails_7bb81f71d0 FOREIGN KEY (affiliate_program_id) REFERENCES public.affiliate_programs(id) ON DELETE CASCADE;
+
+
+--
 -- Name: creator_join_requests fk_rails_7f2ea19324; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9487,6 +9762,14 @@ ALTER TABLE ONLY public.tag_grants
 
 ALTER TABLE ONLY public.user_events
     ADD CONSTRAINT fk_rails_89475bdf6f FOREIGN KEY (login_session_id) REFERENCES public.login_sessions(login_id);
+
+
+--
+-- Name: affiliate_status_changes fk_rails_8c40dfa6bc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.affiliate_status_changes
+    ADD CONSTRAINT fk_rails_8c40dfa6bc FOREIGN KEY (affiliate_program_id) REFERENCES public.affiliate_programs(id) ON DELETE CASCADE;
 
 
 --
@@ -9928,6 +10211,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208000001'),
 ('20261207000001'),
 ('20261206000004'),
 ('20261206000003'),
