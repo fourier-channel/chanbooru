@@ -17,6 +17,9 @@ class User < ApplicationRecord
 
   class PrivilegeError < StandardError; end
 
+  # One name's line in a gate-1 flag batch (User.restricted_posts_plan).
+  RestrictedPostsLine = Data.define(:name, :user, :outcome)
+
   MAX_BLACKLIST_TAGS = 5_000
   MAX_BLACKLIST_RULES = 5_000
   MIN_PASSWORD_LENGTH = 8
@@ -616,6 +619,48 @@ class User < ApplicationRecord
         listed.flat_map { |name| name.to_s.split(/[\s,]+/) }.map { |name| User.normalize_name(name) }.compact_blank.uniq
       end
 
+      # The site's own accounts, which gate 1's flag is never set on in a
+      # batch (coordinator #602): the quarantine readers, the jail accounts
+      # and the system user, read from config. Not the creator-prefix
+      # editors, who are people.
+      def site_account_names
+        listed = Post.jail_account_names + Array(Danbooru.config.fourier_quarantine_reader_names) + [Danbooru.config.system_user]
+        listed.flat_map { |name| name.to_s.split(/[\s,]+/) }.map { |name| User.normalize_name(name) }.compact_blank.uniq
+      end
+
+      # What a batch would do to each name in `names` (pasted text, split on
+      # spaces, commas and newlines; a leading @ is dropped; each name once),
+      # writing nothing: :change, :unchanged (already in the requested
+      # state), :site_account (refused) or :unknown.
+      def restricted_posts_plan(names, on)
+        wanted = names.flat_map { |text| text.to_s.split(/[\s,]+/) }.map { |name| normalize_name(name.delete_prefix("@")) }.compact_blank.uniq
+        found = where("lower(name) IN (?)", wanted).index_by { |user| user.name.downcase }
+        site = site_account_names
+        wanted.map do |name|
+          user = found[name]
+          if site.include?(name)
+            outcome = :site_account
+          elsif user.nil?
+            outcome = :unknown
+          elsif user.sees_restricted_posts? == on
+            outcome = :unchanged
+          else
+            outcome = :change
+          end
+          RestrictedPostsLine.new(name: user&.name || name, user: user, outcome: outcome)
+        end
+      end
+
+      # The batch: the plan, with each :change line applied through
+      # User#set_sees_restricted_posts!, all or none. Returns the plan's lines.
+      def set_sees_restricted_posts_for!(names, on, by:)
+        raise User::PrivilegeError, "Only an admin can set or clear sees_restricted_posts." unless by.is_admin?
+
+        plan = restricted_posts_plan(names, on)
+        transaction { plan.select { |line| line.outcome == :change }.each { |line| line.user.set_sees_restricted_posts!(on, by: by) } }
+        plan
+      end
+
       def anonymous
         user = User.new(name: "Anonymous", level: Levels::ANONYMOUS, created_at: Time.zone.now)
         user.freeze.readonly!
@@ -1099,6 +1144,21 @@ class User < ApplicationRecord
 
   def dtext_shortlink(**_options)
     "<@#{name}>"
+  end
+
+  # Gate 1's flag, set or cleared by an admin (operator, 2026-12-06), with
+  # one admin-only mod action. The one way the flag changes: the single
+  # toggle on the admin page and the batch (coordinator #602) both call it.
+  # Only the flag is written, so an old account whose name predates today's
+  # name rules is still flagged.
+  def set_sees_restricted_posts!(on, by:)
+    raise User::PrivilegeError, "Only an admin can set or clear sees_restricted_posts." unless by.is_admin?
+
+    transaction do
+      update_columns(sees_restricted_posts: on, updated_at: Time.zone.now) # rubocop:disable Rails/SkipsModelValidations -- the flag alone; see above
+      ModAction.log("#{on ? "set" : "cleared"} sees_restricted_posts for \"#{name}\":#{Routes.user_path(self)}",
+                    on ? :user_restricted_posts_set : :user_restricted_posts_clear, subject: self, user: by)
+    end
   end
 
   def reload(...)

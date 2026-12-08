@@ -1,0 +1,94 @@
+<%# Fork: gate 1's flag for many accounts (Admin::UsersController#restricted_batch,
+    coordinator #602). Find accounts or paste names, choose on or off, review,
+    then confirm. Every name is shown with what happens to it; nothing is
+    skipped silently. %>
+<% page_title "Restricted posts: many accounts" %>
+<%= render "users/secondary_links" %>
+<% batch_path = edit_admin_user_path(Admin::UsersController::RESTRICTED_BATCH) %>
+<% word = @on ? "on" : "off" %>
+<% outcome_text = {
+     change: (@result ? "turned #{word}" : "will be turned #{word}"),
+     unchanged: "already #{word}, unchanged",
+     site_account: "refused: a site account",
+     unknown: "refused: no account by this name",
+   } %>
+
+<div id="c-admin-users">
+  <div id="a-restricted" class="max-w-720px space-y-4">
+    <h1>Restricted posts: many accounts</h1>
+
+    <p class="fineprint">Sets or clears sees_restricted_posts for each account named, as the toggle on a user's admin page does, with one mod action per account changed. The site's own accounts are never changed here.</p>
+
+    <% if @result %>
+      <div id="restricted-batch-result" class="card-outlined p-2 space-y-2">
+        <div class="font-bold">Done: <%= @result.count { |line| line.outcome == :change } %> account(s) turned <%= word %>.</div>
+        <table class="striped w-full">
+          <tbody>
+            <% @result.each do |line| %>
+              <tr data-outcome="<%= line.outcome %>"><td><%= line.user ? link_to_user(line.user) : line.name %></td><td><%= outcome_text[line.outcome] %></td></tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+
+    <% if @plan %>
+      <% changes = @plan.count { |line| line.outcome == :change } %>
+      <div id="restricted-batch-review" class="card-outlined p-2 space-y-2">
+        <div class="font-bold">Review: <%= changes %> account(s) will be turned <%= word %>.</div>
+        <table class="striped w-full">
+          <tbody>
+            <% @plan.each do |line| %>
+              <tr data-outcome="<%= line.outcome %>"><td><%= line.user ? link_to_user(line.user) : line.name %></td><td><%= outcome_text[line.outcome] %></td></tr>
+            <% end %>
+          </tbody>
+        </table>
+        <% if changes > 0 %>
+          <%= form_tag admin_user_path(Admin::UsersController::RESTRICTED_BATCH), method: :put do %>
+            <%= hidden_field_tag "restricted[on]", (@on ? "1" : "0"), id: nil %>
+            <%= hidden_field_tag "restricted[names_text]", @plan.map(&:name).join(" "), id: nil %>
+            <%= hidden_field_tag "restricted[confirm]", changes, id: nil %>
+            <%= submit_tag "Confirm: turn #{word} for #{changes} account(s)", class: "button-primary" %>
+          <% end %>
+        <% else %>
+          <p>Nothing to change.</p>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%= form_tag batch_path, method: :get, class: "card-outlined p-2 space-y-2", id: "restricted-batch-pick" do %>
+      <div class="flex gap-4">
+        <label><%= radio_button_tag "restricted[on]", "1", @on, id: "restricted-on" %> Turn on</label>
+        <label><%= radio_button_tag "restricted[on]", "0", !@on, id: "restricted-off" %> Turn off</label>
+      </div>
+
+      <div class="flex gap-2 items-center">
+        <%= label_tag "restricted-find", "Find accounts" %>
+        <%= text_field_tag "restricted[find]", @find, id: "restricted-find", placeholder: "name, * for any characters", autocomplete: "off" %>
+        <%= submit_tag "Find", name: nil, class: "button-outline-primary" %>
+      </div>
+
+      <% if @found %>
+        <% if @found.empty? %>
+          <p>No account matches <%= @find %>.</p>
+        <% else %>
+          <div id="restricted-batch-found" class="space-y-1">
+            <% @found.each do |user| %>
+              <label class="block"><%= check_box_tag "restricted[names][]", user.name, @names.include?(user.name), id: nil %> <%= user.name %> <span class="fineprint">(now <%= user.sees_restricted_posts? ? "on" : "off" %>)</span></label>
+            <% end %>
+            <% if @found.size >= Admin::UsersController::RESTRICTED_FIND_MAX %>
+              <p class="fineprint">Only the first <%= Admin::UsersController::RESTRICTED_FIND_MAX %> matches are listed; narrow the name to see the rest.</p>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+
+      <div>
+        <%= label_tag "restricted-names-text", "Or paste names" %>
+        <%= text_area_tag "restricted[names_text]", @names_text, id: "restricted-names-text", rows: 4, class: "w-full", placeholder: "one or more names, separated by spaces, commas or new lines" %>
+      </div>
+
+      <%= submit_tag "Review", name: nil, class: "button-primary" %>
+    <% end %>
+  </div>
+</div>

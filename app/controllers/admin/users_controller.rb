@@ -2,7 +2,15 @@
 
 module Admin
   class UsersController < ApplicationController
+    # The id `restricted` is the batch page for gate 1's flag (coordinator
+    # #602), not an account: no account can be found by that id.
+    RESTRICTED_BATCH = "restricted"
+    # How many accounts a name search on the batch page lists.
+    RESTRICTED_FIND_MAX = 200
+
     def edit
+      return restricted_batch if params[:id] == RESTRICTED_BATCH
+
       @user = authorize User.find(params[:id]), :promote?
     end
 
@@ -11,6 +19,8 @@ module Admin
     # admin's alone and only for accounts below moderator
     # (UserPolicy#can_recover_account?); everything else is promote?.
     def update
+      return apply_restricted_batch if params[:id] == RESTRICTED_BATCH
+
       @user = authorize User.find(params[:id]), (params[:reset_password].present? ? :can_recover_account? : :promote?)
       return reset_password if params[:reset_password].present?
       return update_perk(params.expect(perk: %i[key value expires_at revoke])) if params[:perk].present?
@@ -48,15 +58,53 @@ module Admin
     # either account: a moderator who can reach this page is refused here,
     # before anything is written.
     def update_restricted_posts(value)
-      raise User::PrivilegeError, "Only an admin can set or clear sees_restricted_posts." unless CurrentUser.user.is_admin?
-
       on = value.to_s.truthy?
-      ApplicationRecord.transaction do
-        @user.update_columns(sees_restricted_posts: on, updated_at: Time.zone.now) # rubocop:disable Rails/SkipsModelValidations -- the flag alone; an old account's name may predate today's name rules
-        ModAction.log("#{on ? "set" : "cleared"} sees_restricted_posts for \"#{@user.name}\":#{user_path(@user)}",
-                      on ? :user_restricted_posts_set : :user_restricted_posts_clear, subject: @user, user: CurrentUser.user)
-      end
+      @user.set_sees_restricted_posts!(on, by: CurrentUser.user)
       redirect_to edit_admin_user_path(@user), notice: "sees_restricted_posts is #{on ? "on" : "off"}."
+    end
+
+    # GATE 1'S FLAG FOR MANY ACCOUNTS (coordinator #602), an admin's alone.
+    # GET /admin/users/restricted/edit finds accounts by name pattern and
+    # takes pasted names; with names it shows the review: what each name
+    # would get, changing nothing. Only the review's own confirm, a PUT to
+    # /admin/users/restricted, applies it, through
+    # User.set_sees_restricted_posts_for! -- one mod action per account
+    # changed, every refusal named on the result.
+    def restricted_batch
+      admin_for_restricted_batch!
+      batch = params.fetch(:restricted, {}).permit(:on, :find, :names_text, names: [])
+      @on = batch[:on].to_s.truthy?
+      @find = batch[:find].to_s
+      @names = Array(batch[:names])
+      @names_text = batch[:names_text].to_s
+      @found = User.search({ name_matches: @find }, CurrentUser.user).order(:name).limit(RESTRICTED_FIND_MAX) if @find.present?
+      @plan = User.restricted_posts_plan(@names + [@names_text], @on) if (@names + [@names_text]).compact_blank.any?
+      render :restricted
+    end
+
+    # Applies only when `confirm` is the count of accounts the review said
+    # would change, and the plan still says so: a PUT without the review's
+    # confirm, or after something changed since, shows the review again and
+    # changes nothing.
+    def apply_restricted_batch
+      admin_for_restricted_batch!
+      batch = params.expect(restricted: [:on, :names_text, :confirm])
+      @on = batch[:on].to_s.truthy?
+      @names_text = batch[:names_text].to_s
+      @plan = User.restricted_posts_plan([@names_text], @on)
+      if batch[:confirm].to_s != @plan.count { |line| line.outcome == :change }.to_s
+        flash.now[:notice] = "Nothing was changed: confirm the review below (it may have changed since you opened it)."
+        return render :restricted, status: 409
+      end
+
+      @result = User.set_sees_restricted_posts_for!([@names_text], @on, by: CurrentUser.user)
+      @plan = nil
+      render :restricted
+    end
+
+    def admin_for_restricted_batch!
+      authorize User, :promote?
+      raise User::PrivilegeError, "Only an admin can set or clear sees_restricted_posts." unless CurrentUser.user.is_admin?
     end
 
     # A perk granted or revoked from the edit page (UserPerk; CREATOR_TUNER.md

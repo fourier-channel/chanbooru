@@ -193,7 +193,7 @@
       <div class="card-outlined p-2 flex items-center justify-between gap-4" id="user-restricted-posts">
         <div class="space-y-1">
           <div class="font-bold">sees_restricted_posts: <%= @user.sees_restricted_posts? ? "on" : "off" %></div>
-          <div class="fineprint max-w-360px">On, this account sees posts with restricted tags. Every account starts off, whatever its level.</div>
+          <div class="fineprint max-w-360px">On, this account sees posts with restricted tags. Every account starts off, whatever its level. <%= link_to "Many accounts at once", edit_admin_user_path(Admin::UsersController::RESTRICTED_BATCH) %></div>
         </div>
 
         <%= form_tag admin_user_path(@user), method: :put do %>
