@@ -113,7 +113,7 @@ class JunkPurge
       MediaMetadata.where(media_asset_id: asset.id).delete_all
       upload_ids = UploadMediaAsset.where(media_asset_id: asset.id).pluck(:upload_id)
       UploadMediaAsset.where(media_asset_id: asset.id).delete_all
-      Upload.where(id: upload_ids).where.not(id: UploadMediaAsset.select(:upload_id)).delete_all
+      Upload.where(id: upload_ids).where.not(UploadMediaAsset.where("upload_media_assets.upload_id = uploads.id").arel.exists).delete_all
       asset.delete
     end
   end

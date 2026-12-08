@@ -63,6 +63,27 @@ class JunkPurgeTest < ActionDispatch::IntegrationTest
     assert(ModAction.exists?(category: :post_permanent_delete, description: "permanently deleted post ##{post.id} (md5=#{post.md5})"), "the expunge was not logged")
   end
 
+  # The upload rows: one left holding no file goes; one that still holds
+  # another file stays (JunkPurge#purge_asset!, the NOT EXISTS anti join --
+  # post #846: a NOT IN over every upload_media_assets row took a second).
+  should "delete an upload left with no file, and keep one that still holds another" do
+    post = post_from(@bot)
+    as(@bot) { post.delete!("troll jail: junk", user: @bot) }
+    alone = Upload.where(id: UploadMediaAsset.where(media_asset_id: post.media_asset.id).select(:upload_id)).sole
+    other = create(:media_asset)
+    shared = create(:completed_source_upload, uploader: @bot, upload_media_assets: [
+      build(:upload_media_asset, media_asset: post.media_asset, source_url: "https://example.com/a.jpg", status: "active"),
+      build(:upload_media_asset, media_asset: other, source_url: "https://example.com/b.jpg", status: "active"),
+    ])
+
+    purge([post.md5])
+
+    assert_response :success
+    assert_not(Upload.exists?(alone.id), "an upload holding no file was left behind")
+    assert(Upload.exists?(shared.id), "an upload that still holds another file was deleted")
+    assert_equal([other.id], UploadMediaAsset.where(upload_id: shared.id).pluck(:media_asset_id))
+  end
+
   # fourier-sampling deletes the file from storage first, then calls this.
   should "purge a post whose files are already gone from storage" do
     post = post_from(@bot)
