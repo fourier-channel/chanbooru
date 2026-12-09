@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-09T00:56:38Z",
-  "hydrated_hash": "sha256c:a1c8384ff97478da2239f82baa0e4f3bc674f267dff81a9e5123a1a92ef89260",
+  "hydrated_at": "2026-12-09T01:29:14Z",
+  "hydrated_hash": "sha256c:871165363991be3344adcaefb55e5e6d347eca16240f9725296e51f9636631ce",
   "pinned": null,
   "source": "coherence://brain/CONTENT_GATING.md"
 }
