@@ -1614,7 +1614,7 @@ function initLanding(root) {
   function startTimer() {
     stopTimer();
     if (dead) { return; }
-    advanceTimer = setInterval(autoAdvance, cfg.advanceMs || 6000);
+    advanceTimer = setInterval(autoAdvance, cfg.advanceMs || 12000);
   }
 
   // PAUSED FOR AS LONG AS SOMEBODY IS BROWSING. The first touch holds the ride

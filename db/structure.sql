@@ -1899,7 +1899,7 @@ CREATE TABLE public.landing_settings (
     updated_by_id integer,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    advance_ms integer DEFAULT 6000 NOT NULL,
+    advance_ms integer DEFAULT 12000 NOT NULL,
     error_page_post_ids integer[] DEFAULT '{}'::integer[] NOT NULL
 );
 
@@ -10212,6 +10212,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209000002'),
 ('20261209000001'),
 ('20261208000001'),
 ('20261207000001'),

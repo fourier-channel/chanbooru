@@ -44,7 +44,7 @@
   
 </head>
 
-<body lang="en" class="c-landing a-show flex flex-col" spellcheck="false" data-controller="landing" data-action="show" data-layout="default" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-mod-tag-border="off" data-current-user-id="50008" data-current-user-name="pvcreator" data-current-user-level="20" data-current-user-level-string="Member" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="false" data-current-user-is-anonymous="false" data-current-user-is-approver="false" data-current-user-is-builder="false" data-current-user-is-contributor="false" data-current-user-is-gold="false" data-current-user-is-member="true" data-current-user-is-moderator="false" data-current-user-is-owner="false" data-current-user-is-platinum="false" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null">
+<body lang="en" class="c-landing a-show flex flex-col" spellcheck="false" data-controller="landing" data-action="show" data-layout="default" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-mod-tag-border="off" data-current-user-id="50007" data-current-user-name="pv_owner" data-current-user-level="60" data-current-user-level-string="Owner" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="true" data-current-user-is-anonymous="false" data-current-user-is-approver="true" data-current-user-is-builder="true" data-current-user-is-contributor="true" data-current-user-is-gold="true" data-current-user-is-member="true" data-current-user-is-moderator="true" data-current-user-is-owner="true" data-current-user-is-platinum="true" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null">
   
 
     <header id="top" class="modnav" x-data="{ menuOpen: false }">
@@ -72,6 +72,19 @@
               
 </a>            <a id="modnav-wiki" class="modnav-pill modnav-pill--general" href="/wiki_pages">
               <span class="modnav-pill-dot" aria-hidden="true"></span>Wiki
+              
+</a>            <a id="modnav-sample" class="modnav-pill modnav-pill--meta" href="https://sample.41chan.net/">
+              <span class="modnav-pill-dot" aria-hidden="true"></span>Sample
+              
+</a>            <a id="modnav-reports" class="modnav-pill modnav-pill--meta" href="/moderation_reports">
+              <span class="modnav-pill-dot" aria-hidden="true"></span>Reports
+              
+</a>            <a id="modnav-dashboard" class="modnav-pill modnav-pill--meta" href="/moderator/dashboard">
+              <span class="modnav-pill-dot" aria-hidden="true"></span>Dashboard
+              
+</a>            <a id="modnav-flagged" class="modnav-pill modnav-pill--meta" href="/tags?search%5Bquarantine%5D=flagged">
+              <span class="modnav-pill-dot" aria-hidden="true"></span>Flagged
+                <span class="modnav-pill-count">1</span>
               
 </a>            <a id="modnav-more" class="modnav-pill modnav-pill--general" href="/static/site_map">
               <span class="modnav-pill-dot" aria-hidden="true"></span>More
@@ -186,7 +199,7 @@
     </a>
     </div>
 
-    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pvcreator&quot;,&quot;level&quot;:&quot;Member&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:true,&quot;matrix_id&quot;:&quot;@pvcreator:41chan.net&quot;,&quot;verified_at&quot;:1768478400,&quot;gate&quot;:&quot;linked&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
+    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pv_owner&quot;,&quot;level&quot;:&quot;Owner&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:false,&quot;matrix_id&quot;:null,&quot;verified_at&quot;:null,&quot;gate&quot;:&quot;absent&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
          hidden>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">
@@ -218,6 +231,13 @@
 
 
   <div id="page" class="relative flex-1 mx-8 mt-4 sm:mx-2 sm:mt-2">
+      <div class="notice notice-error notice-large">
+        <h2>2FA Required</h2>
+        <p>
+          Because you have a privileged account, you must enable two-factor authentication to ensure your account is secure.
+        </p>
+        <div><a href="/users/50007/totp/edit">Enable two-factor authentication</a></div>
+      </div>
 
 
 
@@ -237,7 +257,7 @@
 
 
     
-<div class="modland" data-modland data-config="{&quot;slidesUrl&quot;:&quot;/landing/slides.json&quot;,&quot;refreshMs&quot;:300000,&quot;creditPhrases&quot;:[[&quot;created by&quot;,94],[&quot;generated by&quot;,1],[&quot;genned by&quot;,1],[&quot;willed into existence by&quot;,1],[&quot;hallucinated by&quot;,1],[&quot;requested politely from a robot by&quot;,1],[&quot;the output from twenty five gallons of water boiled by&quot;,1]],&quot;categories&quot;:[{&quot;key&quot;:&quot;favorites&quot;,&quot;label&quot;:&quot;Community Favorites&quot;,&quot;visible&quot;:null,&quot;slides&quot;:[{&quot;id&quot;:50005,&quot;url&quot;:&quot;/posts/50005&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/8c/ed/sample-8cedb2207114cd85d6c38a86018dd531.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/8c/ed/8cedb2207114cd85d6c38a86018dd531.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/8c/ed/8cedb2207114cd85d6c38a86018dd531.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50003,&quot;url&quot;:&quot;/posts/50003&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/7b/a2/sample-7ba29bf74e99919289b37d551ad266a4.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/7b/a2/7ba29bf74e99919289b37d551ad266a4.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/7b/a2/7ba29bf74e99919289b37d551ad266a4.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50002,&quot;url&quot;:&quot;/posts/50002&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/40/61/sample-4061873d3d26d2e376d866cfd87c3325.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/40/61/4061873d3d26d2e376d866cfd87c3325.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/40/61/4061873d3d26d2e376d866cfd87c3325.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist scenery sky pv_secret_prompt&quot;,&quot;rating&quot;:&quot;g&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50000,&quot;url&quot;:&quot;/posts/50000&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/c3/c8/sample-c3c8931feacf7bca68cb91cf861e2609.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/c3/c8/c3c8931feacf7bca68cb91cf861e2609.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/c3/c8/c3c8931feacf7bca68cb91cf861e2609.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist scenery&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000}]}],&quot;advanceMs&quot;:6000,&quot;resumeMs&quot;:10000,&quot;heroBand&quot;:false,&quot;liveCreators&quot;:[&quot;pv_artist&quot;],&quot;liveWindow&quot;:300}">
+<div class="modland" data-modland data-config="{&quot;slidesUrl&quot;:&quot;/landing/slides.json&quot;,&quot;refreshMs&quot;:300000,&quot;creditPhrases&quot;:[[&quot;created by&quot;,94],[&quot;generated by&quot;,1],[&quot;genned by&quot;,1],[&quot;willed into existence by&quot;,1],[&quot;hallucinated by&quot;,1],[&quot;requested politely from a robot by&quot;,1],[&quot;the output from twenty five gallons of water boiled by&quot;,1]],&quot;categories&quot;:[{&quot;key&quot;:&quot;favorites&quot;,&quot;label&quot;:&quot;Community Favorites&quot;,&quot;visible&quot;:null,&quot;slides&quot;:[{&quot;id&quot;:50009,&quot;url&quot;:&quot;/posts/50009&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/18/d7/sample-18d75380e672c55f0201111d46c0e961.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/18/d7/18d75380e672c55f0201111d46c0e961.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/18/d7/18d75380e672c55f0201111d46c0e961.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv banned artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_banned_artist&quot;,&quot;tag&quot;:&quot;pv_banned_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;family pv_banned_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;banned&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50008,&quot;url&quot;:&quot;/posts/50008&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/dd/10/sample-dd10349df0be96b4174a152353c001c9.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/dd/10/dd10349df0be96b4174a152353c001c9.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/dd/10/dd10349df0be96b4174a152353c001c9.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50007,&quot;url&quot;:&quot;/posts/50007&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/f7/2a/sample-f72ab31bc861708806c8460156a6bafd.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/f7/2a/f72ab31bc861708806c8460156a6bafd.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/f7/2a/f72ab31bc861708806c8460156a6bafd.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv banned artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_banned_artist&quot;,&quot;tag&quot;:&quot;pv_banned_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_banned_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;banned&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50006,&quot;url&quot;:&quot;/posts/50006&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/0a/ea/sample-0aeaad796cc705aea1eca8923aa9cb45.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/0a/ea/0aeaad796cc705aea1eca8923aa9cb45.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/0a/ea/0aeaad796cc705aea1eca8923aa9cb45.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;tunnel&quot;,&quot;url&quot;:&quot;/users/50000&quot;,&quot;tag&quot;:null},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_flagged&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50005,&quot;url&quot;:&quot;/posts/50005&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/8c/ed/sample-8cedb2207114cd85d6c38a86018dd531.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/8c/ed/8cedb2207114cd85d6c38a86018dd531.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/8c/ed/8cedb2207114cd85d6c38a86018dd531.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50003,&quot;url&quot;:&quot;/posts/50003&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/7b/a2/sample-7ba29bf74e99919289b37d551ad266a4.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/7b/a2/7ba29bf74e99919289b37d551ad266a4.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/7b/a2/7ba29bf74e99919289b37d551ad266a4.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50002,&quot;url&quot;:&quot;/posts/50002&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/40/61/sample-4061873d3d26d2e376d866cfd87c3325.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/40/61/4061873d3d26d2e376d866cfd87c3325.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/40/61/4061873d3d26d2e376d866cfd87c3325.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist scenery sky&quot;,&quot;rating&quot;:&quot;g&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000},{&quot;id&quot;:50000,&quot;url&quot;:&quot;/posts/50000&quot;,&quot;src&quot;:&quot;https://www.example.com/data/sample/c3/c8/sample-c3c8931feacf7bca68cb91cf861e2609.jpg&quot;,&quot;thumb&quot;:&quot;https://www.example.com/data/360x360/c3/c8/c3c8931feacf7bca68cb91cf861e2609.jpg&quot;,&quot;full&quot;:&quot;https://www.example.com/data/original/c3/c8/c3c8931feacf7bca68cb91cf861e2609.png&quot;,&quot;w&quot;:1200,&quot;h&quot;:900,&quot;kind&quot;:&quot;image&quot;,&quot;creator&quot;:{&quot;name&quot;:&quot;pv artist&quot;,&quot;url&quot;:&quot;/posts?tags=pv_artist&quot;,&quot;tag&quot;:&quot;pv_artist&quot;},&quot;platform&quot;:{&quot;name&quot;:&quot;Example&quot;,&quot;key&quot;:&quot;example&quot;},&quot;tags&quot;:&quot;landscape pv_artist scenery&quot;,&quot;rating&quot;:&quot;s&quot;,&quot;flags&quot;:&quot;&quot;,&quot;score&quot;:0,&quot;uploader_id&quot;:50000}]}],&quot;advanceMs&quot;:12000,&quot;resumeMs&quot;:10000,&quot;heroBand&quot;:false,&quot;liveCreators&quot;:[&quot;pv_banned_artist&quot;,&quot;pv_artist&quot;],&quot;liveWindow&quot;:300}">
 
     <section class="modland-showcase">
       <button type="button" class="modland-hero-toggle" data-act="hero"
@@ -293,6 +313,42 @@
           <span class="modland-poolitem"
       data-slide
       data-cat="favorites"
+      data-id="50009"
+      data-tags="family pv_banned_artist"
+      data-rating="s"
+      data-flags="banned"
+      data-score="0"
+      data-uploader-id="50000"></span>
+<span class="modland-poolitem"
+      data-slide
+      data-cat="favorites"
+      data-id="50008"
+      data-tags="landscape pv_artist"
+      data-rating="s"
+      data-flags=""
+      data-score="0"
+      data-uploader-id="50000"></span>
+<span class="modland-poolitem"
+      data-slide
+      data-cat="favorites"
+      data-id="50007"
+      data-tags="landscape pv_banned_artist"
+      data-rating="s"
+      data-flags="banned"
+      data-score="0"
+      data-uploader-id="50000"></span>
+<span class="modland-poolitem"
+      data-slide
+      data-cat="favorites"
+      data-id="50006"
+      data-tags="landscape pv_flagged"
+      data-rating="s"
+      data-flags=""
+      data-score="0"
+      data-uploader-id="50000"></span>
+<span class="modland-poolitem"
+      data-slide
+      data-cat="favorites"
       data-id="50005"
       data-tags="landscape pv_artist"
       data-rating="s"
@@ -312,7 +368,7 @@
       data-slide
       data-cat="favorites"
       data-id="50002"
-      data-tags="landscape pv_artist scenery sky pv_secret_prompt"
+      data-tags="landscape pv_artist scenery sky"
       data-rating="g"
       data-flags=""
       data-score="0"
@@ -347,7 +403,7 @@
       <span class="modpulse-label">posts</span>
     </span>
     <span class="modpulse-stat">
-      <span class="modpulse-value">6</span>
+      <span class="modpulse-value">7</span>
       <span class="modpulse-label">tags</span>
     </span>
 

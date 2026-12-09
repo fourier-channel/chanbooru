@@ -24,7 +24,7 @@
                                         html: { id: "landing-setting-speed" }) do |f| %>
       <%= f.input :advance_ms, label: "Slide speed (ms)",
                   hint: "How long a slide holds before the next one. #{LandingSetting::ADVANCE_MS_RANGE.min} to " \
-                        "#{LandingSetting::ADVANCE_MS_RANGE.max}; 6000 is six seconds. Below about a second a slide " \
+                        "#{LandingSetting::ADVANCE_MS_RANGE.max}; 12000, the default, is twelve seconds. Below about a second a slide " \
                         "cannot be read before it leaves, and the carousel becomes a permanent animation on the page " \
                         "the bare domain serves to everyone." %>
       <%= f.submit "Save" %>

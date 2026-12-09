@@ -5,6 +5,12 @@ require "test_helper"
 # The list is held to what it can mean: real posts, each once, a bounded
 # number of them -- and a typo is refused by name, never saved to find nothing.
 class LandingSettingTest < ActiveSupport::TestCase
+  context "the hero band's slide speed" do
+    should "hold each slide 12 seconds by default (Developer, 2026-12-09: advance more slowly)" do
+      assert_equal 12_000, LandingSetting.new.advance_ms
+    end
+  end
+
   context "the error page's pictures" do
     setup do
       @posts = create_list(:post, 3)
