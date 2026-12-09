@@ -21,6 +21,7 @@ class BoardAccounts
     fourier sample tunnel
     chanbooru-agent technetium-agent auth-agent coherence-agent
     spectrum-agent domain-agent synapse-deploy-agent basis-agent
+    soundbench-agent
   ].freeze
 
   PERMISSIONS = %w[

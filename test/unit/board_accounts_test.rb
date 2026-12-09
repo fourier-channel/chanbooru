@@ -18,6 +18,10 @@ class BoardAccountsTest < ActiveSupport::TestCase
       @upload_permissions = @upload_key.permissions
     end
 
+    should "hold a board account for soundbench (coordinator #986)" do
+      assert_includes BoardAccounts::NAMES, "soundbench-agent"
+    end
+
     should "make each missing account a Member, and reuse one that exists" do
       assert_difference("User.count", BoardAccounts::NAMES.length - 1) { apply }
 
