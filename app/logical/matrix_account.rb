@@ -80,7 +80,7 @@ class MatrixAccount
     User.new(name: localpart, matrix_id: matrix_id).tap { |user| user.validate([:create, :signup]) }.errors.where(:name).reject { |e| e.message == "already taken" }.first&.message
   end
 
-  # Create the account and sign it in on this request. Member like every
+  # Create the account and sign it in on this request. Restricted like every
   # new account (Danbooru.config.default_user_level). Its password is random
   # and nobody is told it: the account is reached through Matrix.
   #

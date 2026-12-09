@@ -46,35 +46,36 @@ class SignupTokenTest < ActionDispatch::IntegrationTest
       assert_equal(1, @token.reload.times_used)
     end
 
-    # Developer, 2026-12-09 (Board q-safe-mode-own-posts): "Make all new
-    # accounts start at Member". An invitee starts at
-    # Danbooru.config.default_user_level, Member, from a public, unflagged IP
-    # as an invitee arrives in production -- and from a flagged one too: "all
-    # new accounts" includes a signup verification flags.
+    # Operator, 2026-10-19: "Restricted, as configured". An invitee starts at
+    # Danbooru.config.default_user_level -- Restricted on this site, so full
+    # browsing is granted by a promotion, never had by signing up. From a
+    # public, unflagged IP, as an invitee arrives in production.
     context "the level an invitee starts at" do
       setup do
         self.remote_addr = "187.37.226.17"
       end
 
-      should "be Member" do
-        signup("GOODCODE1234", fresh: false)
-
-        assert_equal(User::Levels::MEMBER, User.last.level)
-        assert_equal(false, User.last.requires_verification)
-      end
-
-      should "follow the configured default, not a constant" do
+      should "be the configured default level" do
         Danbooru.config.stubs(:default_user_level).returns(User::Levels::RESTRICTED)
         signup("GOODCODE1234", fresh: false)
 
         assert_equal(User::Levels::RESTRICTED, User.last.level)
+        assert_equal(false, User.last.requires_verification)
       end
 
-      should "be Member when verification flags the signup" do
-        create(:ip_ban, ip_addr: remote_addr, category: :partial)
+      should "follow the configured default, not a constant" do
+        Danbooru.config.stubs(:default_user_level).returns(User::Levels::MEMBER)
         signup("GOODCODE1234", fresh: false)
 
         assert_equal(User::Levels::MEMBER, User.last.level)
+      end
+
+      should "be Restricted when verification flags the signup, whatever the default" do
+        Danbooru.config.stubs(:default_user_level).returns(User::Levels::MEMBER)
+        create(:ip_ban, ip_addr: remote_addr, category: :partial)
+        signup("GOODCODE1234", fresh: false)
+
+        assert_equal(User::Levels::RESTRICTED, User.last.level)
         assert_equal(true, User.last.requires_verification)
       end
     end

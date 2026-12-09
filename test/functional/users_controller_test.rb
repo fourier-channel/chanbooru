@@ -532,8 +532,14 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     end
 
     context "create action" do
-      # A signup starts at Member (Danbooru.config.default_user_level, every
-      # new account; signup_token_test.rb asserts the invitee's level).
+      # Upstream's policy, which these tests assert: a signup starts at Member
+      # unless verification flags it. This site starts an invitee at
+      # Danbooru.config.default_user_level (Restricted); signup_token_test.rb
+      # asserts that.
+      setup do
+        Danbooru.config.stubs(:default_user_level).returns(User::Levels::MEMBER)
+      end
+
       should "create a user" do
         freeze_time
         post users_path, params: { user: { name: "xxx", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
@@ -726,35 +732,35 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "mark users signing up from proxies for verification, at Member" do
+        should "mark users signing up from proxies as restricted" do
           skip unless IpLookup.enabled?
           self.remote_addr = @proxy_ip
 
           post users_path, params: { user: { name: "xxx", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
 
           assert_redirected_to User.last
-          assert_equal(true, User.last.is_member?)
-          assert_equal(false, User.last.is_restricted?, "a flagged signup starts at Member too (Developer, 2026-12-09)")
+          assert_equal(false, User.last.is_member?)
+          assert_equal(true, User.last.is_restricted?)
           assert_equal(true, User.last.requires_verification)
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "mark users signing up from a partial banned IP for verification, at Member" do
+        should "mark users signing up from a partial banned IP as restricted" do
           self.remote_addr = @valid_ip
 
           @ip_ban = create(:ip_ban, ip_addr: remote_addr, category: :partial)
           post users_path, params: { user: { name: "xxx", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
 
           assert_redirected_to User.last
-          assert_equal(true, User.last.is_member?)
-          assert_equal(false, User.last.is_restricted?, "a flagged signup starts at Member too (Developer, 2026-12-09)")
+          assert_equal(false, User.last.is_member?)
+          assert_equal(true, User.last.is_restricted?)
           assert_equal(true, User.last.requires_verification)
           assert_equal(1, @ip_ban.reload.hit_count)
           assert(@ip_ban.last_hit_at > 1.minute.ago)
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "not flag users signing up from non-proxies" do
+        should "not mark users signing up from non-proxies as restricted" do
           skip unless IpLookup.enabled?
           self.remote_addr = @valid_ip
 
@@ -767,33 +773,33 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "mark accounts registered from an IPv4 address recently used by another login for verification, at Member" do
+        should "mark accounts registered from an IPv4 address recently used by another login as restricted" do
           self.remote_addr = @valid_ip
 
           create(:user_event, created_at: 1.hour.ago, category: :login, ip_addr: @valid_ip)
           post users_path, params: { user: { name: "dupe", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
 
           assert_redirected_to User.last
-          assert_equal(true, User.last.is_member?)
-          assert_equal(false, User.last.is_restricted?, "a flagged signup starts at Member too (Developer, 2026-12-09)")
+          assert_equal(false, User.last.is_member?)
+          assert_equal(true, User.last.is_restricted?)
           assert_equal(true, User.last.requires_verification)
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "mark accounts registered from an IPv4 address recently used by another account for verification, at Member" do
+        should "mark accounts registered from an IPv4 address recently used by another account as restricted" do
           self.remote_addr = @valid_ip
 
           create(:user, last_logged_in_at: 1.hour.ago, last_ip_addr: @valid_ip)
           post users_path, params: { user: { name: "dupe", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
 
           assert_redirected_to User.last
-          assert_equal(true, User.last.is_member?)
-          assert_equal(false, User.last.is_restricted?, "a flagged signup starts at Member too (Developer, 2026-12-09)")
+          assert_equal(false, User.last.is_member?)
+          assert_equal(true, User.last.is_restricted?)
           assert_equal(true, User.last.requires_verification)
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "mark accounts registered using a session ID previously used by another account for verification, at Member" do
+        should "mark accounts registered using a session ID previously used by another account as restricted" do
           self.remote_addr = @valid_ip
 
           get new_user_path # create a session
@@ -802,13 +808,13 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
           post users_path, params: { user: { name: "dupe", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
 
           assert_redirected_to User.last
-          assert_equal(true, User.last.is_member?)
-          assert_equal(false, User.last.is_restricted?, "a flagged signup starts at Member too (Developer, 2026-12-09)")
+          assert_equal(false, User.last.is_member?)
+          assert_equal(true, User.last.is_restricted?)
           assert_equal(true, User.last.requires_verification)
           assert_equal(true, User.last.user_events.user_creation.exists?(login_session_id: User.last.login_sessions.last.login_id))
         end
 
-        should "not flag users signing up from localhost" do
+        should "not mark users signing up from localhost as restricted" do
           self.remote_addr = "127.0.0.1"
 
           post users_path, params: { user: { name: "xxx", password: "xxxxxxx1", password_confirmation: "xxxxxxx1" }}
