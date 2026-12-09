@@ -650,6 +650,7 @@
   },
   "session_keys": [
     "login_id",
+    "signed_in_by",
     "user_id"
   ]
 }

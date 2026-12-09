@@ -123,6 +123,7 @@ class SessionLoader
 
       session[:user_id] = user.id
       session[:login_id] = login_session.login_id
+      session.delete(:signed_in_by) # set again by load_matrix_account for its own sign-in
 
       login_session
     end
@@ -330,7 +331,10 @@ class SessionLoader
       found = account.linked_user || account.create
       return if found.nil? || found.is_deleted? || found.totp.present?
 
+      # A new account is signed in as it is saved (User, on create), so the
+      # session can name it already; either way this sign-in is the identity's.
       login_user(found, :login) unless session[:user_id] == found.id
+      session[:signed_in_by] = "matrix"
       CurrentUser.user = found
     end
   end
@@ -367,10 +371,10 @@ class SessionLoader
   # A viewer with no booru account sees rating g only: signed out, under the
   # default-deny rule (operator, 2026-11-08: "only sfw images to signed out
   # viewers"); and with a verified Matrix identity, whether or not that rule is
-  # on. An identity is signed in to its own Restricted account on its first
-  # request (load_matrix_account); one left without an account (its name
-  # refused or taken, its account deleted or deactivated, a two-factor code
-  # still owed) has not left Restricted either, and the default-deny rule
+  # on. An identity is signed in to its own account on its first request
+  # (load_matrix_account); one left without an account (its name refused or
+  # taken, its account deleted or deactivated, a two-factor code still owed)
+  # has no level to leave safe mode with, and the default-deny rule
   # changes nothing for a Matrix-signed viewer. fourier-auth asks about a
   # Matrix reader by their Matrix id instead (MediaDoorAsk), never through
   # this. Published pages are sampling's, never served from here, and unchanged.
@@ -387,8 +391,16 @@ class SessionLoader
     CurrentUser.save_data = save_data.truthy?
   end
 
+  # Fork (coordinator #997, 2026-12-09): a session the booru signed in from a
+  # verified Matrix identity (#load_matrix_account, the way Technetium's booru
+  # frame signs in) ends with the browser -- a cookie with no expiry, kept in
+  # memory and never written to the browser's cookie store. Every request that
+  # carries the identity signs it in again, so closing the browser loses
+  # nothing. Any other session (a password or two-factor sign-in, a signup,
+  # a password reset, a signed-out visitor) keeps upstream's 20 years, and a
+  # password session is never shortened by a later request with the identity.
   def initialize_session_cookies
-    session.options[:expire_after] = 20.years
+    session.options[:expire_after] = (session[:signed_in_by] == "matrix") ? nil : 20.years
     session[:started_at] ||= Time.now.utc.inspect
   end
 end

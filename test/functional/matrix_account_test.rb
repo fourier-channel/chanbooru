@@ -16,6 +16,11 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
     { "X-Fourier-Identity" => mxid }
   end
 
+  # The booru session cookie's Set-Cookie line on the last response, or nil.
+  def session_cookie
+    Array(response.headers["Set-Cookie"]).flat_map { |line| line.split("\n") }.find { |line| line.start_with?("#{Danbooru.config.session_cookie_name}=") }
+  end
+
   def signed_in_name
     get fourier_identity_path(format: :json)
     response.parsed_body["signed_in"] ? User.find(session[:user_id]).name : nil
@@ -675,6 +680,40 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       create(:user, name: "alice")
 
       assert_raises(ActiveRecord::RecordInvalid) { account.create }
+    end
+  end
+
+  # Coordinator #997 (2026-12-09): Technetium's booru frame signs in by the
+  # identity on every load, so its session needs no life past the browser's,
+  # and a cookie with an expiry is written to the browser's cookie store on
+  # every rotation. A password sign-in keeps upstream's long-lived cookie.
+  context "the booru session cookie" do
+    should "end with the browser for a session the Matrix identity signed in" do
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_equal(true, response.parsed_body["signed_in"])
+      assert(session_cookie, "the booru set no session cookie on the sign-in")
+      assert_no_match(/expires=|max-age=/i, session_cookie)
+
+      get tags_path, headers: identity("@alice:41chan.net")
+      assert_no_match(/expires=|max-age=/i, session_cookie.to_s, "a later response gave the Matrix session an expiry")
+    end
+
+    should "keep its expiry for a password sign-in, also once the identity arrives" do
+      create(:user, name: "alice", password: "alicepass")
+      post session_path, params: { session: { name: "alice", password: "alicepass" } }
+      assert_match(/expires=/i, session_cookie.to_s)
+
+      get tags_path, headers: identity("@alice:41chan.net")
+      assert_match(/expires=/i, session_cookie.to_s, "the identity shortened a password session")
+    end
+
+    should "give an expiry back when a password sign-in replaces the Matrix one" do
+      bob = create(:user, name: "bob", password: "bobpass1")
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      delete session_path
+      post session_path, params: { session: { name: "bob", password: "bobpass1" } }
+      assert_equal(bob.id, session[:user_id])
+      assert_match(/expires=/i, session_cookie.to_s)
     end
   end
 end
