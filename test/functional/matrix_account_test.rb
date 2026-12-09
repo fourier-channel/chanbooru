@@ -700,7 +700,7 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
 
     should "keep its expiry for a password sign-in, also once the identity arrives" do
       create(:user, name: "alice", password: "alicepass")
-      post session_path, params: { session: { name: "alice", password: "alicepass" } }
+      post session_path, params: { session: { name: "alice", password: "alicepass"}}
       assert_match(/expires=/i, session_cookie.to_s)
 
       get tags_path, headers: identity("@alice:41chan.net")
@@ -711,7 +711,7 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       bob = create(:user, name: "bob", password: "bobpass1")
       get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
       delete session_path
-      post session_path, params: { session: { name: "bob", password: "bobpass1" } }
+      post session_path, params: { session: { name: "bob", password: "bobpass1"}}
       assert_equal(bob.id, session[:user_id])
       assert_match(/expires=/i, session_cookie.to_s)
     end
