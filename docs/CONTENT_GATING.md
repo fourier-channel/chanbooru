@@ -99,9 +99,9 @@ no linked board account yet counts as a new one.
 |---|---|
 | Robot | anything that is not a browser (a script, crawler, scraper or monitor) holding no session |
 | Signed out | no account session, no API key and no Matrix sign-in |
-| Restricted | level 10, where every new account starts |
+| Restricted | level 10, an account staff have lowered |
 | Member | level 20 |
-| Gold+ | levels 30 to 37: Gold, Platinum, Builder, Contributor, Approver |
+| Tester+ | levels 30 to 37: Tester (level 30), Platinum, Builder, Contributor, Approver |
 | Moderator | level 40 |
 | Admin | levels 50 and 60: Admin and Owner |
 | Pipeline | the board's system account and its posting bots, `sample` and `tunnel` |
@@ -117,10 +117,10 @@ refused before any account is created. Using the code and creating the
 account happen as a single step, so a code cannot be used up by a signup
 that then fails. Matrix registration on 41chan works the same way.
 
-A new account starts at **Restricted**, and staff raise it to Member (gate
-2). A signup that looks suspicious (from a banned address, a likely
-duplicate account, a recently used address or a proxy) starts Restricted
-too.
+Every new account starts at **Member** (Developer, 2026-12-09): an
+invite-code signup, the account made for a new Matrix user, and a signup
+that looks suspicious (a recently used address or a proxy) alike. Staff may
+lower an account to Restricted.
 
 This gate is about who exists, not what they see, so it is not on the path
 above: every viewer there has got past it, or holds no account.
@@ -129,17 +129,17 @@ above: every viewer there has got past it, or holds no account.
 
 |  | can register |
 |---|---|
-| holds a valid, unused, unexpired code | yes, as Restricted |
+| holds a valid, unused, unexpired code | yes, as Member |
 | holds no code, or a used, expired or revoked one | no |
 
 ## 1. Sensitive tags: a property of the post
 
-*such posts do not exist below Gold*
+*such posts do not exist below Tester*
 
 These tags mark material the site does not serve casually. They describe the
 **content**, not the viewer. `loli` is one.
 
-**Below Gold, a post carrying any of them does not exist**, signed out,
+**Below Tester, a post carrying any of them does not exist**, signed out,
 Restricted and Member alike. It is left out of results, counts, paging and
 post-to-post navigation, its page answers 404, and its image is refused. The
 tag names themselves are absent from tag lists, autocomplete, tag pages and
@@ -147,7 +147,7 @@ the search sidebar; they appear only on a post the viewer may open.
 
 ---
 
-#### Below Gold, the only ways past
+#### Below Tester, the only ways past
 
 - the bot that uploaded the post;
 - a viewer the post's **creator lets in** ([gate 9](#gate-9)), which opens
@@ -214,7 +214,7 @@ to members of its rooms; on the image, the media gate answers.
 
 The gate asks the board first as a signed-out reader and, only if that is a
 no, as you. So an image is served exactly to the viewers its post is visible
-to: a sensitive image to Gold and above, a deleted one to admins, a hidden
+to: a sensitive image to Tester and above, a deleted one to admins, a hidden
 one to nobody. A thumbnail is refused like its original. A refused image
 answers 404, the same as one that does not exist. If the board cannot be
 reached, the gate refuses (503). A Matrix upload's file is never served on
@@ -234,7 +234,7 @@ refuses every Matrix image until it can.
 #### In its rooms, a Matrix image follows its post too
 
 Being in the room is not enough: when the board hides the image's post from
-you by any other gate (a sensitive tag below Gold, deleted or jailed, a
+you by any other gate (a sensitive tag below Tester, deleted or jailed, a
 hidden source, its creator's choice, a flagged tag), the gate refuses you
 the image with 404, as it refuses a board image. A new image shows until the
 tagger has tagged it, moments after it is posted; in Technetium the picture
@@ -275,7 +275,7 @@ everyone, signed in or out, for about two hours after the gallery is viewed,
 and the next view renews it. The grant belongs to the gallery, not to
 whoever viewed it. While it is placed, the board decides through its own
 gates for the reader's rank: the creator's placement makes the board the
-more permissive surface, so a Gold reader outside the rooms sees a placed
+more permissive surface, so a Tester reader outside the rooms sees a placed
 sensitive post and its image. Signed out still sees general-rated posts only
 (gate 10). It passes this gate only: a deleted, jailed, flagged or otherwise
 hidden post stays hidden, a post whose every message was deleted stays
