@@ -27,7 +27,7 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
 
     context "#update" do
       context "when a moderator is promoting a basic member" do
-        should "allow promoting the user to gold" do
+        should "allow promoting the user to Tester (level 30)" do
           put_auth admin_user_path(@user), @mod, params: { user: { level: "30" }}
 
           assert_redirected_to(edit_admin_user_path(@user))
@@ -35,7 +35,7 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
           assert_equal(true, @user.feedback.exists?)
           assert_equal(true, @user.dmails.received.exists?)
           assert_equal(true, @user.mod_actions.user_level_change.exists?)
-          assert_match(%r{promoted "#{@user.name}":/users/#{@user.id} from Member to Gold}, ModAction.last.description)
+          assert_match(%r{promoted "#{@user.name}":/users/#{@user.id} from Member to Tester}, ModAction.last.description)
           assert_equal(@user, ModAction.last.subject)
           assert_equal(@mod, ModAction.last.creator)
         end
