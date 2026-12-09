@@ -323,6 +323,14 @@ module ApplicationHelper
     ExperiencePreset.default_preset
   end
 
+  # The viewer's tag pill border, "on" or "off", for an interface that draws
+  # it (capability tag_border); nil, so no attribute, for one that does not.
+  def tag_border_attribute
+    return nil unless Interface.fetch(current_experience_preset).capable?("tag_border")
+
+    ModulationSetting.for_viewer(CurrentUser.user, session)["tag_border"] ? "on" : "off"
+  end
+
   def body_attributes(current_user, params, current_item, exception)
     if exception
       controller_param = "static"
@@ -347,6 +355,7 @@ module ApplicationHelper
         "current-user-ip-addr": request.remote_ip,
         "current-user-save-data": CurrentUser.save_data,
         "preset": current_experience_preset,
+        "mod-tag-border": tag_border_attribute,
         **data_attributes_for(current_user, "current-user", USER_DATA_ATTRIBUTES),
         **data_attributes_for(cookies, "cookie", COOKIE_DATA_ATTRIBUTES),
         **extra_attributes,

@@ -16,6 +16,8 @@
 #   "posts/index+window"). The folder and the list must agree.
 # - capabilities: what a controller does differently for this interface,
 #   by name (`windowed_gallery`), never by `if name == "modulation"`.
+#   `tag_border`: the page carries the viewer's tag pill border choice as
+#   body[data-mod-tag-border] (ModulationSetting tag_border).
 class Interface
   attr_reader :number, :name, :folder, :draws, :capabilities, :resolver
 
@@ -44,7 +46,7 @@ class Interface
     new(number: 1, name: "modulation", folder: Rails.root.join("app/interfaces/modulation"),
         draws: %w[artists/show artists/show_or_new explore/posts/popular layouts/_color_scheme layouts/_navbar
                   posts/index posts/index+window posts/show sessions/new tags/show wiki_pages/show],
-        capabilities: %w[windowed_gallery remembers_gallery_sort]),
+        capabilities: %w[windowed_gallery remembers_gallery_sort tag_border]),
   ].freeze
 
   # The `draws` key of a view file, by its path under a views folder:

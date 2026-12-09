@@ -2304,7 +2304,8 @@ CREATE TABLE public.modulation_settings (
     wheel_scroll boolean DEFAULT false NOT NULL,
     creator_about_open boolean DEFAULT true NOT NULL,
     creator_about_boxes jsonb DEFAULT '{}'::jsonb NOT NULL,
-    tours jsonb DEFAULT '{}'::jsonb NOT NULL
+    tours jsonb DEFAULT '{}'::jsonb NOT NULL,
+    tag_border boolean DEFAULT false NOT NULL
 );
 
 
@@ -10211,6 +10212,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209000001'),
 ('20261208000001'),
 ('20261207000001'),
 ('20261206000004'),

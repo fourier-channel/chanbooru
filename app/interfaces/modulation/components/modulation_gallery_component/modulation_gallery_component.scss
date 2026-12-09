@@ -179,7 +179,7 @@
     &:hover { color: var(--mod-ink); background: color-mix(in srgb, var(--mod-surface-2) 60%, transparent); }
     &.is-active { background: var(--mod-surface-2); color: var(--mod-ink); }
   }
-  .mod-unitag, .mod-group-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .mod-unitag, .mod-group-pills { display: flex; flex-wrap: wrap; gap: var(--mod-tag-tile-gap); }
   .mod-group { margin-bottom: 0.7rem; &:last-child { margin-bottom: 0; } }
 
   .mod-group-label {
@@ -355,7 +355,7 @@
   .modgal-tagpop-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--mod-tag-tile-gap);
   }
   .modgal-empty { color: var(--mod-ink-dim); text-align: center; padding: 2rem 0; }
 

@@ -30,6 +30,15 @@
 
 @use "../../../javascript/src/styles/modulation/panel" as *;
 
+/* THE TAG PILL BORDER, the viewer's setting (ModulationSetting tag_border,
+   body[data-mod-tag-border]; Developer, 2026-12-09). Every pill on the page
+   inherits these two (modulation/_pill.scss): off is the soft tile, on the
+   compact outline -- the category's edge and the tighter corners. */
+body[data-preset="modulation"][data-mod-tag-border="on"] {
+  --mod-pill-edge-mix: var(--mod-tag-tile-edge-mix);
+  --mod-pill-corner: var(--mod-tag-tile-radius-outline);
+}
+
 body[data-preset="modulation"] {
   /* Native widgets -- scrollbars, select popups, date pickers, form controls we
      never see the internals of -- follow this. One declaration does what a

@@ -866,6 +866,28 @@
     color: var(--mod-tag-artist-fg);
   }
 
+  // The tag border switch: a small tile that shows its own answer -- edged
+  // when the border is on, soft when off -- so the switch is the sample.
+  .mod-tags-border {
+    appearance: none;
+    box-sizing: border-box;
+    height: 18px;
+    padding: 0 6px;
+    border: var(--mod-tag-tile-edge) solid transparent;
+    border-radius: var(--mod-tag-tile-radius);
+    background: color-mix(in srgb, var(--mod-tag-general-fg) var(--mod-tag-tile-fill-mix), var(--mod-surface));
+    color: var(--mod-ink-dim);
+    font-size: 0.72rem;
+    cursor: pointer;
+
+    &[aria-checked="true"] {
+      border-color: color-mix(in srgb, var(--mod-tag-general-fg) var(--mod-tag-tile-edge-mix), transparent);
+      border-radius: var(--mod-tag-tile-radius-outline);
+    }
+
+    &:hover, &:focus-visible { color: var(--mod-ink); }
+  }
+
   .mod-tags-toggle {
     appearance: none;
     border: 0;
@@ -990,17 +1012,12 @@
     margin-bottom: 0.3rem;
   }
 
+  // Every pill is one tile (#611), the shelf's included: the gaps between
+  // pills and rows are the tile token's.
   .mod-cat-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  // Same hue, more presence: the pill's provenance class still paints it.
-  .mod-pill--cat {
-    font-size: 0.92rem;
-    font-weight: 600;
-    padding: 0.3rem 0.85rem;
+    gap: var(--mod-tag-tile-gap);
   }
 
   // A claimed original character's pill and its "by <creator>": the mark is
@@ -1030,15 +1047,12 @@
   .mod-unitag, .mod-group-pills, .mod-meta-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: var(--mod-tag-tile-gap);
   }
 
-  // THE PILL ITSELF -- base, raise, lamp, provenance and category -- is
-  // shared with the gallery (modulation/_pill.scss).
+  // THE PILL ITSELF -- the tile, raise, lamp and category tint -- is shared
+  // with the gallery (modulation/_pill.scss).
   @include modulation-pill;
-
-  // meta: quietest of all
-  .mod-pill--meta { font-size: 0.76rem; }
 
   // --- grouped view -------------------------------------------------------
   .mod-group { margin-bottom: 0.85rem; &:last-child { margin-bottom: 0; } }

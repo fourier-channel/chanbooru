@@ -39,7 +39,7 @@ class ModulationSetting < ApplicationRecord
   # always reloads after an auth action, so there is no preference to keep.
   # Dropped from the key list rather than defaulted to true, so a stored
   # `false` from before the ruling cannot come back and disable the reload.
-  PANEL_KEYS = %w[image_cap tags_expanded gallery_sort gallery_view gallery_show_deleted session_bar_open hero_band tuner_scan wheel_scroll creator_about_open creator_about_boxes tours].freeze
+  PANEL_KEYS = %w[image_cap tags_expanded gallery_sort gallery_view gallery_show_deleted session_bar_open hero_band tuner_scan wheel_scroll creator_about_open creator_about_boxes tours tag_border].freeze
 
   SESSION_KEY = :modulation_settings
 
@@ -87,6 +87,9 @@ class ModulationSetting < ApplicationRecord
       # Each Creator Identity tour as the viewer ended it, by tour
       # (operator, 2026-11-05): {"creator_name" => "done", "oc" => "skipped"}.
       "tours" => {},
+      # The tag pills' border: off is the soft tile, on the compact outline
+      # (Developer, 2026-12-09; look from #611). Off until the viewer turns it on.
+      "tag_border" => false,
     }
   end
 
@@ -124,6 +127,7 @@ class ModulationSetting < ApplicationRecord
     clean["hero_band"] = changes["hero_band"].to_s.truthy? unless changes["hero_band"].nil?
     clean["wheel_scroll"] = changes["wheel_scroll"].to_s.truthy? unless changes["wheel_scroll"].nil?
     clean["creator_about_open"] = changes["creator_about_open"].to_s.truthy? unless changes["creator_about_open"].nil?
+    clean["tag_border"] = changes["tag_border"].to_s.truthy? unless changes["tag_border"].nil?
     # The Tuner's Scan: NULL is no opinion (on, unless the viewer's system asks for reduced motion).
     unless changes["tuner_scan"].nil?
       scan = changes["tuner_scan"].to_s

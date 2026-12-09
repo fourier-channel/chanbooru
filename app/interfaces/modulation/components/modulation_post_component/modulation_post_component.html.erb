@@ -655,7 +655,12 @@
       // preview and everything else stays out of the panel entirely.
       const toggle = '<button type="button" class="mod-tags-toggle" data-act="tags-toggle" aria-expanded="' + tagsExpanded + '">' +
         '<span class="mod-meta-caret' + (tagsExpanded ? " is-open" : "") + '">&#9656;</span> ' + (tagsExpanded ? "collapse" : "expand") + "</button>";
-      const head = '<div class="mod-tags-head"><h2 class="mod-tags-title">Tags</h2><div class="mod-tags-controls">' +
+      // The pill border, the viewer's setting for every pill on the booru
+      // (ModulationSetting tag_border, body[data-mod-tag-border]).
+      const borderOn = document.body.dataset.modTagBorder === "on";
+      const border = '<button type="button" class="mod-tags-border" data-act="tag-border" role="switch" aria-checked="' + borderOn + '" ' +
+        'title="' + (borderOn ? "Tag borders on: outlined tiles" : "Tag borders off: soft tiles") + '">Borders</button>';
+      const head = '<div class="mod-tags-head"><h2 class="mod-tags-title">Tags</h2><div class="mod-tags-controls">' + border +
         (tagsExpanded ?
           '<div class="mod-view-toggle">' +
             '<button type="button" data-act="view" data-view="unitag" class="' + (view === "unitag" ? "is-active" : "") + '">Unitag</button>' +
@@ -937,6 +942,7 @@
       probe.setAttribute("aria-hidden", "true");
       probe.style.cssText = "position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; width: " + tagsEl.offsetWidth + "px";
       probe.innerHTML = '<div class="mod-tags-head"><h2 class="mod-tags-title">Tags</h2><div class="mod-tags-controls">' +
+        '<button type="button" class="mod-tags-border" tabindex="-1">Borders</button>' +
         '<button type="button" class="mod-tags-toggle" tabindex="-1"><span class="mod-meta-caret">&#9656;</span> expand</button></div></div>' +
         catBucketHTML({}, { artist: ["x"] });
       root.appendChild(probe);
@@ -1457,6 +1463,13 @@
       else if (a === "sort-down") swapSort(1);
       else if (a === "view") { view = act.dataset.view; renderTags(); }
       else if (a === "tags-toggle") { tagsExpanded = !tagsExpanded; renderTags(); persistSettings({ tags_expanded: tagsExpanded }); }
+      else if (a === "tag-border") {
+        const on = document.body.dataset.modTagBorder !== "on";
+        document.body.dataset.modTagBorder = on ? "on" : "off";
+        act.setAttribute("aria-checked", String(on));
+        act.title = on ? "Tag borders on: outlined tiles" : "Tag borders off: soft tiles";
+        persistSettings({ tag_border: on });
+      }
       else if (a === "image-cap") { imageCap = act.dataset.cap; renderActions(); sizeStage(); persistSettings({ image_cap: imageCap }); }
       else if (a === "meta-toggle") { metaOpen = !metaOpen; renderTags(); }
       else if (a === "more") { moreOpen = !moreOpen; renderActions(); }
