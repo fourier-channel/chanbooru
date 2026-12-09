@@ -117,8 +117,8 @@ refused before any account is created. Using the code and creating the
 account happen as a single step, so a code cannot be used up by a signup
 that then fails. Matrix registration on 41chan works the same way.
 
-Since 2026-12-09 every new account starts at **Member**: an
-invite-code signup, the account made for a new Matrix user, and a signup
+From the booru deploy after 2026-12-09, every new account starts at
+**Member**: an invite-code signup, the account made for a new Matrix user, and a signup
 that looks suspicious (a recently used address or a proxy) alike. Staff may
 lower an account to Restricted.
 
