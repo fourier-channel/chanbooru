@@ -103,7 +103,7 @@ class FavoriteGroup < ApplicationRecord
 
   def validate_can_enable_privacy
     if is_public_change == [true, false] && !Pundit.policy!(creator, self).can_enable_privacy?
-      errors.add(:base, "Can't enable privacy without a Gold account")
+      errors.add(:base, "Can't enable privacy without a Tester account")
     end
   end
 

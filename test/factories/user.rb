@@ -17,7 +17,9 @@ FactoryBot.define do
       is_verified { false }
     end
 
-    User.level_hash.each do |level_name, level_value|
+    # Named by the level's constant, not the name it is shown under: GOLD is
+    # shown as Tester (2026-12-09) and stays create(:gold_user) here.
+    User::Levels.constants.excluding(:ANONYMOUS).to_h { [it.to_s.capitalize, User::Levels.const_get(it)] }.each do |level_name, level_value|
       # allows create(:moderator_user), create(:approver) etc
       next if level_name == "Restricted" # already defined above
 

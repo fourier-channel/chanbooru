@@ -99,7 +99,7 @@ class UserTest < ActiveSupport::TestCase
 
       should "create a neutral feedback" do
         @user.promote_to!(User::Levels::GOLD, @mod)
-        assert_equal("You have been promoted to a Gold level account from Member.", @user.feedback.last.body)
+        assert_equal("You have been promoted to a Tester level account from Member.", @user.feedback.last.body)
       end
 
       should "send an automated dmail to the user" do

@@ -93,14 +93,14 @@ class ForumTopicTest < ActiveSupport::TestCase
 
       should allow_value("None").for(:min_level)
       should allow_value("Member").for(:min_level)
-      should allow_value("Gold").for(:min_level)
+      should allow_value("Tester").for(:min_level)
       should allow_value("Builder").for(:min_level)
       should allow_value("Moderator").for(:min_level)
       should allow_value("Admin").for(:min_level)
 
       should allow_value("none").for(:min_level)
       should allow_value("member").for(:min_level)
-      should allow_value("gold").for(:min_level)
+      should allow_value("tester").for(:min_level)
       should allow_value("builder").for(:min_level)
       should allow_value("moderator").for(:min_level)
       should allow_value("admin").for(:min_level)

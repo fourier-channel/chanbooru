@@ -379,7 +379,7 @@ class FourierJailController < ApplicationController
       raise User::PrivilegeError, "the quarantine document is read by fourier_quarantine_reader_names alone (Danbooru.config); add this account there, or call as one of: #{names.join(", ").presence || "nobody"}"
     end
     unless user.level > User::Levels::MEMBER
-      raise User::PrivilegeError, "#{user.name} is on fourier_quarantine_reader_names but is #{user.level_string}: a reader must be above Member, so an account that merely registered the name cannot read the quarantine document. If this is the real #{user.name} account, an admin promotes it (Gold or above) at /admin/users/#{user.id}/edit; if not, rename or ban it and create the real one"
+      raise User::PrivilegeError, "#{user.name} is on fourier_quarantine_reader_names but is #{user.level_string}: a reader must be above Member, so an account that merely registered the name cannot read the quarantine document. If this is the real #{user.name} account, an admin promotes it (Tester or above) at /admin/users/#{user.id}/edit; if not, rename or ban it and create the real one"
     end
     skip_authorization # gated on the reader list above
   end

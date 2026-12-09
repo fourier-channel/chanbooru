@@ -1029,7 +1029,7 @@ module Danbooru
     # refuses private addresses, and fourier-auth calls over the docker
     # bridge). A NAME IS NOT ENOUGH: each reader must also be above Member,
     # so whoever registers one of these names first reads nothing -- an
-    # admin promotes the real account (Gold or above), and the refusal says
+    # admin promotes the real account (Tester or above), and the refusal says
     # so. Only the pipeline (TagBanishment.pipeline?) is given the NAMES;
     # `gate` gets posts alone. HERE rather than
     # in the untracked danbooru_local_config.rb, for the reason

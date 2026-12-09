@@ -296,7 +296,7 @@
     <% if @post.banblocked? -%>
       <p>This page has been removed because of a takedown request or rule violation.</p>
     <% elsif @post.levelblocked? -%>
-      <p><%= link_to "You need a gold account to see this image", new_user_upgrade_path %>.</p>
+      <p><%= link_to "You need a Tester account to see this image", new_user_upgrade_path %>.</p>
     <% elsif @post.safeblocked? -%>
       <%# Upstream's copy said "Go to Danbooru" here -- it assumed a safe-mode
           mirror of a site that holds the image. Nothing here is on Danbooru. %>

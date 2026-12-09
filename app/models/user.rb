@@ -292,7 +292,7 @@ class User < ApplicationRecord
   concerning :ValidationMethods do
     def validate_enable_private_favorites
       if enable_private_favorites_was == false && enable_private_favorites == true && !Pundit.policy!(self, self).can_enable_private_favorites?
-        errors.add(:base, "Can't enable privacy mode without a Gold account")
+        errors.add(:base, "Can't enable privacy mode without a Tester account")
       end
     end
 
@@ -671,7 +671,9 @@ class User < ApplicationRecord
         {
           "Restricted" => Levels::RESTRICTED,
           "Member" => Levels::MEMBER,
-          "Gold" => Levels::GOLD,
+          # Shown as Tester (Developer, 2026-12-09); the level, its constant
+          # and its perks stay Gold's.
+          "Tester" => Levels::GOLD,
           "Platinum" => Levels::PLATINUM,
           "Builder" => Levels::BUILDER,
           "Contributor" => Levels::CONTRIBUTOR,
