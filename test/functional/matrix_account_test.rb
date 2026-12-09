@@ -31,14 +31,14 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
   end
 
   context "a first request with a verified identity" do
-    should "make a Restricted account under the Matrix username, linked, and sign it in" do
+    should "make a Member account under the Matrix username, linked, and sign it in" do
       assert_difference("User.count", 1) do
         get fourier_identity_path(format: :json), headers: identity("@Alice:41chan.net")
       end
 
       user = User.find_by_name("alice")
       assert_equal("@alice:41chan.net", user.matrix_id)
-      assert_equal(User::Levels::RESTRICTED, user.level)
+      assert_equal(User::Levels::MEMBER, user.level, "every new account starts at Member (Developer, 2026-12-09)")
       assert_equal(false, user.requires_verification)
       assert_equal(user.id, session[:user_id])
       assert_equal(true, response.parsed_body["signed_in"])
@@ -654,7 +654,7 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
     end
   end
 
-  should "not tell a Restricted account to verify an email" do
+  should "not tell a new account to verify an email" do
     get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
     get posts_path
     assert_select "#verify-account-notice", count: 0

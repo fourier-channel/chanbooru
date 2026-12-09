@@ -584,9 +584,11 @@ module Danbooru
       20
     end
 
-    # The level a newly created account starts at.
+    # The level a newly created account starts at: Member, for every new
+    # account -- a signup, an invitee, the account made for a new Matrix user
+    # (Developer, 2026-12-09). Restricted is a level an account is put at.
     def default_user_level
-      User::Levels::RESTRICTED
+      User::Levels::MEMBER
     end
 
     # Tags that are not visible in safe mode.

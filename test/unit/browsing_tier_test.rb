@@ -41,13 +41,21 @@ class BrowsingTierTest < ActiveSupport::TestCase
     end
 
     # The tracked defaults (ACCOUNT_LIMITS.md 2.7), read from the base class:
-    # the untracked local config overrides them in this checkout, so nothing
-    # else here would notice a clean checkout running with the tier open.
-    should "ship tracked defaults that leave a new account below full browsing" do
+    # the untracked local config could override them in a checkout, so nothing
+    # else here would notice a clean checkout running with another tier.
+    # Every new account starts at Member, at full browsing (Developer,
+    # 2026-12-09, Board q-safe-mode-own-posts: "Make all new accounts start
+    # at Member"); Restricted is a level an account is put at, never born at.
+    should "ship tracked defaults that start a new account at full browsing" do
       defaults = Danbooru::Configuration.new
       assert_equal(User::Levels::MEMBER, defaults.full_browsing_level)
       assert_equal(20, defaults.restricted_browsing_per_page)
-      assert_equal(User::Levels::RESTRICTED, defaults.default_user_level)
+      assert_equal(User::Levels::MEMBER, defaults.default_user_level)
+    end
+
+    should "not be overridden by this checkout's local config" do
+      assert_equal(User::Levels::MEMBER, Danbooru.config.default_user_level,
+                   "fix: delete default_user_level from config/danbooru_local_config.rb (canon: fourier-basis ops/hetzner/danbooru/)")
     end
 
     should "move all of them, and the tag limit, with the threshold" do

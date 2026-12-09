@@ -63,18 +63,13 @@ class UserSignup
     is_ip_banned? || is_sockpuppet? || is_recently_used_ip? || is_proxy?
   end
 
-  # Fork: an unflagged signup starts at Danbooru.config.default_user_level, not
-  # upstream's Member -- Restricted on this site, so full browsing is granted by
-  # a promotion, never had by signing up (operator, 2026-10-19). A signup
-  # verification flags is Restricted whatever the default.
+  # Fork: every signup starts at Danbooru.config.default_user_level, Member,
+  # flagged by verification or not (Developer, 2026-12-09: "Make all new
+  # accounts start at Member"). The flag is still recorded on the account.
   #
   # @return [Integer] the level the new account starts at
   def initial_level
-    if requires_verification?
-      User::Levels::RESTRICTED
-    else
-      Danbooru.config.default_user_level
-    end
+    Danbooru.config.default_user_level
   end
 
   private
