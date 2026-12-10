@@ -71,6 +71,13 @@ RUN <<EOS
 
     Dir::Log::History "/dev/null";
     Dir::Log::Terminal "/dev/null";
+
+    # FORK CHANGE (coordinator #1095, 2026-12-10): ride out a degraded Ubuntu
+    # snapshot service, which answers 502/503 on a share of cold fetches. Ten
+    # tries per file, backing off up to 30 s between them.
+    Acquire::Retries "10";
+    Acquire::Retries::Delay "true";
+    Acquire::Retries::Delay::Maximum "30";
 EOF
 
   apt-get install --update -y --no-install-recommends ca-certificates
