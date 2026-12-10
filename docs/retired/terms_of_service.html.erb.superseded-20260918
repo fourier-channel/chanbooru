@@ -147,7 +147,7 @@
       <li>Identification of the material you claim to be infringing and you wish to have removed, with enough information to locate the material. For example, a list of links to each <%= Danbooru.config.canonical_app_name %> post you wish to have removed. Screenshots or simply listing your artist tag, artist name, or social media accounts are not sufficient to locate the exact material you wish to have removed.</li>
       <li>Identification of the work you claim is being infringed. For example, for each <%= Danbooru.config.canonical_app_name %> post you claim infringes on your copyright, a link to where the original work was posted on your social media accounts or personal websites, or a clear written description of the work.</li>
       <li>A statement that you have a good faith belief that the use of the work you believe is being infringed was not authorized by the copyright owner, an agent of the owner, or the law.</li>
-      <li>A statement that everything contained in the takedown notice is accurate and that, under penalty of perjury, you are the copyright owner or have permission to act on the copyright owner’s behalf.</li>
+      <li>A statement that everything contained in the takedown notice is accurate and that, under penalty of perjury, you are the copyright owner or have permission to act on the copyright owner's behalf.</li>
       <li>Your physical or electronic signature, or the signature of a person authorized to act on behalf of the person whose copyright is allegedly being infringed. This must be the person's full legal name, not a pseudonym.</li>
     </ul>
 

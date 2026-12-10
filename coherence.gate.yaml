@@ -153,3 +153,148 @@ codemass:
   node_modules:
     image: danbooru:development
     path: /node_modules
+
+# THE ASCII STAGE (org ruling 2026-07-28, gated 2026-12-09, coordinator #1027).
+# Every non-ASCII line left in this repo is upstream Danbooru's: measured
+# 2026-12-10, 3333 lines in 218 files, each line either present in master's
+# copy of its file or blamed to an upstream author's commit the fork picked
+# (two fork commits carry upstream lines: a test host swap, a plurk port).
+# The fork's own five were fixed. Globs, not one prefix, so a file the fork
+# adds stays checked; a file listed here hides any fork line later added to it.
+# After an upstream merge brings new non-ASCII, add its path here.
+ascii_exempt:
+  - path: lib/dtext_rb/*
+    why: upstream's DText parser, vendored whole; its tests assert Unicode parsing
+  - path: test/unit/source/*
+    why: upstream's site-extractor tests, whose fixtures are the sites' own Japanese, Chinese and Korean text
+  - path: .github/skills/update-dependencies/references/changelog-and-testing.md
+    why: &upstream "upstream Danbooru's own text, byte-identical to master or to an upstream fix the fork picked; not ours to normalize, and an edit would conflict on every upstream merge"
+  - {path: app/components/autocomplete_component/autocomplete_component.html.erb, why: *upstream}
+  - {path: app/components/categorized_tag_list_entry_component/categorized_tag_list_entry_component.html.erb, why: *upstream}
+  - {path: app/components/navbar_component/navbar_component.html.erb, why: *upstream}
+  - {path: app/components/post_navbar_component/post_navbar_component.html.erb, why: *upstream}
+  - {path: app/components/post_preview_component/post_preview_component.html.erb, why: *upstream}
+  - {path: app/components/post_votes_component.rb, why: *upstream}
+  - {path: app/components/user_profile_component/user_profile_component.html.erb, why: *upstream}
+  - {path: app/helpers/application_helper.rb, why: *upstream}
+  - {path: app/helpers/posts_helper.rb, why: *upstream}
+  - {path: app/logical/autocomplete_service.rb, why: *upstream}
+  - {path: app/logical/bulk_update_request/command.rb, why: *upstream}
+  - {path: app/logical/danbooru/url.rb, why: *upstream}
+  - {path: app/logical/diff_builder.rb, why: *upstream}
+  - {path: app/logical/discord_slash_command/post_embed.rb, why: *upstream}
+  - {path: app/logical/source/extractor/bilibili.rb, why: *upstream}
+  - {path: app/logical/source/extractor/fantia.rb, why: *upstream}
+  - {path: app/logical/source/extractor/naver_blog.rb, why: *upstream}
+  - {path: app/logical/source/extractor/pixiv.rb, why: *upstream}
+  - {path: app/logical/source/extractor/pixiv_comic.rb, why: *upstream}
+  - {path: app/logical/source/extractor/skland.rb, why: *upstream}
+  - {path: app/logical/source/extractor/tistory.rb, why: *upstream}
+  - {path: app/logical/source/extractor/weibo.rb, why: *upstream}
+  - {path: app/logical/source/extractor/yachiyo_room.rb, why: *upstream}
+  - {path: app/logical/source/url/apple_music.rb, why: *upstream}
+  - {path: app/logical/source/url/arca_live.rb, why: *upstream}
+  - {path: app/logical/source/url/ci_en.rb, why: *upstream}
+  - {path: app/logical/source/url/dlsite.rb, why: *upstream}
+  - {path: app/logical/source/url/fandom.rb, why: *upstream}
+  - {path: app/logical/source/url/fc2.rb, why: *upstream}
+  - {path: app/logical/source/url/galleria.rb, why: *upstream}
+  - {path: app/logical/source/url/grafolio.rb, why: *upstream}
+  - {path: app/logical/source/url/lofter.rb, why: *upstream}
+  - {path: app/logical/source/url/mihuashi.rb, why: *upstream}
+  - {path: app/logical/source/url/naver_blog.rb, why: *upstream}
+  - {path: app/logical/source/url/nijie.rb, why: *upstream}
+  - {path: app/logical/source/url/postype.rb, why: *upstream}
+  - {path: app/logical/source/url/tistory.rb, why: *upstream}
+  - {path: app/logical/source/url/weibo.rb, why: *upstream}
+  - {path: app/logical/source/url/xiaohongshu.rb, why: *upstream}
+  - {path: app/logical/source/url/yachiyo_room.rb, why: *upstream}
+  - {path: app/logical/tag_normalizer.rb, why: *upstream}
+  - {path: app/views/application/_diff_list.html.erb, why: *upstream}
+  - {path: app/views/artist_commentary_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/artist_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/bans/index.html.erb, why: *upstream}
+  - {path: app/views/bulk_update_requests/_listing.html.erb, why: *upstream}
+  - {path: app/views/comment_votes/index.html+compact.erb, why: *upstream}
+  - {path: app/views/comment_votes/index.html.erb, why: *upstream}
+  - {path: app/views/dmcas/show.html.erb, why: *upstream}
+  - {path: app/views/dtext_links/index.html.erb, why: *upstream}
+  - {path: app/views/explore/posts/_nav_links_for_scale.html.erb, why: *upstream}
+  - {path: app/views/favorite_groups/index.html.erb, why: *upstream}
+  - {path: app/views/favorites/index.html.erb, why: *upstream}
+  - {path: app/views/forum_post_votes/index.html.erb, why: *upstream}
+  - {path: app/views/ip_bans/index.html.erb, why: *upstream}
+  - {path: app/views/mod_actions/index.html.erb, why: *upstream}
+  - {path: app/views/moderation_reports/index.html.erb, why: *upstream}
+  - {path: app/views/modqueue/_post.html.erb, why: *upstream}
+  - {path: app/views/note_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/notes/index.html.erb, why: *upstream}
+  - {path: app/views/pool_versions/_diff.html.erb, why: *upstream}
+  - {path: app/views/pool_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/post_appeals/index.html.erb, why: *upstream}
+  - {path: app/views/post_approvals/index.html.erb, why: *upstream}
+  - {path: app/views/post_disapprovals/index.html.erb, why: *upstream}
+  - {path: app/views/post_events/index.html.erb, why: *upstream}
+  - {path: app/views/post_flags/index.html.erb, why: *upstream}
+  - {path: app/views/post_replacements/index.html.erb, why: *upstream}
+  - {path: app/views/post_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/post_votes/index.html+compact.erb, why: *upstream}
+  - {path: app/views/post_votes/index.html.erb, why: *upstream}
+  - {path: app/views/posts/partials/show/_child_notice.html.erb, why: *upstream}
+  - {path: app/views/posts/partials/show/_parent_notice.html.erb, why: *upstream}
+  - {path: app/views/posts/show.html.erb, why: *upstream}
+  - {path: app/views/reports/show.html.erb, why: *upstream}
+  - {path: app/views/static/2257.html.erb, why: *upstream}
+  - {path: app/views/static/keyboard_shortcuts.html.erb, why: *upstream}
+  - {path: app/views/static/privacy_policy.html.erb, why: *upstream}
+  - {path: app/views/tag_aliases/_listing.html.erb, why: *upstream}
+  - {path: app/views/tag_implications/_listing.html.erb, why: *upstream}
+  - {path: app/views/tag_versions/index.html.erb, why: *upstream}
+  - {path: app/views/tags/index.html.erb, why: *upstream}
+  - {path: app/views/uploads/_table.html.erb, why: *upstream}
+  - {path: app/views/user_actions/index.html.erb, why: *upstream}
+  - {path: app/views/user_events/_list.html.erb, why: *upstream}
+  - {path: app/views/user_events/_table.html.erb, why: *upstream}
+  - {path: app/views/user_feedbacks/index.html.erb, why: *upstream}
+  - {path: app/views/users/show.html+tooltip.erb, why: *upstream}
+  - {path: app/views/wiki_page_versions/_listing.html.erb, why: *upstream}
+  - {path: app/views/wiki_page_versions/_navbar.html.erb, why: *upstream}
+  - {path: config/danbooru_default_config.rb, why: *upstream}
+  - {path: config/initializers/new_framework_defaults_8_1.rb, why: *upstream}
+  - {path: docs/README.md, why: *upstream}
+  - {path: script/fixes/117_fix_invalid_emails.rb, why: *upstream}
+  - {path: test/components/autocomplete_component_test.rb, why: *upstream}
+  - {path: test/functional/posts_controller_test.rb, why: *upstream}
+  - {path: test/functional/status_controller_test.rb, why: *upstream}
+  - {path: test/functional/uploads_controller_test.rb, why: *upstream}
+  - {path: test/functional/user_name_change_requests_controller_test.rb, why: *upstream}
+  - {path: test/functional/wiki_pages_controller_test.rb, why: *upstream}
+  - {path: test/helpers/application_helper_test.rb, why: *upstream}
+  - {path: test/unit/artist_commentary_test.rb, why: *upstream}
+  - {path: test/unit/artist_test.rb, why: *upstream}
+  - {path: test/unit/artist_url_test.rb, why: *upstream}
+  - {path: test/unit/autocomplete_service_test.rb, why: *upstream}
+  - {path: test/unit/comment_test.rb, why: *upstream}
+  - {path: test/unit/d_text_test.rb, why: *upstream}
+  - {path: test/unit/danbooru_archive_test.rb, why: *upstream}
+  - {path: test/unit/danbooru_domain_test.rb, why: *upstream}
+  - {path: test/unit/danbooru_http_test.rb, why: *upstream}
+  - {path: test/unit/favorite_group_test.rb, why: *upstream}
+  - {path: test/unit/forum_post_test.rb, why: *upstream}
+  - {path: test/unit/media_file/media_file_jpg_test.rb, why: *upstream}
+  - {path: test/unit/media_file/media_file_webm_test.rb, why: *upstream}
+  - {path: test/unit/moderation_report_test.rb, why: *upstream}
+  - {path: test/unit/note_test.rb, why: *upstream}
+  - {path: test/unit/pool_test.rb, why: *upstream}
+  - {path: test/unit/post_appeal_test.rb, why: *upstream}
+  - {path: test/unit/post_disapproval_test.rb, why: *upstream}
+  - {path: test/unit/post_flag_test.rb, why: *upstream}
+  - {path: test/unit/post_test.rb, why: *upstream}
+  - {path: test/unit/saved_search_test.rb, why: *upstream}
+  - {path: test/unit/source_url_test.rb, why: *upstream}
+  - {path: test/unit/tag_normalizer_test.rb, why: *upstream}
+  - {path: test/unit/tag_test.rb, why: *upstream}
+  - {path: test/unit/upload_test.rb, why: *upstream}
+  - {path: test/unit/user_feedback_test.rb, why: *upstream}
+  - {path: test/unit/user_test.rb, why: *upstream}
+  - {path: test/unit/wiki_page_test.rb, why: *upstream}

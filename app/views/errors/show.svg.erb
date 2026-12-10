@@ -15,7 +15,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320"
        preserveAspectRatio="xMidYMid meet" role="img"
        aria-label="<%= @art.code %> <%= @art.title %>. <%= @art.body %>">
-    <title><%= @art.code %> — <%= @art.title %></title>
+    <title><%= "#{@art.code} \u2014 #{@art.title}" %></title>
 
     <rect width="320" height="320" fill="<%= ErrorArt::SURFACE %>"/>
     <rect x="0.5" y="0.5" width="319" height="319" fill="none" stroke="<%= ErrorArt::LINE %>" stroke-width="1" rx="10"/>
@@ -37,7 +37,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 <%= height %>" width="640" height="<%= height %>"
        preserveAspectRatio="xMidYMid meet" role="img"
        aria-label="<%= @art.code %> <%= @art.title %>. <%= @art.body %>">
-    <title><%= @art.code %> — <%= @art.title %></title>
+    <title><%= "#{@art.code} \u2014 #{@art.title}" %></title>
 
     <rect width="640" height="<%= height %>" fill="<%= ErrorArt::SURFACE %>"/>
     <rect x="0.5" y="0.5" width="639" height="<%= height - 1 %>" fill="none" stroke="<%= ErrorArt::LINE %>" stroke-width="1" rx="10"/>
