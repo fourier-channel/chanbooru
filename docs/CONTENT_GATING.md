@@ -99,7 +99,7 @@ no linked board account yet counts as a new one.
 |---|---|
 | Robot | anything that is not a browser (a script, crawler, scraper or monitor) holding no session |
 | Signed out | no account session, no API key and no Matrix sign-in |
-| Restricted | level 10, an account staff have lowered |
+| Restricted | level 10, where every new account starts |
 | Member | level 20 |
 | Tester+ | levels 30 to 37: Tester (level 30), Platinum, Builder, Contributor, Approver |
 | Moderator | level 40 |
@@ -117,10 +117,8 @@ refused before any account is created. Using the code and creating the
 account happen as a single step, so a code cannot be used up by a signup
 that then fails. Matrix registration on 41chan works the same way.
 
-From the booru deploy after 2026-12-09, every new account starts at
-**Member**: an invite-code signup, the account made for a new Matrix user, and a signup
-that looks suspicious (a recently used address or a proxy) alike. Staff may
-lower an account to Restricted.
+A new account starts at **Restricted**, and staff raise it to Member (gate
+2).
 
 This gate is about who exists, not what they see, so it is not on the path
 above: every viewer there has got past it, or holds no account.
@@ -129,7 +127,7 @@ above: every viewer there has got past it, or holds no account.
 
 |  | can register |
 |---|---|
-| holds a valid, unused, unexpired code | yes, as Member |
+| holds a valid, unused, unexpired code | yes, as Restricted |
 | holds no code, or a used, expired or revoked one | no |
 
 ## 1. Sensitive tags: a property of the post
