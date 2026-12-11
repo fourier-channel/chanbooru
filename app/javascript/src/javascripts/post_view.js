@@ -85,6 +85,35 @@ export function cellView(view) {
   return p && { "--cv-translate": `${p.x}cqw ${p.y}cqh`, "--cv-scale": `${p.across} ${p.down}` };
 }
 
+// Past this ratio either way (w:h or h:w) a picture is EXTREME: a thumbnail's
+// crop of it shows a sliver, and a focus cut to its shape is a sliver too.
+export const EXTREME = 3;
+
+// How a hero band cell draws its picture (coordinator #1110, 2026-12-11):
+//   framed  the creator's framing, at every rank, the focus included; it was
+//           dropped in the focus, so the first framed post of a band showed
+//           unframed for a whole hold after every load and the framing read
+//           as not saved. Cover, so the crop is the one they fitted.
+//   fill    an unframed EXTREME picture, at every rank: drawn whole, on a
+//           blurred fill of itself, instead of a centred sliver.
+//   else    a thumbnail's cover crop, and the whole picture in the focus.
+//
+// @param slide [Object] w, h and view (null or absent for none)
+export function cellFit({ w, h, view }, { focus }) {
+  if (view && !isIdentity(view)) { return { fit: "cover", framed: true, fill: false }; }
+  const r = w > 0 && h > 0 ? w / h : 0;
+  if (r && (r >= EXTREME || r <= 1 / EXTREME)) { return { fit: "contain", framed: false, fill: true }; }
+  return { fit: focus ? "contain" : "cover", framed: false, fill: false };
+}
+
+// The focus box's w/h for a picture of ratio `r`: its own shape, down to 1:3.
+// A taller picture is drawn whole inside that box on its fill, not as a
+// column a few dozen pixels wide. A wide one is held by the belt's own cap
+// on the focus width (modulation_landing_component.js cellWidth).
+export function focusRatio(r) {
+  return r > 0 ? Math.max(r, 1 / EXTREME) : r;
+}
+
 // The --cg-view variable a banner, ground or miniband image composes.
 export function style(view) {
   const t = transform(view);

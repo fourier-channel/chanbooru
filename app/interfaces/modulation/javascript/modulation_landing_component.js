@@ -2,7 +2,7 @@ import Notice from "../../../javascript/src/javascripts/notice";
 import { WHEEL_IDLE, wheelStep } from "../../../javascript/src/javascripts/fourier_wheel_step";
 import CreatorLamps from "../../../javascript/src/javascripts/creator_lamps";
 import { setWheelToggle, saveWheelSetting } from "../../../javascript/src/javascripts/wheel_toggle";
-import { cellView } from "../../../javascript/src/javascripts/post_view";
+import { cellView, cellFit, focusRatio } from "../../../javascript/src/javascripts/post_view";
 
 // The landing carousel, built on the post view's stage.
 //
@@ -384,11 +384,24 @@ function initLanding(root) {
 
     if (slide.src && !failed.has(String(slide.id))) { clip.appendChild(mediaEl(slide)); } else { cell.classList.add("is-failed"); }
 
+    // An unframed EXTREME picture (past 3:1 either way, post_view.js
+    // cellFit) is drawn whole at every rank, on a blurred fill of itself
+    // behind it (coordinator #1110). The fill is a background, not an <img>:
+    // the flight and the error card both take the clip's first <img> for the
+    // picture. Its blur is a plain filter, drawn once, never a backdrop.
+    if (clip.firstChild && cellFit(slide, { focus: false }).fill) {
+      cell.classList.add("is-whole");
+      const fill = piece("mod-cell-fill");
+      fill.setAttribute("aria-hidden", "true");
+      fill.style.backgroundImage = `url("${String(slide.thumb || slide.src).replace(/["\\]/g, "\\$&")}")`;
+      clip.prepend(fill);
+    }
+
     // A creator's framing of the picture in their hero band's thumbnails
     // (CreatorGalleryLayout#draw, operator 2026-11-07). Vars on the cell,
     // because landing and flight rewrite the picture's own style; the
-    // stylesheet draws them on every rank but the focus, which shows the
-    // whole picture.
+    // stylesheet draws them at every rank, the focus included (#1110: a
+    // focus drawn unframed made the framing look unsaved).
     const view = cellView(slide.view);
     if (view) {
       cell.classList.add("has-view");
@@ -574,7 +587,9 @@ function initLanding(root) {
     // reader is served the thumbnail-sized card on the one cell that exists to
     // be read. So a failed cell takes the CARD's shape instead. The box should
     // fit what it actually contains, and what it contains is a sentence.
-    let ratio = slide.w > 0 && slide.h > 0 ? slide.w / slide.h : 0;
+    // A picture taller than 1:3 gets a 1:3 box and is drawn whole inside it
+    // (focusRatio), not a column a few dozen pixels wide.
+    let ratio = slide.w > 0 && slide.h > 0 ? focusRatio(slide.w / slide.h) : 0;
     if (failed.has(String(slide.id))) { ratio = CARD_RATIO; }
     if (slide.kind === "blog") { ratio = BLOG_RATIO; }
     if (!ratio) { return h * THUMB_RATIO; }
@@ -1028,10 +1043,11 @@ function initLanding(root) {
       // object-fit chooses the same rectangle at rest; it just cannot be moved.
       const media = clip.querySelector(":scope > img, :scope > video");
       if (media) {
-        // Cover, except under the microscope. An error card too: the skin's
-        // contain rule for it is outweighed by the belt's own, so a thumbnail's
-        // card is cropped like any other picture.
-        const cover = media.classList.contains("mod-blog-cover") || !to.focus;
+        // Cover, except under the microscope, or for an EXTREME picture drawn
+        // whole (cellFit); a framed one is cover everywhere. An error card
+        // too: the skin's contain rule for it is outweighed by the belt's own,
+        // so a thumbnail's card is cropped like any other picture.
+        const cover = media.classList.contains("mod-blog-cover") || cellFit(cell.slide, { focus: to.focus }).fit === "cover";
         let fitted = null;
         let framed = null;
         let fittedR = 0;

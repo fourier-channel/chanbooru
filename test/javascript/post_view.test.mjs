@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
-import { LIMITS, IDENTITY, clamp, isIdentity, transform, style, cellView, pictureStyle, toBox, fromBox, move, scaleBy, resize, HANDLES } from "../../app/javascript/src/javascripts/post_view.js";
+import { LIMITS, IDENTITY, EXTREME, clamp, isIdentity, transform, style, cellView, cellFit, focusRatio, pictureStyle, toBox, fromBox, move, scaleBy, resize, HANDLES } from "../../app/javascript/src/javascripts/post_view.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/files/post_views.json", import.meta.url), "utf8"));
 const view = (over = {}) => ({ ...IDENTITY, ...over });
@@ -45,6 +45,47 @@ test("every shared view is a hero band cell's vars, the transform's own numbers"
   assert.deepEqual(wrong, []);
   assert.deepEqual(cellView(view({ x: 125, y: -40, scale: 1500, stretch: 800, flip_h: true })), { "--cv-translate": "12.5cqw -4cqh", "--cv-scale": "-1.2 1.5" });
   assert.equal(cellView(undefined), null);
+});
+
+// How a hero band cell draws its picture (coordinator #1110, 2026-12-11).
+// The creator's framing was dropped whenever the post was the focus, so the
+// first framed post of a band showed unframed for a whole hold after every
+// load: the framing is drawn at every rank now, the focus included.
+test("a creator's framing is drawn at every rank, the focus included", () => {
+  const framed = { w: 3072, h: 3072, view: view({ x: 45, y: 528, scale: 2223 }) };
+  assert.deepEqual(cellFit(framed, { focus: true }), { fit: "cover", framed: true, fill: false });
+  assert.deepEqual(cellFit(framed, { focus: false }), { fit: "cover", framed: true, fill: false });
+  // An ultrawide one the creator framed is theirs too: no fill, their crop.
+  assert.deepEqual(cellFit({ ...framed, w: 6000, h: 1000 }, { focus: false }), { fit: "cover", framed: true, fill: false });
+});
+
+test("an unframed picture is cropped as a thumbnail and whole in the focus", () => {
+  [[2592, 3456], [2936, 2016], [1000, 2999], [2999, 1000]].forEach(([w, h]) => {
+    assert.deepEqual(cellFit({ w, h, view: null }, { focus: false }), { fit: "cover", framed: false, fill: false }, `${w}x${h}`);
+    assert.deepEqual(cellFit({ w, h, view: null }, { focus: true }), { fit: "contain", framed: false, fill: false }, `${w}x${h}`);
+  });
+  // An identity view is no framing; a picture with no size is drawn as before.
+  assert.deepEqual(cellFit({ w: 800, h: 1000, view: IDENTITY }, { focus: false }), { fit: "cover", framed: false, fill: false });
+  assert.deepEqual(cellFit({ w: 0, h: 0 }, { focus: true }), { fit: "contain", framed: false, fill: false });
+});
+
+test("past 3:1 either way an unframed picture is drawn whole on a fill of itself, at every rank", () => {
+  [[3000, 1000], [8000, 1000], [1000, 3000], [1000, 9000]].forEach(([w, h]) => {
+    [true, false].forEach((focus) => {
+      assert.deepEqual(cellFit({ w, h, view: null }, { focus }), { fit: "contain", framed: false, fill: true }, `${w}x${h} focus=${focus}`);
+    });
+  });
+  assert.equal(EXTREME, 3);
+});
+
+test("the focus box keeps a picture's own shape down to 1:3, and no narrower", () => {
+  assert.equal(focusRatio(2592 / 3456), 2592 / 3456);
+  assert.equal(focusRatio(2), 2);
+  assert.equal(focusRatio(1 / 3), 1 / 3);
+  assert.equal(focusRatio(1 / 9), 1 / 3);
+  // Wide pictures are held by the belt's width cap, not here.
+  assert.equal(focusRatio(8), 8);
+  assert.equal(focusRatio(0), 0);
 });
 
 test("a picture with no view key is drawn as one with none", () => {

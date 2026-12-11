@@ -749,3 +749,21 @@ body[data-preset="modulation"] img.error-card {
   background: var(--mod-surface);
   border-radius: var(--mod-radius-sm);
 }
+
+/* An unframed EXTREME picture on the hero band, past 3:1 either way
+   (post_view.js cellFit; coordinator #1110): drawn whole at every rank, on a
+   blurred fill of itself that modulation_landing_component.js puts behind
+   it. The fill is a plain filter on a still layer, drawn once: nothing about
+   it runs at idle, and it is never a backdrop-filter. */
+body[data-preset="modulation"] .modland-ride .mod-cell {
+  &.is-whole .mod-image { position: relative; object-fit: contain; }
+
+  .mod-cell-fill {
+    position: absolute;
+    inset: -12%;
+    background: center / cover no-repeat;
+    filter: blur(14px) brightness(0.8);
+  }
+
+  &.is-failed .mod-cell-fill { display: none; }
+}
