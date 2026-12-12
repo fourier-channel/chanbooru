@@ -113,6 +113,8 @@ function bootStatic(grid, gallery) {
 }
 
 function bootWindow(grid, gallery) {
+  // The posts panel, the page's one scroll container (coordinator #1138).
+  const panel = gallery.querySelector(".modgal-panel");
   const config = JSON.parse(grid.dataset.window);
   const version = grid.dataset.windowV;
   const kind = grid.dataset.windowKind;
@@ -442,11 +444,11 @@ function bootWindow(grid, gallery) {
         setAddress(how);
         // The pager and the keys set a new top left: put it in view. The
         // pager sits under the grid, so on a phone or in a short panel the
-        // box would otherwise land above the screen, or under the sticky
-        // search (the grid's scroll-margin-top clears it). The wheel steps
-        // only with the grid's edge in view and is left alone.
-        const dock = gallery.querySelector(".modgal-top")?.getBoundingClientRect().bottom ?? 0;
-        if (grid.getBoundingClientRect().top < dock - 1) { grid.scrollIntoView({ block: "start", behavior: "instant" }); }
+        // box would otherwise start above the posts panel's top edge. Only
+        // the panel scrolls (coordinator #1138), so only the panel is moved.
+        // The wheel steps only with the grid's edge in view and is left alone.
+        const above = grid.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+        if (above < -1) { panel.scrollBy({ top: above, behavior: "instant" }); }
       }
       releaseHeight();
     } else if (answer === "fetch") {
@@ -531,7 +533,6 @@ function bootWindow(grid, gallery) {
   // the step writes anything, so no layout is forced. A step during a glide
   // cancels it and starts its own; reduced motion has none.
   let glides = [];
-  const searchDock = gallery.querySelector(".modgal-top");
   function pitchOf() {
     const card = grid.querySelector(".modgal-card:not(.is-off):not(.blacklisted-hidden)");
     if (!card) { return 0; }
@@ -554,14 +555,14 @@ function bootWindow(grid, gallery) {
 
   // THE WHEEL (Developer, 2026-12-02: the hero band's toggle on every
   // surface where the wheel moves a strip). Off -- the default -- there is
-  // NO listener: the wheel is the page's, and the browser never waits on
-  // this script before a scroll. On, the wheel steps a row per notch
-  // (Technetium's rule, fourier_wheel_step.js) once the grid's edge in that
-  // direction is in view below the sticky search; until then the page
-  // scrolls to it. With the edge in view the grid OWNS the wheel: at the
-  // end of the results it stops there and the page does not take over and
-  // slide the header away. Going back at the start of the results, the page
-  // scrolls up to the tags above the grid. A touch screen has the pager.
+  // NO listener: the wheel scrolls the posts panel, and the browser never
+  // waits on this script before a scroll. On, the wheel steps a row per
+  // notch (Technetium's rule, fourier_wheel_step.js) once the grid's edge in
+  // that direction is in view in the posts panel; until then the panel
+  // scrolls to it. With the edge in view the grid OWNS the wheel: at the end
+  // of the results it stops there. Going back at the start of the results,
+  // the panel scrolls up to the tags above the grid. A touch screen has the
+  // pager.
   function onWheel(event) {
     // Ctrl+wheel and a trackpad pinch (a ctrlKey wheel) are the browser's
     // zoom; Cmd and Alt are the system's. None of them steps the box.
@@ -570,9 +571,9 @@ function bootWindow(grid, gallery) {
     wheelState = r.state;
     if (!r.step) { if (wheelOwned) { event.preventDefault(); } return; }
     const rect = grid.getBoundingClientRect();
-    const dock = searchDock ? searchDock.getBoundingClientRect().bottom : 0;
+    const room = panel.getBoundingClientRect();
     const forward = r.step > 0;
-    const edge = forward ? rect.bottom <= window.innerHeight + 1 : rect.top >= dock - 1;
+    const edge = forward ? rect.bottom <= room.bottom + 1 : rect.top >= room.top - 1;
     if (!edge) { wheelOwned = false; return; }
     event.preventDefault();
     wheelOwned = true;
@@ -581,10 +582,10 @@ function bootWindow(grid, gallery) {
     const before = model.anchorId;
     model.beginAction();
     const answer = model.move(forward ? "rowNext" : "rowPrev", columns());
-    if (answer === "start" && window.scrollY > 0) {
-      // Back past the first row: the page has the tags above, so it scrolls.
+    if (answer === "start" && panel.scrollTop > 0) {
+      // Back past the first row: the panel has the tags above, so it scrolls.
       wheelOwned = false;
-      window.scrollBy({ top: -Math.min(window.scrollY, window.innerHeight / 3), behavior: "smooth" });
+      panel.scrollBy({ top: -Math.min(panel.scrollTop, panel.clientHeight / 3), behavior: "smooth" });
       return;
     }
     if (answer === "moved" && model.anchorId === before) { return; }
@@ -635,28 +636,23 @@ function bootWindow(grid, gallery) {
   });
 }
 
-// The sticky header's and search's heights, for the stylesheet: where the
-// search sticks (--modgal-stick) and the room the grid's box is fitted to
-// (--modgal-top-h). Read from ResizeObserver entries, which carry the sizes
-// already laid out, so this forces no layout of its own and runs only when
-// either box changes size (the burger opening, the boards wrapping).
-function stick(gallery) {
-  const head = document.querySelector("#top.modnav");
-  const top = gallery.querySelector(".modgal-top");
-  if (!head || !top || !window.ResizeObserver) { return; }
-  const names = new Map([[head, "--modgal-stick"], [top, "--modgal-top-h"]]);
-  const watch = new ResizeObserver((entries) => {
-    entries.forEach((e) => {
-      const h = e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height;
-      gallery.style.setProperty(names.get(e.target), `${Math.round(h)}px`);
-    });
-  });
-  names.forEach((_, el) => watch.observe(el, { box: "border-box" }));
+// THE PANEL TAKES THE SCROLL KEYS (coordinator #1138). The page never
+// scrolls, so a scroll key pressed with nothing focused would scroll
+// nothing: the posts panel takes focus first (tabindex="-1", no scroll of
+// its own) and the browser's own scrolling acts on it.
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+function keysToPanel(gallery) {
+  const panel = gallery.querySelector(".modgal-panel");
+  if (!panel) { return; }
+  document.addEventListener("keydown", (e) => {
+    if (e.target !== document.body || e.ctrlKey || e.metaKey || e.altKey || !SCROLL_KEYS.has(e.key)) { return; }
+    panel.focus({ preventScroll: true });
+  }, true);
 }
 
 function boot() {
   const shell = document.querySelector(".modgal");
-  if (shell && !shell.dataset.stuck) { shell.dataset.stuck = "1"; stick(shell); }
+  if (shell && !shell.dataset.keyed) { shell.dataset.keyed = "1"; keysToPanel(shell); }
   const grid = document.querySelector(".modgal-grid");
   if (!grid || grid.dataset.windowBooted) { return; }
   grid.dataset.windowBooted = "1";

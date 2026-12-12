@@ -7,9 +7,10 @@
       one per page, so the cards below are filtered without a box here. %>
 
   <%# THE SEARCH STAYS IN VIEW (Developer, 2026-12-02: "browsing never needs
-      to scroll out of view of the headers and search options"): the search,
-      sort and boards ride under the sticky site header, and the grid below
-      is sized to the room they leave (gallery_window.js, the stylesheet). %>
+      to scroll out of view of the headers and search options"). Since
+      coordinator #1138 (2026-12-12) the page itself never scrolls: the
+      header, this block and the footer hold still, and .modgal-panel under
+      it is the one scroll container (the stylesheet). %>
   <div class="modgal-top">
   <% if searchable? %>
   <%# Primary control: tag search ("sort by via tag search"). %>
@@ -34,6 +35,17 @@
     <button class="modgal-search-go" type="submit">Search</button>
   </form>
 
+  <% else %>
+    <%# Signed out, the search box, sort and board filter would all be
+        refused (MembersOnly): one line saying how to sign in instead. %>
+    <p class="modgal-signin">Searching is for registered viewers: <%= link_to "sign in", routes.login_path(url: request.fullpath) %> through <span class="modgal-signin-ui">"Manage Session"</span>, <span class="modgal-signin-ui">"Booru: Log In"</span>.</p>
+  <% end %>
+
+  <%# One row under the search: the board filter at its left, as wide as its
+      entries, and the posts' switches at its right, under the Search button
+      (coordinator #1138). %>
+  <div class="modgal-bar">
+  <% if searchable? %>
   <%# Board filter: where a post came from, which on this site lives in the
       source rather than in any tag. Four segments, each a toggle -- clicking
       the one already in force clears it, so "everything" is reachable without
@@ -45,12 +57,34 @@
                   "aria-current": (board_active?(board) ? "true" : nil) %>
     <% end %>
   </nav>
-  <% else %>
-    <%# Signed out, the search box, sort and board filter would all be
-        refused (MembersOnly): one line saying how to sign in instead. %>
-    <p class="modgal-signin">Searching is for registered viewers: <%= link_to "sign in", routes.login_path(url: request.fullpath) %> through <span class="modgal-signin-ui">"Manage Session"</span>, <span class="modgal-signin-ui">"Booru: Log In"</span>.</p>
+  <% end %>
+  <% if posts.any? %>
+    <div class="modgal-switches">
+      <%# The tag pop (coordinator #1138): on, a post's tags open when the
+          pointer rests on its card (modulation_gallery_tagpop.js); off, the
+          default, nothing opens. ModulationSetting.tag_pop. %>
+      <button type="button" class="modland-wheel-toggle modgal-tagpop-toggle" data-act="grid-tagpop" role="switch"
+              aria-checked="<%= tag_pop? %>" aria-label="Show a post's tags on hover"
+              title="<%= tag_pop? ? "Tags on hover: on. Press to turn off" : "Tags on hover: off. Press to turn on" %>">
+        <svg class="modgal-tagpop-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path class="modgal-tagpop-body" d="M2 2.5h5.5l6.5 6.5-5 5-6.5-6.5z" />
+          <circle class="modgal-tagpop-hole" cx="5.25" cy="5.75" r="1.1" />
+        </svg>
+      </button>
+      <%# The wheel toggle, the hero band's (modulation/_wheel_toggle): off,
+          the wheel scrolls the posts; on, it steps the grid a row per notch.
+          Only where the window can step. %>
+      <% if windowing? %>
+        <%= render "modulation/wheel_toggle", wheel: wheel_scroll?, label: "Step the posts with the mouse wheel", target: "the posts", act: "grid-wheel" %>
+      <% end %>
+    </div>
   <% end %>
   </div>
+  </div>
+
+  <%# THE POSTS PANEL, the page's one scroll container (coordinator #1138):
+      everything under the search scrolls here, and nothing above it moves. %>
+  <div class="modgal-panel" tabindex="-1">
 
   <%# Facet tags for this search, in the post view's colour language -- here the
       grouping dimension is tag category. Unitag = one colour-coded frame;
@@ -155,12 +189,6 @@
       href is disabled; the window enables it when there is somewhere to go.
       The keys are the numbered paginator's (a/left, d/right). %>
   <nav class="modgal-pager" aria-label="Results">
-    <%# The wheel toggle, the hero band's (modulation/_wheel_toggle): off, the
-        wheel scrolls the page; on, it steps the grid a row per notch. Only
-        where the window can step. %>
-    <% if windowing? && posts.any? %>
-      <%= render "modulation/wheel_toggle", wheel: wheel_scroll?, label: "Step the posts with the mouse wheel", target: "the posts", act: "grid-wheel" %>
-    <% end %>
     <a class="modgal-page" rel="prev" data-window-go="prev" data-shortcut="a left" <%= tag.attributes(href: prev_href, "aria-disabled": prev_href.nil?.to_s) %>>&lsaquo; prev</a>
     <span class="modgal-page-cur">
       <% if post_count %><span class="modgal-page-count"><%= number_with_delimiter(post_count) %> posts in this search</span><% if count_note %><span class="modgal-page-note modgal-count-note"><%= count_note %></span><% end %><% end %>
@@ -172,4 +200,5 @@
       line arriving or leaving moves nothing (no-forced-reflow). Focusable by
       script only: a note's button that removes itself hands focus here. %>
   <p class="modgal-window-status" role="status" tabindex="-1"><%= pager_note %></p>
+  </div>
 </section>

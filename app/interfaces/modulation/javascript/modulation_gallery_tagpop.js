@@ -2,15 +2,37 @@
 // tag panel pops up beside it, grouped and coloured by category. Auto-loaded
 // by the src/javascripts require.context glob; boots only where the grid is.
 //
+// A SWITCH, OFF BY DEFAULT (coordinator #1138, Developer 2026-12-12): the
+// "Tags on hover" button beside the wheel's. Off, there is no listener on
+// the grid at all; on, the panel opens as before. The choice is the viewer's
+// ModulationSetting.tag_pop, saved like every Modulation view choice.
+//
 // Display comes from data-tags INTERSECTED with the server's category map
 // (data-tag-categories on the grid). The map is the display gate: a tag the
 // server left out of it -- a banished name -- is matching data for the
 // blacklist and nothing else, so the client skips it rather than defaulting
 // it into view.
 import { isHype } from "./modulation_hype";
+import Notice from "../../../javascript/src/javascripts/notice";
 
 const ORDER = ["artist", "copyright", "character", "general", "meta"];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Remember the choice server-side, through the endpoint every Modulation view
+// choice uses. The page keeps the choice either way; a failed save says it
+// will not survive a reload.
+function saveTagPop(on) {
+  return fetch("/modulation/settings", {
+    method: "PATCH",
+    headers: { "X-CSRF-Token": (document.querySelector('meta[name="csrf-token"]') || {}).content || "", "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ tag_pop: on }),
+  }).then((r) => {
+    if (!r.ok) { throw new Error(`HTTP ${r.status}`); }
+  }).catch(() => {
+    Notice.error("Could not save the tags on hover setting; it will not be remembered. Reload the page and set it again.");
+  });
+}
 
 function boot() {
   const grid = document.querySelector(".modgal-grid[data-tag-categories]");
@@ -174,7 +196,7 @@ function boot() {
     pop.hidden = true;
   }
 
-  grid.addEventListener("mouseover", (e) => {
+  function onOver(e) {
     const card = e.target.closest(".modgal-card");
     if (!card || card === current) {
       return;
@@ -186,19 +208,42 @@ function boot() {
     stopMeter();
     pop.hidden = true;
     startMeter(card);
-  });
+  }
 
-  grid.addEventListener("mouseout", (e) => {
+  function onOut(e) {
     const card = e.target.closest(".modgal-card");
     if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) {
       return;
     }
     hide();
-  });
+  }
 
-  window.addEventListener("scroll", hide, { passive: true });
+  function arm() {
+    grid.addEventListener("mouseover", onOver);
+    grid.addEventListener("mouseout", onOut);
+  }
+
+  function disarm() {
+    grid.removeEventListener("mouseover", onOver);
+    grid.removeEventListener("mouseout", onOut);
+    hide();
+  }
+
+  // Any scroll moves the card from under the panel: the posts panel is the
+  // page's scroll container, so the listener is on the document, capturing.
+  document.addEventListener("scroll", hide, { capture: true, passive: true });
   // The window moved the box: the card under the panel may have left it.
   grid.addEventListener("modgal:window-change", hide);
+
+  const toggle = document.querySelector('.modgal [data-act="grid-tagpop"]');
+  if (toggle?.getAttribute("aria-checked") === "true") { arm(); }
+  toggle?.addEventListener("click", () => {
+    const on = toggle.getAttribute("aria-checked") !== "true";
+    toggle.setAttribute("aria-checked", String(on));
+    toggle.title = on ? "Tags on hover: on. Press to turn off" : "Tags on hover: off. Press to turn on";
+    if (on) { arm(); } else { disarm(); }
+    saveTagPop(on);
+  });
 }
 
 $(document).ready(boot);

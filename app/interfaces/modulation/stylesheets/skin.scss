@@ -103,6 +103,31 @@ body[data-preset="modulation"] {
      would double it. */
   #page:has(.modgal, .modulation, .modland, .modcreator) { padding-inline: 0; }
 
+  /* THE POSTS PAGE HOLDS STILL (coordinator #1138, Developer 2026-12-12;
+     first asked 2026-12-02: "browsing never needs to scroll out of view of
+     the headers and search options"). The body is the screen's height and
+     clips: the header, the gallery's search block and the footer hold
+     still, and the gallery's posts panel (.modgal-panel) is the one scroll
+     container. Every box from #page down to the gallery is a column that
+     takes the room left (flex 1 1 0, min-height 0, so a long panel cannot
+     push them taller). The body's overflow reaches the viewport, so the
+     window has no scrollbar to show or hide, and nothing reflows when one
+     would. */
+  &:has(.modgal) {
+    height: 100dvh;
+    overflow: hidden;
+
+    #page, #page :has(.modgal) {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    /* The gallery's search block opens its own room under the header. */
+    #page { margin-top: 0; padding-bottom: 0; }
+  }
+
   /* THE TOP OF THE FRAME. #page has no top padding: every drawn page opens
      its own room (.mod-ui and .modgal-search 1rem, .modland its band, the
      sign-in card, the signup-closed card and the error page their own
@@ -671,6 +696,13 @@ body[data-preset="modulation"] {
 
       &:hover { color: var(--link-color); }
     }
+  }
+
+  /* Under the posts panel the footer stays on screen: one quiet line. */
+  &:has(.modgal) #page-footer {
+    flex: none;
+    margin-top: 0;
+    padding-block: 0.4rem;
   }
 }
 

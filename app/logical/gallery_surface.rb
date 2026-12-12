@@ -134,6 +134,12 @@ class GallerySurface
     settings["wheel_scroll"].to_s.truthy?
   end
 
+  # The tag pop's state (ModulationSetting.tag_pop): on, a post's tags open
+  # when the pointer rests on its card; off, the default, nothing opens.
+  def tag_pop?
+    settings["tag_pop"].to_s.truthy?
+  end
+
   def initial_view
     ModulationSetting::GALLERY_VIEWS.include?(settings["gallery_view"]) ? settings["gallery_view"] : "unitag"
   end

@@ -39,7 +39,7 @@ class ModulationSetting < ApplicationRecord
   # always reloads after an auth action, so there is no preference to keep.
   # Dropped from the key list rather than defaulted to true, so a stored
   # `false` from before the ruling cannot come back and disable the reload.
-  PANEL_KEYS = %w[image_cap tags_expanded gallery_sort gallery_view gallery_show_deleted session_bar_open hero_band tuner_scan wheel_scroll creator_about_open creator_about_boxes tours tag_border].freeze
+  PANEL_KEYS = %w[image_cap tags_expanded gallery_sort gallery_view gallery_show_deleted session_bar_open hero_band tuner_scan wheel_scroll creator_about_open creator_about_boxes tours tag_border tag_pop].freeze
 
   SESSION_KEY = :modulation_settings
 
@@ -90,6 +90,10 @@ class ModulationSetting < ApplicationRecord
       # The tag pills' border: off is the soft tile, on the compact outline
       # (Developer, 2026-12-09; look from #611). Off until the viewer turns it on.
       "tag_border" => false,
+      # A post's tags opening when the pointer rests on its gallery card
+      # (coordinator #1138, Developer 2026-12-12): a switch beside the
+      # wheel's, off until the viewer turns it on.
+      "tag_pop" => false,
     }
   end
 
@@ -128,6 +132,7 @@ class ModulationSetting < ApplicationRecord
     clean["wheel_scroll"] = changes["wheel_scroll"].to_s.truthy? unless changes["wheel_scroll"].nil?
     clean["creator_about_open"] = changes["creator_about_open"].to_s.truthy? unless changes["creator_about_open"].nil?
     clean["tag_border"] = changes["tag_border"].to_s.truthy? unless changes["tag_border"].nil?
+    clean["tag_pop"] = changes["tag_pop"].to_s.truthy? unless changes["tag_pop"].nil?
     # The Tuner's Scan: NULL is no opinion (on, unless the viewer's system asks for reduced motion).
     unless changes["tuner_scan"].nil?
       scan = changes["tuner_scan"].to_s

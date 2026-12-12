@@ -18,7 +18,7 @@ class ModulationGalleryComponent < ApplicationComponent
 
   delegate :boards, :board_active?, :board_href, :searchable?, :tag_href, :active_sort, :initial_view,
            :posts, :query_string, :tag_groups, :unitag_list, :any_tags?, :excerpt, :excerpt_owner,
-           :truncated?, :post_count, :count_note, :windowing?, :wheel_scroll?, :window_kind, :next_href, :prev_href, :pager_note,
+           :truncated?, :post_count, :count_note, :windowing?, :wheel_scroll?, :tag_pop?, :window_kind, :next_href, :prev_href, :pager_note,
            to: :surface
 
   def initialize(surface:)

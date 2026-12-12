@@ -54,22 +54,73 @@ class ModulationGalleryComponentTest < ViewComponent::TestCase
 
   # The wheel toggle (Developer, 2026-12-02): the hero band's control on the
   # posts grid, off until the viewer turns it on, one setting for every surface.
+  # Since coordinator #1138 (Developer, 2026-12-12) it sits at the top right
+  # of the posts, under the Search button, beside the tag pop's switch.
   context "the grid's wheel toggle" do
     should "leave the wheel to the page by default" do
       draw("gcomp")
-      assert_css(".modgal-pager > button.modland-wheel-toggle[data-act='grid-wheel'][role='switch'][aria-checked='false'][data-wheel-target='the posts']")
+      assert_css(".modgal-top .modgal-switches > button.modland-wheel-toggle[data-act='grid-wheel'][role='switch'][aria-checked='false'][data-wheel-target='the posts']")
+      assert_no_css(".modgal-pager .modland-wheel-toggle")
       assert_css(".modgal-top form", count: 1)
     end
 
     should "draw it on for a viewer who turned the wheel on anywhere" do
       ModulationSetting.create!(user: @member, wheel_scroll: true)
       draw("gcomp")
-      assert_css(".modgal-pager > button.modland-wheel-toggle[data-act='grid-wheel'][aria-checked='true'][title='Mouse wheel: scroll the page']")
+      assert_css(".modgal-switches > button.modland-wheel-toggle[data-act='grid-wheel'][aria-checked='true'][title='Mouse wheel: scroll the page']")
     end
 
     should "draw none where there are no posts to step" do
       draw("gcomp_nothing_here")
       assert_no_css(".modland-wheel-toggle")
+    end
+  end
+
+  # The tag pop (coordinator #1138, Developer 2026-12-12): the tags that open
+  # when the pointer rests on a card are a switch beside the wheel's, off
+  # until the viewer turns them on, remembered like every Modulation choice.
+  context "the tag pop's switch" do
+    should "be off by default, beside the wheel's, under the search" do
+      draw("gcomp")
+      assert_css(".modgal-top .modgal-switches > button.modgal-tagpop-toggle[data-act='grid-tagpop'][role='switch'][aria-checked='false']")
+      assert_css(".modgal-switches > button[data-act='grid-tagpop'] + button[data-act='grid-wheel']")
+    end
+
+    should "be on for a viewer who turned it on" do
+      ModulationSetting.create!(user: @member, tag_pop: true)
+      draw("gcomp")
+      assert_css(".modgal-switches > button[data-act='grid-tagpop'][aria-checked='true']")
+    end
+
+    should "be drawn for a signed-out viewer too, who has no search" do
+      draw("gcomp", user: User.anonymous)
+      assert_css(".modgal-top .modgal-switches > button[data-act='grid-tagpop']")
+    end
+
+    should "draw none where there are no posts" do
+      draw("gcomp_nothing_here")
+      assert_no_css(".modgal-tagpop-toggle")
+    end
+  end
+
+  # Only the posts panel scrolls (coordinator #1138): the search, the board
+  # filter and the switches stay above it; the tags, the grid and the pager
+  # are inside it.
+  context "the posts panel" do
+    should "hold the facets, the grid and the pager, and not the search" do
+      draw("gcomp")
+      assert_css(".modgal > .modgal-top + .modgal-panel")
+      assert_css(".modgal-panel .modgal-tags")
+      assert_css(".modgal-panel .modgal-grid")
+      assert_css(".modgal-panel .modgal-pager")
+      assert_css(".modgal-panel .modgal-window-status", visible: :all)
+      assert_no_css(".modgal-panel .modgal-search")
+      assert_no_css(".modgal-panel .modgal-switches")
+    end
+
+    should "set the board filter and the switches on one row under the search" do
+      draw("gcomp")
+      assert_css(".modgal-top > .modgal-search + .modgal-bar > nav.modgal-boards + .modgal-switches")
     end
   end
 

@@ -17,19 +17,8 @@
   #sidebar { display: none; }
   #content { max-width: none; }
 
-  // THE HEADER STAYS IN VIEW while the posts are browsed (Developer,
-  // 2026-12-02: "browsing never needs to scroll out of view of the headers
-  // and search options"). Sticky, not fixed: it keeps its place in the flow,
-  // so nothing below it moves (no-forced-reflow), and its blocklist and
-  // session strip open from it as before.
-  #top.modnav { position: sticky; top: 0; z-index: 30; }
-
-  // The reset (base/010_reset) pins html and body to height: 100%, so body
-  // ends one screen down. Sticky stops at its containing block's end, so on
-  // a phone, where the page scrolls rather than the fitted grid, the header
-  // left after one screen. Let this page's body grow with its posts.
-  height: auto;
-  min-height: 100%;
+  // The page around the gallery never scrolls: skin.scss, THE POSTS PAGE
+  // HOLDS STILL.
 }
 
 .modgal {
@@ -41,9 +30,12 @@
   --mod-col: var(--mod-page);
 
   box-sizing: border-box;
+  width: 100%;
   max-width: var(--mod-col);
   margin: 0 auto;
-  padding: 0 1rem 3rem;
+  padding: 0 1rem;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -51,21 +43,15 @@
 
   *, *::before, *::after { box-sizing: border-box; }
 
-  // THE SEARCH STAYS IN VIEW, under the sticky header: the search, sort and
-  // boards (or the sign-in line). --modgal-stick is the header's height and
-  // --modgal-top-h this block's, both written by gallery_window.js from a
-  // ResizeObserver (no layout read of its own). Opaque, the header's own
-  // surface, so a post scrolled under it never shows through. The negative
-  // margin takes back the column's gap above it, so its own padding is the
-  // room between the header and the search.
+  // THE SEARCH STAYS IN VIEW: the search, sort, boards and switches (or the
+  // sign-in line) sit above the posts panel, outside it, so they never
+  // scroll. Its own padding is the room between the header and the search
+  // (#page has no top margin on this page, skin.scss).
   .modgal-top {
-    position: sticky;
-    top: var(--modgal-stick, 0);
-    z-index: 20;
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    margin-top: -1rem;
     padding-block: 1rem 0.75rem;
     background: var(--mod-surface, var(--body-background-color));
 
@@ -160,14 +146,53 @@
     }
   }
 
+  // The row under the search: the board filter at its left and the posts'
+  // switches at its right, under the Search button (coordinator #1138).
+  .modgal-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .modgal-switches {
+    display: flex;
+    gap: 0.4rem;
+    margin-left: auto;
+  }
+
   // Board filter: one segmented control in the same language as the tag-view
-  // toggle above it, so the panel reads as one set of controls rather than two
+  // toggle, so the panel reads as one set of controls rather than two
   // unrelated widgets. Borders live on the segments, not between them, so the
-  // four parts share one outline and read as a single pill.
+  // four parts share one outline and read as a single pill. As wide as its
+  // entries (coordinator #1138): a flex item of the bar, never stretched.
   .modgal-boards {
-    display: inline-flex; margin: 0.55rem 0 0.1rem;
+    display: inline-flex;
+    flex: none;
     border: 1px solid var(--mod-line); border-radius: var(--mod-pill-radius);
     overflow: hidden;
+  }
+
+  // THE POSTS PANEL, the page's one scroll container (coordinator #1138):
+  // the facets, the subject, the grid, the pager and the window's status.
+  // It takes the room left under the search, and its size is the size the
+  // grid's box is fitted to (container-type: size, 100cqh below). The
+  // scrollbar's room is always kept, so one arriving moves nothing
+  // (no-forced-reflow); a scroll that reaches its end stays in it.
+  .modgal-panel {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    container-type: size;
+    padding-bottom: 1rem;
+
+    // It takes focus only to take the scroll keys (gallery_window.js); it is
+    // no control of its own, so it draws no ring.
+    &:focus { outline: none; }
   }
 
   .modgal-board {
@@ -272,18 +297,18 @@
 
   // THE BOX FITS THE ROOM LEFT (Developer, 2026-12-02): from 640px up the
   // grid is as wide as lets its whole box -- 20 square cards, 4 rows of 5 or
-  // 5 rows of 4 -- sit between the sticky search and the pager without the
-  // page scrolling, capped at the column. A short window gets smaller
-  // thumbnails, never a box cut off at the bottom. 4.5rem is the pager and
-  // its status line under the grid. Below 640px (two columns, a phone) the
-  // box is ten rows and the page scrolls as before.
+  // 5 rows of 4 -- sit in the posts panel with the pager under it, capped at
+  // the column. A short window gets smaller thumbnails, never a box cut off
+  // at the bottom. 100cqh is the panel's height; 5.5rem is the pager, its
+  // status line and the panel's bottom room. Below 640px (two columns, a
+  // phone) the box is ten rows and the panel scrolls through them.
   @media (width >= 640px) {
     .modgal-grid {
       --modgal-rows: 5;
       --modgal-cols: 4;
       --modgal-gap: 0.6rem;
 
-      width: min(100%, calc((100dvh - var(--modgal-stick, 0px) - var(--modgal-top-h, 0px) - 4.5rem - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
+      width: min(100%, calc((100cqh - 5.5rem - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
       align-self: center;
     }
   }
@@ -296,10 +321,6 @@
   // (gallery_window.js glide(), 170ms, finite) the grid clips them to its own
   // box, so the row coming in does not draw over the pager.
   .modgal-grid.is-gliding { overflow: clip; }
-
-  // A jump to the grid (the pager, the keys) lands it below the sticky
-  // header and search, not under them.
-  .modgal-grid { scroll-margin-top: calc(var(--modgal-stick, 0px) + var(--modgal-top-h, 0px)); }
 
   .modgal-empty-hint { display: block; color: var(--mod-ink-dim); margin-top: 0.35rem; }
 
@@ -366,17 +387,21 @@
     padding-top: 0.5rem;
   }
 
-  // The wheel toggle, the hero band's (modulation/_wheel_toggle.scss), at
-  // the pager's left end: under the grid's bottom-left corner, where the
-  // band keeps it, and out of the centred pager's flow so prev and next do
-  // not move.
+  // The switches' box: the wheel toggle's, the hero band's
+  // (modulation/_wheel_toggle.scss), for both. The tag pop's icon is a tag
+  // whose hole lights while it is on, as the wheel's notch does.
   @include mod-wheel-toggle;
 
-  .modgal-pager .modland-wheel-toggle {
-    position: absolute;
-    left: 0;
-    bottom: 0;
+  .modgal-tagpop-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.4;
+    stroke-linejoin: round;
   }
+
+  .modgal-tagpop-toggle[aria-checked="true"] .modgal-tagpop-hole { stroke: var(--orange-3); }
 
   .modgal-page {
     padding: 0.35rem 0.85rem; border-radius: var(--mod-radius);
