@@ -25,6 +25,7 @@ module Admin
       return reset_password if params[:reset_password].present?
       return update_perk(params.expect(perk: %i[key value expires_at revoke])) if params[:perk].present?
       return update_restricted_posts(params[:sees_restricted_posts]) if params.key?(:sees_restricted_posts)
+      return update_age_check(params[:age_check_pending]) if params.key?(:age_check_pending)
 
       @level = params.dig(:user, :level)
 
@@ -61,6 +62,15 @@ module Admin
       on = value.to_s.truthy?
       @user.set_sees_restricted_posts!(on, by: CurrentUser.user)
       redirect_to edit_admin_user_path(@user), notice: "sees_restricted_posts is #{on ? "on" : "off"}."
+    end
+
+    # The safe mode lock's hand lift (User#set_age_check_pending!;
+    # q-locked-staff (b)). An admin's alone, refused before anything is
+    # written, as the flag above.
+    def update_age_check(value)
+      on = value.to_s.truthy?
+      @user.set_age_check_pending!(on, by: CurrentUser.user)
+      redirect_to edit_admin_user_path(@user), notice: on ? "Safe mode is locked until the account is age-checked." : "The safe mode lock is lifted."
     end
 
     # GATE 1'S FLAG FOR MANY ACCOUNTS (coordinator #602), an admin's alone.

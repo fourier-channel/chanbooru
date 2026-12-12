@@ -203,6 +203,29 @@
       </div>
     <% end %>
 
+    <%# The safe mode lock of an account not yet age-checked
+        (users.age_check_pending). Until the age check exists an admin may
+        lift it by hand, or put it back (q-locked-staff (b);
+        Admin::UsersController#update_age_check refuses anyone else). %>
+    <% if CurrentUser.user.is_admin? %>
+      <h2 class="my-4">Safe mode lock</h2>
+
+      <div class="card-outlined p-2 flex items-center justify-between gap-4" id="user-safe-mode-lock">
+        <div class="space-y-1">
+          <div class="font-bold">Safe mode: <%= @user.age_check_pending? ? "locked until age-checked" : "not locked by the age check" %></div>
+          <div class="fineprint max-w-360px">
+            A new account browses in safe mode until it is age-checked. Until the age check is in place, you can lift the lock by hand once you are satisfied the person is an adult.
+            <% if @user.is_restricted? %>This account is Restricted, so its safe mode stays locked whichever way this is set.<% end %>
+          </div>
+        </div>
+
+        <%= form_tag admin_user_path(@user), method: :put do %>
+          <%= hidden_field_tag :age_check_pending, (@user.age_check_pending? ? "0" : "1"), id: nil %>
+          <%= submit_tag (@user.age_check_pending? ? "Lift the lock" : "Lock again"), class: "button-primary h-fit" %>
+        <% end %>
+      </div>
+    <% end %>
+
     <% if policy(@user).can_recover_account? %>
       <h2 class="my-4">Account recovery</h2>
 

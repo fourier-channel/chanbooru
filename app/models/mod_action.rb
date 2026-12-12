@@ -47,6 +47,8 @@ class ModAction < ApplicationRecord
     user_perk_revoke
     user_restricted_posts_set
     user_restricted_posts_clear
+    user_age_check_lift
+    user_age_check_lock
     tag_flag
     tag_flag_release
     tag_banish
@@ -210,6 +212,11 @@ class ModAction < ApplicationRecord
     # (Admin::UsersController#update_restricted_posts).
     user_restricted_posts_set: 1129,
     user_restricted_posts_clear: 1130,
+    # The safe mode lock of an account not yet age-checked
+    # (users.age_check_pending), lifted or put back by hand by an admin
+    # (Admin::UsersController#update_age_check; q-locked-staff (b)).
+    user_age_check_lift: 1131,
+    user_age_check_lock: 1132,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

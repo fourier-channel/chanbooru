@@ -719,9 +719,10 @@ class User < ApplicationRecord
 
     # Safe mode is on for this account whatever its own setting says: it is
     # Restricted (Developer, 2026-12-06), or not yet age-checked (2026-12-12,
-    # q-member-start-safe-mode). The lock holds at every rank, and only a
-    # passed age check clears age_check_pending; this is the one switch for
-    # q-locked-staff, should staff be allowed to lift it.
+    # q-member-start-safe-mode). The lock holds at every rank. Until the age
+    # check exists an admin may clear age_check_pending by hand
+    # (set_age_check_pending!; Developer, 2026-12-12, q-locked-staff (b));
+    # once it exists, only a passed check clears it.
     def safe_mode_locked?
       is_restricted? || age_check_pending?
     end
@@ -1169,6 +1170,19 @@ class User < ApplicationRecord
       update_columns(sees_restricted_posts: on, updated_at: Time.zone.now) # rubocop:disable Rails/SkipsModelValidations -- the flag alone; see above
       ModAction.log("#{on ? "set" : "cleared"} sees_restricted_posts for \"#{name}\":#{Routes.user_path(self)}",
                     on ? :user_restricted_posts_set : :user_restricted_posts_clear, subject: self, user: by)
+    end
+  end
+
+  # The safe mode lock's hand lift (q-locked-staff (b)): an admin clears
+  # age_check_pending, or puts it back, on the user's admin page; logged as an
+  # admin-only mod action. A Restricted account stays locked by its level.
+  def set_age_check_pending!(on, by:)
+    raise User::PrivilegeError, "Only an admin can lift or restore the safe mode lock." unless by.is_admin?
+
+    transaction do
+      update_columns(age_check_pending: on, updated_at: Time.zone.now) # rubocop:disable Rails/SkipsModelValidations -- the flag alone, as set_sees_restricted_posts!
+      ModAction.log("#{on ? "restored" : "lifted"} the safe mode lock for \"#{name}\":#{Routes.user_path(self)}",
+                    on ? :user_age_check_lock : :user_age_check_lift, subject: self, user: by)
     end
   end
 
