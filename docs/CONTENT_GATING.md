@@ -99,8 +99,8 @@ no linked board account yet counts as a new one.
 |---|---|
 | Robot | anything that is not a browser (a script, crawler, scraper or monitor) holding no session |
 | Signed out | no account session, no API key and no Matrix sign-in |
-| Restricted | level 10, where every new account starts |
-| Member | level 20 |
+| Restricted | level 10 |
+| Member | level 20, where every new account starts, locked in safe mode until it is age-checked |
 | Tester+ | levels 30 to 37: Tester (level 30), Platinum, Builder, Contributor, Approver |
 | Moderator | level 40 |
 | Admin | levels 50 and 60: Admin and Owner |
@@ -117,8 +117,9 @@ refused before any account is created. Using the code and creating the
 account happen as a single step, so a code cannot be used up by a signup
 that then fails. Matrix registration on 41chan works the same way.
 
-A new account starts at **Restricted**, and staff raise it to Member (gate
-2).
+A new account starts at **Member**, locked in safe mode until it is
+age-checked. Existing Members are unchanged, and an existing Restricted
+account stays Restricted until staff raise it (gate 2).
 
 This gate is about who exists, not what they see, so it is not on the path
 above: every viewer there has got past it, or holds no account.
@@ -127,7 +128,7 @@ above: every viewer there has got past it, or holds no account.
 
 |  | can register |
 |---|---|
-| holds a valid, unused, unexpired code | yes, as Restricted |
+| holds a valid, unused, unexpired code | yes, as a Member locked in safe mode until age-checked |
 | holds no code, or a used, expired or revoked one | no |
 
 ## 1. Sensitive tags: a property of the post
@@ -169,7 +170,8 @@ shows its first 20 posts, then "Sign in to see more!" over placeholders that
 carry no link, tag or address. The front page's showcase is the one
 exemption. A full account sees 200 per page everywhere.
 
-Raising a Restricted account to Member is a deliberate act by staff.
+A Restricted account reaches Member only by a deliberate act of staff. New
+accounts no longer start there.
 
 **Retired sections** are closed to everyone but the Owner. Comments, notes
 and the forum are not part of this site. The media and metadata sections
@@ -575,7 +577,8 @@ open page browses in safe mode for a signed-out visitor: only posts rated
 general (`rating:g`) are drawn, listed, opened or have their image loaded. A
 post rated sensitive, questionable or explicit is absent for them, as if
 hidden, wherever it would otherwise appear, a creator's gallery bands
-included. Signing in lifts it.
+included. Signing in lifts it, except for a Restricted account and an
+account not yet age-checked.
 
 A **published page** ([gate 11](#gate-11)) shows exactly what it showed
 before; this rule neither closes nor opens anything there. A Matrix reader
