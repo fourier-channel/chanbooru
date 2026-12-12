@@ -13,7 +13,7 @@ class ModulationPostFamilyComponentTest < ViewComponent::TestCase
   end
 
   def card_ids(strip_title)
-    page.find("section.modstrip", text: strip_title).all("a.modgal-card").map { |card| card["data-id"].to_i }
+    page.find("section.modstrip", text: strip_title).all("div.modgal-card").map { |card| card["data-id"].to_i }
   end
 
   setup do

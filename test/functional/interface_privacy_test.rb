@@ -23,7 +23,7 @@ class InterfacePrivacyTest < ActionDispatch::IntegrationTest
   include TagQuarantineTestHelper
 
   DECISIONS = InterfaceRecordingHelper::ROOT.join("decisions")
-  POST_ID = /\bid="post_(\d+)"|<a class="modgal-card[^"]*"[^>]*?\bdata-id="(\d+)"/
+  POST_ID = /\bid="post_(\d+)"|<div class="modgal-card[^"]*"[^>]*?\bdata-id="(\d+)"/
   # A post id a page carries as a place rather than a card: a gallery
   # card's data-key and an anchor= cursor in a pager href (PostNeighbors::
   # Seek's "<id>~<key>"). Read for the standing rules only, not recorded.
@@ -50,7 +50,7 @@ class InterfacePrivacyTest < ActionDispatch::IntegrationTest
   NEXT_LINK = "a.paginator-next[href], a.modgal-page[rel=next][href]"
   # The cards a page shows, as against draws: the gallery draws a chunk and
   # marks the cards outside its box is-off.
-  BOX_CARDS = "article[id^='post_'], a.modgal-card[data-id]:not(.is-off)"
+  BOX_CARDS = "article[id^='post_'], div.modgal-card[data-id]:not(.is-off)"
   # What the blacklist engine matches (Blacklist.POST_SELECTOR) and what is
   # hidden until it has run (the pre-hide), read from their one definition
   # each, so the rule on them below cannot hold a stale copy. A pre-hide
@@ -236,7 +236,7 @@ class InterfacePrivacyTest < ActionDispatch::IntegrationTest
       CARD_SURFACES.each do |surface|
         next unless surfaces.dig(surface, "status") == 200
 
-        cards = @bodies.fetch(surface).scan(/<article\b[^>]*\bid="post_\d+"|<a class="modgal-card\b/).size
+        cards = @bodies.fetch(surface).scan(/<article\b[^>]*\bid="post_\d+"|<div class="modgal-card\b/).size
         read = surfaces[surface]["posts"].to_a
 
         assert_operator(cards, :>, 0, "#{surface} drew no cards for #{viewer}; fixture: the world's ordinary posts are listed to every signed-in viewer")
@@ -244,7 +244,7 @@ class InterfacePrivacyTest < ActionDispatch::IntegrationTest
       end
 
       # And the cursor reader: every gallery card's data-key is read.
-      keys = @bodies.fetch("posts").scan(/<a class="modgal-card[^"]*"[^>]*?\bdata-key="\d+~/).size
+      keys = @bodies.fetch("posts").scan(/<div class="modgal-card[^"]*"[^>]*?\bdata-key="\d+~/).size
       assert_operator(keys, :>, 0, "posts drew no keyed cards for #{viewer} under Modulation; fixture: the gallery window keys every card for a viewer who may browse") if Danbooru.config.default_experience_preset == "modulation" && user.can_browse_freely?
       assert_equal(keys, cursor_ids["posts"].size, "posts drew #{keys} keyed cards for #{viewer} and CURSOR_ID read #{cursor_ids["posts"].size}; fix: CURSOR_ID must read every data-key, or the rule on cursors passes blind")
     end

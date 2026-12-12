@@ -31,7 +31,7 @@ class ModulationWikiComponentTest < ViewComponent::TestCase
     draw(@wiki)
 
     assert_css("section.modstrip > h2.modstrip-title > a[href='/posts?tags=mwcomp']", text: "Posts")
-    @posts.each { |post| assert_css("a.modgal-card[data-id='#{post.id}']") }
+    @posts.each { |post| assert_css("div.modgal-card[data-id='#{post.id}']") }
     assert_no_css(".modgal")
   end
 
@@ -58,7 +58,7 @@ class ModulationWikiComponentTest < ViewComponent::TestCase
 
     assert_css("section.modstrip h2.modstrip-title a[href='/posts?tags=mwcomp_ghost']", text: "Posts")
     assert_css("section.modstrip p.modstrip-empty", text: "No posts found.")
-    assert_no_css("a.modgal-card")
+    assert_no_css(".modgal-card")
   end
 
   should "draw the locked and deleted states" do

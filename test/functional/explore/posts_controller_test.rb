@@ -31,7 +31,7 @@ module Explore
             assert_response :success
             assert_select "#c-explore-posts #a-popular .mod-ui h1.mod-subject .mod-subject-prefix", text: "Popular:"
             assert_select "a#paginator-prev[data-shortcut]"
-            assert_select "section.modstrip a.modgal-card[data-id=?]", @post.id.to_s
+            assert_select "section.modstrip div.modgal-card[data-id=?]", @post.id.to_s
             assert_select "p.modstrip-empty", count: 0
           end
 
@@ -39,7 +39,7 @@ module Explore
             get_auth popular_explore_posts_path(page: 9, preset: "modulation", preset_sticky: 0), @member
 
             assert_response :success
-            assert_select "a.modgal-card", count: 0
+            assert_select "div.modgal-card", count: 0
             assert_select "section.modstrip p.modstrip-empty", text: "No posts found."
             assert_select "section.modstrip a.paginator-prev"
           end
@@ -51,7 +51,7 @@ module Explore
             get_auth popular_explore_posts_path(date: "2001-01-01", preset: "modulation", preset_sticky: 0), @member
 
             assert_response :success
-            assert_select "a.modgal-card", count: 0
+            assert_select "div.modgal-card", count: 0
             assert_select "section.modstrip p.modstrip-empty", text: "No posts found."
             assert_select "section.modstrip .modstrip-footer", count: 0
             assert_select "section.modstrip a.paginator-next", count: 0

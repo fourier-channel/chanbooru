@@ -1,0 +1,121 @@
+// THE POST CARD's own parts (ModulationPostCardComponent): its link and its
+// actions. The card's box, crop, chips and THE RAISE are core's shared
+// card rules (styles/modulation/_cards.scss); these are the parts only
+// Modulation draws. Scoped to body[data-preset="modulation"] by :where(),
+// which adds nothing to a rule's specificity.
+:where(body[data-preset="modulation"]) {
+  // The link fills the box; the chips inside it sit on the box's corners.
+  // Its own outline would be clipped by the box: THE RAISE is its focus.
+  .modgal-card-link {
+    display: block;
+    width: 100%;
+    height: 100%;
+    color: inherit;
+    text-decoration: none;
+    outline: none;
+  }
+
+  // THE CARD'S ACTIONS (coordinator #1143/#1146; Developer 2026-12-12):
+  // resonance and the two votes, a column on the top-right corner, beside
+  // the link and above THE RAISE's sweep. With a mouse they are hidden until
+  // the card is hovered or holds focus; hidden by opacity, so Tab still
+  // reaches them after the link and focus shows them. One that is on (you
+  // resonate, you voted that way) stays shown. Where the device cannot
+  // hover, every card shows them faintly, and a tap acts (Developer,
+  // q-resonance-touch). Hidden ones take no clicks.
+  .modgal-acts {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.3rem;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .modgal-votes {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+  }
+
+  .modgal-act,
+  .modgal-score {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--mod-raise-ease);
+  }
+
+  .modgal-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    min-width: 1.7rem;
+    min-height: 1.7rem;
+    padding: 0.15rem 0.3rem;
+    font-size: 0.7rem;
+    line-height: 1;
+    color: var(--mod-ink);
+    background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
+    border: 1px solid var(--mod-line);
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:focus-visible { outline: 2px solid var(--mod-active-fg); outline-offset: 1px; }
+    &[aria-pressed="true"] { color: var(--mod-active-fg); border-color: var(--mod-active-fg); }
+    &[aria-busy="true"] { cursor: progress; }
+  }
+
+  .modgal-score {
+    padding: 0 0.3rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.68rem;
+    color: var(--mod-ink);
+    background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
+    border-radius: 6px;
+  }
+
+  .modgal-card:hover,
+  .modgal-card:focus-within {
+    .modgal-act, .modgal-score { opacity: 1; pointer-events: auto; }
+  }
+
+  .modgal-act[aria-pressed="true"],
+  .modgal-acts.is-voted .modgal-score {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: none) {
+    .modgal-act { opacity: 0.55; pointer-events: auto; }
+  }
+
+  // Resonance (Technetium's IMMERSIVE_CONTENT_POSTING icon): an inactive
+  // circle with a calm wave; on, the circle fills orange and the wave is
+  // excited. One 400ms change when it switches, then a still picture:
+  // nothing loops.
+  .modgal-resonance {
+    width: 1.05rem;
+    height: 1.05rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+
+    .modgal-resonance-ring { transition: fill 400ms ease-out; }
+    .modgal-resonance-calm, .modgal-resonance-excited { transition: opacity 400ms ease-out; }
+    .modgal-resonance-excited { opacity: 0; }
+  }
+
+  .modgal-act--resonance[aria-pressed="true"] .modgal-resonance {
+    .modgal-resonance-ring { fill: var(--mod-active-fg); stroke: var(--mod-active-fg); }
+    .modgal-resonance-calm { opacity: 0; }
+    .modgal-resonance-excited { opacity: 1; stroke: var(--mod-surface); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modgal-resonance * { transition: none; }
+  }
+}

@@ -146,6 +146,43 @@ module PostCards
     end
   end
 
+  # THE CARD'S ACTIONS (coordinator #1143/#1146; Developer 2026-12-12,
+  # #1259): what the viewer may do on this card and what they already did,
+  # or nil for no actions -- a viewer the policies refuse (signed out,
+  # Restricted, banned), a gated card, a deleted post. Resonance is the
+  # booru's own favourite, which also upvotes (Favorite#upvote_post_on_create);
+  # the votes are its own votes. The score and the resonance count ride along
+  # for the card to draw only once the viewer has voted or resonated: hidden
+  # from view only, data-score stays for the blocklist's score rule.
+  # One query each for the page, never one per card.
+  def card_acts(post)
+    return nil unless can_act_on_cards? && !post.is_deleted? && thumb_for(post)
+
+    vote_id, vote_score = own_votes[post.id]
+    {
+      resonating: resonated_ids.include?(post.id),
+      vote: vote_score && (vote_score.positive? ? "up" : "down"),
+      vote_id: vote_id,
+      score: post.score,
+      fav_count: post.fav_count,
+    }
+  end
+
+  def can_act_on_cards?
+    return @can_act_on_cards if defined?(@can_act_on_cards)
+
+    @can_act_on_cards = viewer.present? && FavoritePolicy.new(viewer, Favorite).create? && PostVotePolicy.new(viewer, PostVote).create?
+  end
+
+  def resonated_ids
+    @resonated_ids ||= Favorite.where(user_id: viewer.id, post_id: posts.map(&:id)).pluck(:post_id).to_set
+  end
+
+  # post id -> [vote id, score] for the viewer's live votes on this page.
+  def own_votes
+    @own_votes ||= PostVote.active.where(user_id: viewer.id, post_id: posts.map(&:id)).pluck(:post_id, :id, :score).to_h { |post_id, id, score| [post_id, [id, score]] }
+  end
+
   # The card's bottom-right credit: the post's first artist tag, if the
   # viewer may see one.
   def artist_for(post)

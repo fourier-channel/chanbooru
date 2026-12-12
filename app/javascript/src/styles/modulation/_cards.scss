@@ -1,7 +1,9 @@
 // THE RAISE (canon --mod-raise-*), the hover every clickable picture wears:
 // it scales on its own layer with the ring, the lift and the sweep. The
 // includer positions the card (the sweep is absolute) and clips it.
-@mixin mod-raise {
+// $focus is when keyboard focus raises it: the element's own focus by
+// default; the post card is a box whose LINK takes focus, so it passes its own.
+@mixin mod-raise($focus: "&:focus-visible") {
   transition: transform var(--mod-raise-ease), box-shadow var(--mod-raise-ease), border-color var(--mod-raise-ease);
   will-change: transform;
 
@@ -16,7 +18,7 @@
     transform: translateX(-40%);
   }
 
-  &:hover, &:focus-visible {
+  &:hover, #{$focus} {
     transform: scale(var(--mod-raise-scale));
     z-index: 4;
     box-shadow: var(--mod-raise-ring), var(--mod-raise-lift);
@@ -98,9 +100,12 @@
 
     // THE RAISE (canon --mod-raise-*): the card is a picture you can click,
     // so it scales on its own layer with the ring, the lift and the sweep,
-    // and the grid around it does not move. Replaces a 2px nudge.
-    @include mod-raise;
+    // and the grid around it does not move. Replaces a 2px nudge. The card
+    // is a box holding its link and its actions, and keyboard focus on any
+    // of them raises the card.
+    @include mod-raise("&:has(:focus-visible)");
   }
+
   .modgal-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   // Bottom-right credit, mirroring the id chip bottom-left. max-width keeps a

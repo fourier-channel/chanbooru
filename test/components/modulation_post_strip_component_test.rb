@@ -22,8 +22,8 @@ class ModulationPostStripComponentTest < ViewComponent::TestCase
     draw(Post.where(id: @posts.map(&:id)).order(id: :desc), title: "Posts", href: "/posts?tags=pscomp")
 
     assert_css("section.modstrip > h2.mod-label.modstrip-title > a[href='/posts?tags=pscomp']", text: "Posts")
-    assert_css(".modstrip-grid > a.modgal-card", count: 3)
-    @posts.each { |post| assert_css("a.modgal-card[data-id='#{post.id}'][data-tags][data-tag-marks]") }
+    assert_css(".modstrip-grid > div.modgal-card", count: 3)
+    @posts.each { |post| assert_css("div.modgal-card[data-id='#{post.id}'][data-tags][data-tag-marks]") }
     assert_no_css(".modgal")
     assert_no_css(".modgal-grid")
     assert_no_css(".is-off")
@@ -64,7 +64,7 @@ class ModulationPostStripComponentTest < ViewComponent::TestCase
   should "draw no empty_text when it draws cards" do
     draw(Post.where(id: @posts.map(&:id)), empty_text: "No posts found.")
 
-    assert_css(".modstrip-grid > a.modgal-card", count: 3)
+    assert_css(".modstrip-grid > div.modgal-card", count: 3)
     assert_no_css(".modstrip-empty")
   end
 

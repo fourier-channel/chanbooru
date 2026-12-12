@@ -119,7 +119,7 @@ class ModulationArtistComponentTest < ViewComponent::TestCase
       draw(artist.reload)
 
       assert_css("section.modstrip h2.modstrip-title a[href*='tags=macomp_poster']", text: "Posts")
-      posts.each { |post| assert_css("section.modstrip a.modgal-card[data-id='#{post.id}']") }
+      posts.each { |post| assert_css("section.modstrip div.modgal-card[data-id='#{post.id}']") }
       assert_no_css(".modgal")
       assert_no_css(".modgal-grid")
     end
@@ -142,7 +142,7 @@ class ModulationArtistComponentTest < ViewComponent::TestCase
 
       assert_css("section.modstrip h2.modstrip-title a[href*='tags=macomp_ghost']", text: "Posts")
       assert_css("section.modstrip p.modstrip-empty", text: "No posts found.")
-      assert_no_css("a.modgal-card")
+      assert_no_css(".modgal-card")
     end
   end
 end

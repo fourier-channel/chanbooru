@@ -406,7 +406,7 @@ class BrowsingTierSurfacesTest < ActionDispatch::IntegrationTest
   # Post ids drawn as post previews (historical) or gallery cards (Modulation).
   def html_post_ids
     previews = @doc.css("article.post-preview[data-id]").map { |node| node["data-id"].to_i }
-    cards = @doc.css("a.modgal-card[href]").filter_map { |node| node["href"][%r{\A/posts/(\d+)}, 1]&.to_i }
+    cards = @doc.css(".modgal-card > a.modgal-card-link[href]").filter_map { |node| node["href"][%r{\A/posts/(\d+)}, 1]&.to_i }
     (previews + cards).uniq
   end
 

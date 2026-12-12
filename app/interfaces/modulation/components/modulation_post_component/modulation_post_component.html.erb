@@ -819,17 +819,21 @@
     function renderActions() {
       const m = cur.media, full = (m && (m.full || m.src)) || "#";
       const sc = cur.score || {}, fv = cur.fav || {};
+      // The score shows once the viewer has voted on this post, the
+      // favourite count once they favourited it (Developer 2026-12-12,
+      // q-postpage-counts-after-act: the thumbnail's rule). Hidden from view
+      // only: the payload still carries both.
       const total = sc.total == null ? 0 : sc.total;
       const favCount = fv.count == null ? 0 : fv.count;
       region("actions").innerHTML =
         '<span class="mod-score">' +
           voteHTML("up", "&#9650;") +
-          '<span class="mod-score-num" title="score">' + total + "</span>" +
+          (sc.vote ? '<span class="mod-score-num" title="score">' + total + "</span>" : "") +
           voteHTML("down", "&#9660;") +
         "</span>" +
         '<button type="button" class="mod-action mod-fav' + (fv.faved ? " is-on" : "") + '"' +
           ' data-act="' + (fv.can_fav ? "fav" : "signin") + '" title="' + (fv.can_fav ? (fv.faved ? "Remove from favourites" : "Favourite") : "Sign in to favourite") + '">' +
-          (fv.faved ? "&#9733;" : "&#9734;") + ' <span class="mod-fav-count">' + favCount + "</span></button>" +
+          (fv.faved ? "&#9733;" : "&#9734;") + (fv.faved ? ' <span class="mod-fav-count">' + favCount + "</span>" : "") + "</button>" +
         '<a class="mod-action" href="' + esc(full) + '" target="_blank" rel="noopener">View original</a>' +
         '<a class="mod-action" href="' + esc(full) + '" download>Download</a>' +
         moderationHTML() +

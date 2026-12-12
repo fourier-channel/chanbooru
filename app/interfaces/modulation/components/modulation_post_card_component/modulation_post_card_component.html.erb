@@ -1,0 +1,35 @@
+<%# A deleted post reaches a card only when the page asked for deleted posts.
+    It stays veiled: asking to SEE THAT THEY EXIST is not asking for a wall
+    of the pictures. There is no reveal here -- the link opens the post view,
+    which offers the reveal on the one image you chose. %>
+<div class="<%= card_classes %>" <%= tag.attributes(surface.card_data(post)) %>>
+  <a class="modgal-card-link" href="<%= surface.post_link(post) %>" title="post #<%= post.id %><%= " (deleted)" if post.is_deleted? %>">
+    <% thumb = surface.thumb_for(post) %>
+    <% if thumb %>
+      <img class="modgal-thumb" src="<%= thumb %>" alt="" loading="lazy" data-error-card>
+    <% else %>
+      <span class="modgal-thumb modgal-thumb--gated">gated</span>
+    <% end %>
+    <span class="modgal-card-id">#<%= post.id %></span>
+    <% if (artist = surface.artist_for(post)) %>
+      <span class="modgal-card-artist"><%= artist.tr("_", " ") %></span>
+    <% end %>
+  </a>
+  <% if acts %>
+    <div class="modgal-acts<%= " is-resonating" if acts[:resonating] %><%= " is-voted" if acts[:vote] %>" data-post-id="<%= post.id %>"<% if acts[:vote_id] %> data-vote-id="<%= acts[:vote_id] %>"<% end %>>
+      <button type="button" class="modgal-act modgal-act--resonance" data-act="resonance" aria-pressed="<%= acts[:resonating] %>" title="<%= RESONANCE %>" aria-label="<%= RESONANCE %>">
+        <svg class="modgal-resonance" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle class="modgal-resonance-ring" cx="12" cy="12" r="10"/>
+          <path class="modgal-resonance-calm" d="M5 12 Q8.5 9.5 12 12 T19 12"/>
+          <path class="modgal-resonance-excited" d="M5 12 Q6.75 6 8.5 12 T12 12 T15.5 12 T19 12"/>
+        </svg>
+        <% if acts[:resonating] %><span class="modgal-act-count"><%= acts[:fav_count] %></span><% end %>
+      </button>
+      <span class="modgal-votes">
+        <button type="button" class="modgal-act modgal-act--vote" data-act="vote" data-dir="up" aria-pressed="<%= voted?("up") %>" title="Upvote" aria-label="Upvote">&#9650;</button>
+        <% if acts[:vote] %><span class="modgal-score" title="score"><%= acts[:score] %></span><% end %>
+        <button type="button" class="modgal-act modgal-act--vote" data-act="vote" data-dir="down" aria-pressed="<%= voted?("down") %>" title="Downvote" aria-label="Downvote">&#9660;</button>
+      </span>
+    </div>
+  <% end %>
+</div>
