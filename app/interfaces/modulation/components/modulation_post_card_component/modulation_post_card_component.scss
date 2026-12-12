@@ -60,7 +60,7 @@
     color: var(--mod-ink);
     background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
     border: 1px solid var(--mod-line);
-    border-radius: 999px;
+    border-radius: var(--mod-pill-radius);
     cursor: pointer;
 
     &:focus-visible { outline: 2px solid var(--mod-active-fg); outline-offset: 1px; }
