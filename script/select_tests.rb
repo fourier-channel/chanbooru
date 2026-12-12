@@ -26,6 +26,8 @@
 #     tests and the always-run set, which holds the page recordings;
 #   - anything else: every test whose map entry holds it. One that is in no
 #     entry is a file no test is known to reach, and the whole suite runs.
+# And whatever the kind: every test that reads the changed file off disk
+# (script/path_readers.rb), which no test loads and so no map holds.
 # Every test file the full tier runs that has no map entry (added since the
 # map was built) runs too.
 #
@@ -34,6 +36,7 @@
 # (coherence.gate.yaml `deploy_full_when:`), as do a stale or foreign map and
 # a selection of nothing.
 require "json"
+require_relative "path_readers"
 
 # The always-run set: the page recordings, the outside-site guard, and the
 # security refusals -- jail, restricted, purge, sign-in, Login Help, uploads and
@@ -92,13 +95,17 @@ unplaced = reached.select { |_, by| by.empty? }.keys
 changed_tests = tests & fork_tests
 unmapped_tests = fork_tests - covered.keys
 browser = assets.any? ? fork_tests.grep(BROWSER_TESTS) : []
-list = (ALWAYS + changed_tests + unmapped_tests + browser + reached.values.flatten).uniq.select { fork_tests.include?(it) }.sort
+chosen = (ALWAYS + changed_tests + unmapped_tests + browser + reached.values.flatten).uniq
+# A fork test absent from disk reads nothing; the run itself reports it.
+readers = PathReaders.readers(recordings + assets + rest, tests: fork_tests.select { File.file?(it) }).keys - chosen
+list = (chosen + readers).select { fork_tests.include?(it) }.sort
 
 rules = [
   { rule: "always_run", fired: true, why: "#{ALWAYS.size} files: the page recordings, the outside-site guard, and the jail, restricted, purge, sign-in, Login Help, upload and fetch refusals" },
   rule("changed_tests", changed_tests, "%<n>d changed test file(s): %<first>s"),
   rule("unmapped_tests", unmapped_tests, "%<n>d test file(s) with no map entry (added since the map was built): %<first>s"),
   rule("covered", reached.values.flatten.uniq, "%<n>d test file(s) whose map entry holds a changed file"),
+  rule("reads_off_disk", readers, "%<n>d test file(s) that read a changed file off disk, chosen by no other rule: %<first>s"),
   rule("assets", assets, "%<n>d stylesheet, script, font or image file(s), so the browser tests and page recordings run: %<first>s"),
   rule("js_suite", js_suite, "%<n>d JS suite file(s); the JS suite runs whole in every tier: %<first>s"),
   rule("recordings", recordings, "%<n>d interface recording file(s); the recordings are in the always-run set: %<first>s"),

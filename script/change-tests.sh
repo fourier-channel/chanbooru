@@ -21,6 +21,9 @@
 #      and a change to an interface, to an upstream page one draws, or to the
 #      recordings themselves, runs the interface recordings
 #      (INTERFACE_RECORDINGS);
+#      and, whatever the file, the tests that read it off disk -- by a path
+#      or a glob they pass to Rails.root.join (script/path_readers.rb, asked
+#      in the test container) -- which load nothing a name or class finds;
 #   4. a change to what EVERY test stands on -- the runtime, the schema, the
 #      test helpers and factories, the application base classes -- cannot be
 #      narrowed, so it runs the fork set instead;
@@ -164,6 +167,22 @@ for f in "${CHANGED[@]}"; do
   fi
 done
 
+# Rule 3, the tests that read a changed file off disk (bug-20261212-f76e75d2:
+# a component stylesheet reached formant_tokens_test, and nothing chose it).
+# Asked of every changed file but the tests themselves; a file one reads is
+# no longer unmapped.
+if ! READS="$(printf '%s\n' "${CHANGED[@]}" | { grep -v '_test\.rb$' || true; } \
+              | docker compose -f docker-compose.dev.yaml exec -T test ruby script/path_readers.rb)"; then
+  echo "FAIL: script/path_readers.rb did not answer (above), so the tests that read a changed file off disk are unknown."
+  echo "fix:  is the test container up? bin/dev up -d test"
+  exit 2
+fi
+if [ -n "$READS" ]; then
+  mapfile -t READERS < <(cut -f1 <<< "$READS" | sort -u)
+  TESTS+=("${READERS[@]}")
+  mapfile -t UNMAPPED < <(printf '%s\n' "${UNMAPPED[@]}" | grep . | grep -vxFf <(cut -f2 <<< "$READS"))
+fi
+
 mapfile -t FOR_CHANGE < <(printf '%s\n' "${TESTS[@]}" | grep . | sort -u)
 mapfile -t RUN < <(printf '%s\n' "${FOR_CHANGE[@]}" "${SMOKE[@]}" | grep . | sort -u)
 for t in "${RUN[@]}"; do [ -f "$t" ] || { echo "FAIL: derived $t, which does not exist."; exit 2; }; done
@@ -176,6 +195,10 @@ fi
 echo "the change: ${#CHANGED[@]} file(s) differ from $BASE"
 echo "running ${#RUN[@]} test file(s): ${#FOR_CHANGE[@]} for the change, and the ${#SMOKE[@]} of the smoke set; and the whole JS suite"
 printf '  %s\n' "${RUN[@]}"
+if [ -n "$READS" ]; then
+  echo "read off disk by a test (each chose that test):"
+  awk -F'\t' '{ printf "  %s reads %s\n", $1, $2 }' <<< "$READS"
+fi
 if [ "${#WIDE[@]}" -gt 0 ]; then
   echo "too widely named to choose tests by (over $TOO_WIDE files each):"
   printf '  %s\n' "${WIDE[@]}"

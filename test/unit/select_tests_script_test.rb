@@ -86,6 +86,20 @@ class SelectTestsScriptTest < ActiveSupport::TestCase
     assert_includes(fired(verdict), "assets")
   end
 
+  # bug-20261212-f76e75d2: a component stylesheet reached formant_tokens_test,
+  # which reads every one off disk and loads none, so no rule chose it.
+  should "run a test that reads a changed file off disk" do
+    reader = "test/unit/formant_tokens_test.rb"
+    mapped = MAP.merge("tests" => MAP["tests"].merge(reader => []))
+    verdict = select(["app/interfaces/modulation/components/modulation_post_card_component/modulation_post_card_component.scss"], map: mapped, fork: FORK + [reader])
+
+    assert_equal("selected", verdict["tier"])
+    assert_not_includes(fired(verdict), "unmapped_tests")
+    assert_includes(verdict["list"], reader)
+    assert_includes(fired(verdict), "reads_off_disk")
+    assert_includes(verdict["rules"].find { it["rule"] == "reads_off_disk" }["why"], reader)
+  end
+
   should "run the whole suite for test data, which no map entry holds" do
     assert_equal("full", select(["test/files/jpg/thing.jpg"])["tier"])
   end
