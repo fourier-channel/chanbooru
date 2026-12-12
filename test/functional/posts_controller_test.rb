@@ -694,6 +694,15 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
         assert_select "p", text: /always on for a Restricted account/
       end
 
+      should "hide an explicit post from an account not yet age-checked, saying why" do
+        post = create(:post, rating: "e")
+        get_auth post_path(post), create(:user, enable_safe_mode: false, age_check_pending: true)
+
+        assert_response :success
+        assert_select "#image", 0
+        assert_select "p", text: /always on until your account is age-checked/
+      end
+
       context "with everything" do
         setup do
           @admin = create(:admin_user)

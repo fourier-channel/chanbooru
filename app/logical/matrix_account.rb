@@ -80,9 +80,10 @@ class MatrixAccount
     User.new(name: localpart, matrix_id: matrix_id).tap { |user| user.validate([:create, :signup]) }.errors.where(:name).reject { |e| e.message == "already taken" }.first&.message
   end
 
-  # Create the account and sign it in on this request. Restricted like every
-  # new account (Danbooru.config.default_user_level). Its password is random
-  # and nobody is told it: the account is reached through Matrix.
+  # Create the account and sign it in on this request, at the level every new
+  # account starts at (Danbooru.config.default_user_level), in safe mode until
+  # it is age-checked (Developer, 2026-12-12). Its password is random and
+  # nobody is told it: the account is reached through Matrix.
   #
   # @return [User, nil] the new account, or the one a concurrent request made
   #   first; nil when the state is not "available"
@@ -97,6 +98,7 @@ class MatrixAccount
       matrix_id: matrix_id,
       password: SecureRandom.base58(32),
       level: Danbooru.config.default_user_level,
+      age_check_pending: true,
       requires_verification: false,
       last_ip_addr: request.remote_ip,
       last_logged_in_at: Time.zone.now,

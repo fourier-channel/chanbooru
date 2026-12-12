@@ -43,11 +43,14 @@ class BrowsingTierTest < ActiveSupport::TestCase
     # The tracked defaults (ACCOUNT_LIMITS.md 2.7), read from the base class:
     # the untracked local config overrides them in this checkout, so nothing
     # else here would notice a clean checkout running with the tier open.
-    should "ship tracked defaults that leave a new account below full browsing" do
+    # Developer, 2026-12-12 (q-member-start-safe-mode, b): a new account starts
+    # at Member, so it browses freely, in safe mode until it is age-checked
+    # (User#age_check_pending, SessionLoader#set_safe_mode).
+    should "ship tracked defaults that start a new account at full browsing" do
       defaults = Danbooru::Configuration.new
       assert_equal(User::Levels::MEMBER, defaults.full_browsing_level)
       assert_equal(20, defaults.restricted_browsing_per_page)
-      assert_equal(User::Levels::RESTRICTED, defaults.default_user_level)
+      assert_equal(User::Levels::MEMBER, defaults.default_user_level)
     end
 
     should "move all of them, and the tag limit, with the threshold" do

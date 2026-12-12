@@ -36,14 +36,17 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
   end
 
   context "a first request with a verified identity" do
-    should "make a Restricted account under the Matrix username, linked, and sign it in" do
+    # Developer, 2026-12-12 (q-member-start-safe-mode, b): a Member, with safe
+    # mode locked on until the account is age-checked.
+    should "make a Member account under the Matrix username, not yet age-checked, linked, and sign it in" do
       assert_difference("User.count", 1) do
         get fourier_identity_path(format: :json), headers: identity("@Alice:41chan.net")
       end
 
       user = User.find_by_name("alice")
       assert_equal("@alice:41chan.net", user.matrix_id)
-      assert_equal(User::Levels::RESTRICTED, user.level)
+      assert_equal(User::Levels::MEMBER, user.level, "fix: Danbooru.config.default_user_level is Member, and no local config overrides it")
+      assert_equal(true, user.age_check_pending, "fix: MatrixAccount#create makes the account age_check_pending")
       assert_equal(false, user.requires_verification)
       assert_equal(user.id, session[:user_id])
       assert_equal(true, response.parsed_body["signed_in"])

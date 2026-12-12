@@ -360,11 +360,12 @@ class SessionLoader
     Time.zone = CurrentUser.user.time_zone
   end
 
-  # A Restricted account always browses in safe mode, whatever its own setting
-  # says (Developer, 2026-12-06). Leaving Restricted is the switch that will
-  # sit behind age verification; the setting's toggle is locked for it.
+  # An account whose safe mode is locked (User#safe_mode_locked?: Restricted,
+  # or not yet age-checked) always browses in safe mode, whatever its own
+  # setting says (Developer, 2026-12-06 and 2026-12-12); the setting's toggle
+  # is locked for it.
   def set_safe_mode
-    safe_mode = request.host.in?(Danbooru.config.safe_mode_hostnames) || params[:safe_mode].to_s.truthy? || CurrentUser.user.enable_safe_mode? || CurrentUser.user.is_restricted? || accountless_safe_mode?
+    safe_mode = request.host.in?(Danbooru.config.safe_mode_hostnames) || params[:safe_mode].to_s.truthy? || CurrentUser.user.enable_safe_mode? || CurrentUser.user.safe_mode_locked? || accountless_safe_mode?
     CurrentUser.safe_mode = safe_mode
   end
 

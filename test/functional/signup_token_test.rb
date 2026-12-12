@@ -46,21 +46,29 @@ class SignupTokenTest < ActionDispatch::IntegrationTest
       assert_equal(1, @token.reload.times_used)
     end
 
-    # Operator, 2026-10-19: "Restricted, as configured". An invitee starts at
-    # Danbooru.config.default_user_level -- Restricted on this site, so full
-    # browsing is granted by a promotion, never had by signing up. From a
-    # public, unflagged IP, as an invitee arrives in production.
+    # Developer, 2026-12-12 (q-member-start-safe-mode, b): an invitee starts at
+    # Danbooru.config.default_user_level -- Member -- with safe mode locked on
+    # until the account is age-checked (User#age_check_pending). From a public,
+    # unflagged IP, as an invitee arrives in production.
     context "the level an invitee starts at" do
       setup do
         self.remote_addr = "187.37.226.17"
       end
 
-      should "be the configured default level" do
+      should "be Member, not yet age-checked" do
+        signup("GOODCODE1234", fresh: false)
+
+        assert_equal(User::Levels::MEMBER, User.last.level, "fix: Danbooru.config.default_user_level is Member, and no local config overrides it")
+        assert_equal(false, User.last.requires_verification)
+        assert_equal(true, User.last.age_check_pending, "fix: UserSignup#user makes every new account age_check_pending")
+      end
+
+      should "follow a configured Restricted default" do
         Danbooru.config.stubs(:default_user_level).returns(User::Levels::RESTRICTED)
         signup("GOODCODE1234", fresh: false)
 
         assert_equal(User::Levels::RESTRICTED, User.last.level)
-        assert_equal(false, User.last.requires_verification)
+        assert_equal(true, User.last.age_check_pending)
       end
 
       should "follow the configured default, not a constant" do

@@ -584,9 +584,12 @@ module Danbooru
       20
     end
 
-    # The level a newly created account starts at.
+    # The level a newly created account starts at. Member: it browses freely,
+    # in safe mode until it is age-checked (Developer, 2026-12-12,
+    # q-member-start-safe-mode; User#age_check_pending). A signup that
+    # verification flags is Restricted whatever this says (UserSignup).
     def default_user_level
-      User::Levels::RESTRICTED
+      User::Levels::MEMBER
     end
 
     # Tags that are not visible in safe mode.

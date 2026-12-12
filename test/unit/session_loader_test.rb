@@ -110,6 +110,41 @@ class SessionLoaderTest < ActiveSupport::TestCase
         end
       end
 
+      # Developer, 2026-12-12 (q-member-start-safe-mode, b): a new account starts
+      # at Member with safe mode locked on until it is age-checked. The lock
+      # holds at every rank (q-locked-staff, default until answered).
+      context "for an account not yet age-checked" do
+        setup do
+          @user = create(:user, enable_safe_mode: false, age_check_pending: true)
+          login_session = create(:login_session, user: @user)
+          @request.stubs(:session).returns(user_id: @user.id, login_id: login_session.login_id)
+        end
+
+        should "be on for a Member, whatever its own setting says" do
+          SessionLoader.new(@request).load
+
+          assert_equal(true, CurrentUser.safe_mode?, "fix: SessionLoader#set_safe_mode turns safe mode on while User#safe_mode_locked?")
+        end
+
+        should "be on at every rank" do
+          @user.update!(level: User::Levels::ADMIN)
+          SessionLoader.new(@request).load
+
+          assert_equal(true, CurrentUser.safe_mode?)
+        end
+
+        should "be off once the account is age-checked" do
+          @user.update!(age_check_pending: false)
+          SessionLoader.new(@request).load
+
+          assert_equal(false, CurrentUser.safe_mode?)
+        end
+      end
+
+      should "leave an existing Member as it was" do
+        assert_equal(false, create(:user).age_check_pending, "fix: the users.age_check_pending column defaults to false, so existing rows are unchanged")
+      end
+
       context "for a viewer signed out, with the default-deny rule in force" do
         setup do
           Danbooru.config.stubs(:anonymous_default_deny?).returns(true)

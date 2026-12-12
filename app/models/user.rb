@@ -717,6 +717,15 @@ class User < ApplicationRecord
       level == Levels::RESTRICTED
     end
 
+    # Safe mode is on for this account whatever its own setting says: it is
+    # Restricted (Developer, 2026-12-06), or not yet age-checked (2026-12-12,
+    # q-member-start-safe-mode). The lock holds at every rank, and only a
+    # passed age check clears age_check_pending; this is the one switch for
+    # q-locked-staff, should staff be allowed to lift it.
+    def safe_mode_locked?
+      is_restricted? || age_check_pending?
+    end
+
     def is_member?
       level >= Levels::MEMBER
     end

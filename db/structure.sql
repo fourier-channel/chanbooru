@@ -3676,7 +3676,8 @@ CREATE TABLE public.users (
     totp_secret character varying,
     backup_codes integer[],
     matrix_id character varying,
-    sees_restricted_posts boolean DEFAULT false NOT NULL
+    sees_restricted_posts boolean DEFAULT false NOT NULL,
+    age_check_pending boolean DEFAULT false NOT NULL
 );
 
 
@@ -10213,6 +10214,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261212000002'),
 ('20261212000001'),
 ('20261209000002'),
 ('20261209000001'),

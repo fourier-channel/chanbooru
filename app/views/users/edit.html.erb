@@ -34,8 +34,8 @@
             <% end %>
 
             <%= f.input :theme, collection: User.themes.keys, include_blank: false, hint: "The site's colorscheme (light mode or dark mode)." %>
-            <% if @user.is_restricted? %>
-              <%= f.input :enable_safe_mode, as: :boolean, wrapper: "stacked-toggle-switch", label: "Safe mode", hint: "Always on for a Restricted account. Show only safe images. Hide sensitive, questionable and explicit images.", input_html: { checked: true, disabled: true } %>
+            <% if @user.safe_mode_locked? %>
+              <%= f.input :enable_safe_mode, as: :boolean, wrapper: "stacked-toggle-switch", label: "Safe mode", hint: "#{@user.is_restricted? ? "Always on for a Restricted account." : "Always on until your account is age-checked."} Show only safe images. Hide sensitive, questionable and explicit images.", input_html: { checked: true, disabled: true } %>
             <% else %>
               <%= f.input :enable_safe_mode, as: :boolean, wrapper: "stacked-toggle-switch", label: "Safe mode", hint: "Show only safe images. Hide sensitive, questionable and explicit images." %>
             <% end %>

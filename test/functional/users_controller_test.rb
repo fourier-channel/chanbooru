@@ -854,6 +854,15 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
         assert_select "input[type=checkbox][name='user[enable_safe_mode]'][checked][disabled]", 1, "fix: users/edit locks the safe mode toggle on for a Restricted account"
       end
 
+      should "lock the safe mode toggle on for an account not yet age-checked, saying so" do
+        user = create(:user, enable_safe_mode: false, age_check_pending: true)
+        get_auth edit_user_path(user), user
+
+        assert_response :success
+        assert_select "input[type=checkbox][name='user[enable_safe_mode]'][checked][disabled]", 1, "fix: users/edit locks the safe mode toggle while User#safe_mode_locked?"
+        assert_select ".hint", text: /until your account is age-checked/
+      end
+
       should "leave the safe mode toggle free for a Member" do
         get_auth edit_user_path(@user), @user
 

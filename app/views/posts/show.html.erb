@@ -302,6 +302,8 @@
           mirror of a site that holds the image. Nothing here is on Danbooru. %>
       <% if CurrentUser.user.is_restricted? -%>
         <p>This image is hidden by safe mode, which is always on for a Restricted account (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
+      <% elsif CurrentUser.user.age_check_pending? -%>
+        <p>This image is hidden by safe mode, which is always on until your account is age-checked (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
       <% else -%>
         <p>This image is hidden by safe mode. Disable safe mode in your settings to view it (<%= link_to_wiki "learn more", "help:safe_mode" %>).</p>
       <% end -%>
