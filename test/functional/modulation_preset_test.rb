@@ -556,10 +556,14 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
         @member = create(:user)
       end
 
-      should "start new accounts below the threshold" do
-        assert_equal(User::Levels::RESTRICTED, User.new.level)
-        assert_not(User.new.can_browse_freely?)
+      # A new account starts at Member (#1149), so it browses freely; what
+      # holds it back until it is age-checked is the safe mode lock, not the
+      # browsing tier.
+      should "start new accounts at the threshold" do
+        assert_equal(User::Levels::MEMBER, User.new.level)
+        assert(User.new.can_browse_freely?)
         assert(@member.can_browse_freely?)
+        assert_not(@restricted.can_browse_freely?)
       end
 
       should "give a restricted viewer one page of posts" do
