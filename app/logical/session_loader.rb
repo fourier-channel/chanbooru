@@ -369,10 +369,10 @@ class SessionLoader
     CurrentUser.safe_mode = safe_mode
   end
 
-  # A viewer with no booru account sees rating g only: signed out, under the
-  # default-deny rule (operator, 2026-11-08: "only sfw images to signed out
-  # viewers"); and with a verified Matrix identity, whether or not that rule is
-  # on. An identity is signed in to its own account on its first request
+  # A viewer with no booru account browses in safe mode, which withholds
+  # Questionable and Explicit (Developer, 2026-12-12, q-safe-mode-signed-out
+  # (a)): signed out, under the default-deny rule; and with a verified Matrix
+  # identity, whether or not that rule is on. An identity is signed in to its own account on its first request
   # (load_matrix_account); one left without an account (its name refused or
   # taken, its account deleted or deactivated, a two-factor code still owed)
   # has no level to leave safe mode with, and the default-deny rule

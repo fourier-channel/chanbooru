@@ -3,7 +3,7 @@
 # THE MEDIA DOOR'S ASK FOR A MATRIX READER.
 #
 # The md5 ask fourier-auth sends carries no credentials, so the booru reads it
-# as signed out: rating g only (operator, 2026-11-08), and for a tokenless
+# as signed out: safe mode, no Questionable or Explicit (gate 10), and for a tokenless
 # image request that is right. A Matrix reader is not signed out, and the
 # door asks about them by their Matrix id instead, in the one mode below.
 #

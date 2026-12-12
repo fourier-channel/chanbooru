@@ -582,6 +582,24 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
       end
 
       context "in safe mode" do
+        # Safe mode withholds Questionable and Explicit, for the account's
+        # own setting and the age-check lock alike (Developer, 2026-12-12,
+        # safe-mode-sensitive).
+        should "draw a Sensitive post and hide a Questionable one" do
+          sensitive, questionable = %w[s q].map { |rating| create(:post, rating: rating) }
+
+          [create(:user, enable_safe_mode: true), create(:user, age_check_pending: true)].each do |user|
+            get_auth post_path(sensitive), user
+            assert_response :success
+            assert_select "p", text: /hidden by safe mode/, count: 0
+            assert_select "#image", 1
+
+            get_auth post_path(questionable), user
+            assert_response :success
+            assert_select "p", text: /hidden by safe mode/
+          end
+        end
+
         should "not include the rating:s tag in the page title" do
           Danbooru.config.stubs(:app_name).returns("Safebooru")
 

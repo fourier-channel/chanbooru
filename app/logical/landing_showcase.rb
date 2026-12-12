@@ -11,7 +11,7 @@
 # Everything is viewer-scoped, at the source. A row's posts come from the
 # viewer's own search -- PostQuery#with_implicit_metatags under the request's
 # safe mode, the chokepoint the gallery uses -- so the database returns only
-# posts this viewer may list: rating g for a signed-out visitor, no deleted,
+# posts this viewer may list: safe mode's for a signed-out visitor, no deleted,
 # gated, hidden or Matrix-room-withheld posts beyond their access. A row asked
 # for ten gets ten when ten exist. Until 2026-12-05 the query skipped the
 # implicit metatags and fetched eighty of any rating, and a filter discarded

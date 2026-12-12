@@ -30,10 +30,12 @@
 # like any other, and still refused by every other gate.
 #
 # TWO SETS PER BAND (operator rulings, 2026-11-08, CREATOR_REACH.md sec 1):
-# a signed-out viewer browses in safe mode, rating g only (gate 10), so each
-# band holds up to its maximum of general-rated posts AND as many again rated
-# above general. The creator orders them together; the draw's showcase gate
-# draws a signed-out viewer the general ones and a member both, mixed. Two
+# each band holds up to its maximum of general-rated posts, for everyone,
+# AND as many again rated above general, for members only. The creator
+# orders them together; the draw (#in_drawn_set?) draws a signed-out viewer
+# the general ones and a member both, mixed. The sets were cut where safe
+# mode was then (rating g only); safe mode shows Sensitive since 2026-12-12
+# and the sets did not move with it, so the draw decides by set itself. Two
 # banners likewise: the banner for everyone takes a general-rated post only;
 # the banner for signed-in members takes any and is drawn to a member when
 # set and showable to them, else the banner for everyone.
@@ -158,7 +160,7 @@ class CreatorGalleryLayout
     harmonics, removed = harmonics_drawn(manager)
     backgrounds = Post.includes(:media_asset, :uploader).where(id: harmonics.filter_map(&:background_post_id)).index_by(&:id)
     judged, refused = judge(viewer, [*banners.keys, *backgrounds.keys])
-    kept = judged.map { |pairs| pairs.filter_map { |post, problem| post if problem.nil? && LandingShowcase.showable?(post, viewer) } }
+    kept = judged.map { |pairs| pairs.filter_map { |post, problem| post if problem.nil? && in_drawn_set?(post, viewer) && LandingShowcase.showable?(post, viewer) } }
     distinct = kept.flatten.uniq(&:id)
     # A harmonic's picture is one of the posts the page shows, so it joins
     # the cut after the bands (sec 6.3): past it, the card draws on Ground.
@@ -232,7 +234,7 @@ class CreatorGalleryLayout
     posts = gallery.creator_gallery_posts.where(band: "hero").includes(post: [:media_asset, :uploader]).filter_map(&:post)
     refused = refusals(posts.map(&:id), viewer)
     hero_rule = rule(config["hero"]["tags"])
-    posts.select { |post| !refused.key?(post.id) && misfit(post, "hero", hero_rule).nil? && LandingShowcase.showable?(post, viewer) }
+    posts.select { |post| !refused.key?(post.id) && misfit(post, "hero", hero_rule).nil? && in_drawn_set?(post, viewer) && LandingShowcase.showable?(post, viewer) }
   end
 
   # The posts a band with these tags may choose from, newest first: every
@@ -540,6 +542,15 @@ class CreatorGalleryLayout
 
   def member_banner_id
     config["banner"]["member_post_id"]
+  end
+
+  # Whether `viewer` is drawn `post` from a band: a post above general is in
+  # the set for members only (SETS), drawn to a signed-in member and never
+  # to anyone else. The gallery's own rule, not safe mode's: safe mode shows
+  # a signed-out viewer Sensitive posts since 2026-12-12 (Developer,
+  # q-safe-mode-signed-out (a)), and this set stays the members'.
+  def in_drawn_set?(post, viewer)
+    post.rating == "g" || MembersOnly.member?(viewer)
   end
 
   # A band's sets over their maximum, as problems naming the remedy: its

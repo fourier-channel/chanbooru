@@ -479,7 +479,7 @@ class PostQuery
   end
 
   # Implicit metatags are added by the viewer's situation rather than typed by
-  # them: rating:g under safe mode, deleted posts, the untagged jailed posts,
+  # them: rating:g,s under safe mode, deleted posts, the untagged jailed posts,
   # and the gated tags for a viewer without sees_restricted_posts let in to some of them. The
   # creator-prefix names, the banished and flagged tags, the gated tags for a
   # viewer let in to none, and the creator-hidden posts are
@@ -553,7 +553,9 @@ class PostQuery
     return [] unless safe_mode?
 
     tags = Danbooru.config.safe_mode_restricted_tags.map { |tag| -AST.tag(tag) }
-    [AST.metatag("rating", "g"), *tags]
+    # rating:g,s -- the metatag reads one letter per comma-separated value
+    # (Post.rating_matches), so the set is spelled out, not named "sfw".
+    [AST.metatag("rating", Post::RATING_ALIASES[:sfw].join(",")), *tags]
   end
 
   # A deleted post is not in anyone's results unless they are allowed to see
@@ -633,7 +635,7 @@ class PostQuery
     #
     # Fork: the estimates read the search AS TYPED (@estimated), not with the
     # terms the viewer's situation adds (#implicit_metatags, safe mode's
-    # rating:g included: it made every safe-mode search non-estimable).
+    # rating filter included: it made every safe-mode search non-estimable).
     # Counts are not a visibility surface (operator, 2026-10-17: "The tag
     # count doesn't need to be the same and it also doesn't need to be
     # different. It's a non issue altogether."), and with those terms no

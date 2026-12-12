@@ -1850,6 +1850,15 @@ class PostQueryBuilderTest < ActiveSupport::TestCase
       end
 
       context "in safe mode" do
+        # Safe mode withholds Questionable and Explicit (Developer,
+        # 2026-12-12, safe-mode-sensitive).
+        should "count General and Sensitive posts, and not Questionable or Explicit" do
+          %w[g s q e].each { |rating| create(:post, tag_string: "aaa rating:#{rating}") }
+
+          assert_fast_count(2, "aaa", { safe_mode: true }, { estimate_count: false })
+          assert_tag_match(Post.where(rating: %w[g s]).order(id: :desc).to_a, "aaa", safe_mode: true)
+        end
+
         should "work for a blank search" do
           assert_fast_count(0, "", { safe_mode: true }, { estimate_count: false })
           assert_nothing_raised { PostQuery.new("", safe_mode: true).fast_count(estimate_count: true) }

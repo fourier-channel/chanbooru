@@ -2012,7 +2012,7 @@ class Post < ApplicationRecord
       # @param user [User] the user to perform the search as
       # @param tag_limit [Integer] the maximum number of tags allowed per search.
       #   An exception will be raised if the search has too many tags.
-      # @param safe_mode [Boolean] if true, automatically add rating:s to the search
+      # @param safe_mode [Boolean] if true, leave out Questionable and Explicit posts
       # @return [ActiveRecord::Relation<Post>] the set of resulting posts
       def user_tag_match(query, user = CurrentUser.user, tag_limit: user.tag_query_limit, safe_mode: CurrentUser.safe_mode?)
         post_query = PostQuery.normalize(query, current_user: user, tag_limit: tag_limit, safe_mode: safe_mode)
@@ -2436,7 +2436,7 @@ class Post < ApplicationRecord
   delegate :ai_tags_match?, to: :media_asset
 
   def safeblocked?
-    CurrentUser.safe_mode? && (rating != "g" || Danbooru.config.safe_mode_restricted_tags.any? { |tag| tag.in?(tag_array) })
+    CurrentUser.safe_mode? && (is_nsfw? || Danbooru.config.safe_mode_restricted_tags.any? { |tag| tag.in?(tag_array) })
   end
 
   # Does this post carry a gated tag?

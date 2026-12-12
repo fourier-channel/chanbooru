@@ -297,8 +297,8 @@ module MembersOnly
   # instead (MediaDoorAsk, `hidden_outside_rooms`). Its post page still opens
   # signed out only for what a signed-out view drew.
   #
-  # Both modes' shown sets count. The ask runs in safe mode since 2026-11-08
-  # (gate 10), so its search keeps rating g alone, whatever a set holds.
+  # Both modes' shown sets count. The ask runs in safe mode (gate 10), so its
+  # search keeps no Questionable or Explicit post, whatever a set holds.
   # One batch (up to 20 rows) costs four cache reads and two cached newest
   # pages, whatever the batch holds; the rows kept are then
   # read back by primary key, so the answer renders as any other search does.

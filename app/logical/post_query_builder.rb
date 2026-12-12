@@ -75,7 +75,7 @@ class PostQueryBuilder
   # @param post_query [PostQuery] the tag search
   # @param current_user [User] the user performing the search
   # @param tag_limit [Integer] the user's tag limit
-  # @param safe_mode [Boolean] whether safe mode is enabled. if true, return only rating:g posts.
+  # @param safe_mode [Boolean] whether safe mode is enabled. if true, return no Questionable or Explicit posts.
   def initialize(post_query, current_user = User.anonymous, tag_limit: nil, safe_mode: false)
     @post_query = post_query
     @current_user = current_user

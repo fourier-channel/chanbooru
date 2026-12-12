@@ -214,7 +214,8 @@ class LandingShowcaseTest < ActiveSupport::TestCase
     end
   end
 
-  # A signed-out viewer is shown rating g only (SessionLoader#accountless_safe_mode?).
+  # A signed-out viewer browses in safe mode (SessionLoader#accountless_safe_mode?),
+  # which shows General and Sensitive and withholds Questionable and Explicit.
   # The row asks the database for what this viewer may see -- the viewer's own
   # search, PostQuery#with_implicit_metatags under the request's safe mode --
   # rather than fetching the newest posts of any rating and discarding the ones
@@ -224,19 +225,19 @@ class LandingShowcaseTest < ActiveSupport::TestCase
   context "a signed-out viewer's row" do
     setup do
       @user = create(:user)
-      @safe = as(@user) { create_list(:post, LandingShowcase::PER_CATEGORY + 2, source: BOARD, rating: "g") }
+      @safe = as(@user) { Array.new(LandingShowcase::PER_CATEGORY + 2) { |i| create(:post, source: BOARD, rating: i.even? ? "g" : "s") } }
       # Eighty: as many as the row used to fetch, so none of the safe posts was in its window.
       @explicit = as(@user) { create_list(:post, 80, source: BOARD, rating: "e") } # rubocop:disable FactoryBot/ExcessiveCreateList
     end
 
-    should "be full and all rating g when enough safe posts exist" do
+    should "be full, General and Sensitive only, when enough safe posts exist" do
       slides = CurrentUser.set(user: User.anonymous, safe_mode: true) do
         LandingShowcase.new(viewer: User.anonymous).categories
                        .find { |c| c[:key] == "new" }.to_h[:slides].to_a
       end
 
       assert_equal LandingShowcase::PER_CATEGORY, slides.length, "the row must fill when PER_CATEGORY safe posts exist"
-      assert_equal ["g"], slides.pluck(:rating).uniq
+      assert_equal %w[g s], slides.pluck(:rating).uniq.sort
       assert_equal @safe.map(&:id).sort.reverse.first(LandingShowcase::PER_CATEGORY), slides.pluck(:id)
     end
 

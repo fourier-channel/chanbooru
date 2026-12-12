@@ -435,6 +435,20 @@ class CreatorGalleryLayoutTest < ActiveSupport::TestCase
                    save_look("hero" => hero("posts" => (@posts + general + above + [post_with("night neon wren"), post_with("night neon wren", rating: "q")]).map(&:id))))
     end
 
+    # The set for members only is the gallery's own rule, not safe mode's:
+    # safe mode shows a signed-out viewer Sensitive posts (Developer,
+    # 2026-12-12, q-safe-mode-signed-out (a)), and a band still draws them
+    # only its general-rated set.
+    should "draw a band's posts above general to a signed-in member only, whatever safe mode shows" do
+      sensitive = post_with("night neon wren", rating: "s")
+      assert_equal([], save_look("hero" => hero("posts" => [*@posts, sensitive].map(&:id))))
+
+      anonymous = CurrentUser.set(user: User.anonymous, safe_mode: true) { layout.draw(User.anonymous) }
+      assert_includes(ids(anonymous[:hero][:slides]), @posts[0].id, "fixture: a general-rated post is drawn signed out")
+      assert_not_includes(ids(anonymous[:hero][:slides]), sensitive.id, "a post in the set for members only was drawn signed out")
+      assert_includes(ids(CurrentUser.set(user: @admin, safe_mode: true) { layout.draw(@admin) }[:hero][:slides]), sensitive.id)
+    end
+
     should "add a post to the set its rating puts it in, refusing it only when that set is full" do
       rainy = Array.new(5) { post_with("night neon wren rain") }
       minis = look["minis"].each_with_index.map { |mini, i| (i == 0) ? mini.merge("posts" => [*@posts.first(2), *rainy.first(4)].map(&:id)) : mini }

@@ -399,6 +399,17 @@ class PostTest < ActiveSupport::TestCase
     end
   end
 
+  context "Safe mode:" do
+    # It withholds Questionable and Explicit (Developer, 2026-12-12,
+    # safe-mode-sensitive); General and Sensitive are drawn.
+    should "hide Questionable and Explicit posts, and show General and Sensitive ones" do
+      posts = %w[g s q e].index_with { |rating| create(:post, rating: rating) }
+
+      assert_equal(%w[g s], CurrentUser.set(safe_mode: true) { posts.select { |_, post| post.visible? }.keys })
+      assert_equal(%w[g s q e], CurrentUser.set(safe_mode: false) { posts.select { |_, post| post.visible? }.keys })
+    end
+  end
+
   context "Moderation:" do
     context "A deleted post" do
       should "be appealed" do

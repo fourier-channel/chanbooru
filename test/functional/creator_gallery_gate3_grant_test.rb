@@ -314,10 +314,9 @@ class CreatorGalleryGate3GrantTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # SIGNED OUT SEES RATING G ONLY (operator, 2026-11-08: "only sfw images to
-  # signed out viewers"; SessionLoader#accountless_safe_mode?). A placed Matrix
-  # post rated otherwise is neither drawn nor answered for a signed-out
-  # viewer. A Matrix reader the rooms refused is signed in, and fourier-auth
+  # SIGNED OUT BROWSES IN SAFE MODE (SessionLoader#accountless_safe_mode?),
+  # which withholds Questionable and Explicit (Developer, 2026-12-12). A placed
+  # Matrix post rated q is neither drawn nor answered for a signed-out viewer. A Matrix reader the rooms refused is signed in, and fourier-auth
   # asks for them as themselves (MediaDoorAsk, hidden_outside_rooms): they keep it.
   context "a placed post not rated g" do
     setup do
