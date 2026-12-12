@@ -74,13 +74,15 @@ human_duration() {
   fi
 }
 
-# Clock time, with the date only when the run crossed midnight -- which a
-# fifteen-minute build genuinely can.
+# Clock time in UTC, marked Z, with the date only when the run crossed
+# midnight -- which a fifteen-minute build genuinely can. The box runs on
+# Europe/Berlin time, and its unmarked local times were twice reported as UTC
+# (coordinator #1127, #1213; test/unit/chanbooru_deploy_clock_test.rb).
 human_clock() {
-  if [[ "$(date -d "@$1" +%F)" == "$(date -d "@$2" +%F)" ]]; then
-    date -d "@$2" '+%H:%M:%S'
+  if [[ "$(date -u -d "@$1" +%F)" == "$(date -u -d "@$2" +%F)" ]]; then
+    date -u -d "@$2" '+%H:%M:%SZ'
   else
-    date -d "@$2" '+%b %-d %H:%M:%S'
+    date -u -d "@$2" '+%b %-d %H:%M:%SZ'
   fi
 }
 
