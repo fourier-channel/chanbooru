@@ -16,11 +16,6 @@
 
 export const TOURS = ["creator_name", "oc"];
 
-// Her timing, the sign-in pages' own (MAS components/fourier.html): the
-// first bubble after 300ms, then long enough to read each before the next.
-export const FIRST_BUBBLE_MS = 300;
-export const bubbleWait = (text) => Math.min(1800, 450 + (16 * text.length));
-
 const LINK_STEP = {
   target: "link",
   lines: [

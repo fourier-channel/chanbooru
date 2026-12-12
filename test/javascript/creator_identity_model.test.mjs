@@ -7,7 +7,8 @@
 // request.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bubbleWait, FIRST_BUBBLE_MS, TOURS, tourSteps, tourToOffer } from "../../app/javascript/src/javascripts/creator_identity_model.js";
+import { TOURS, tourSteps, tourToOffer } from "../../app/javascript/src/javascripts/creator_identity_model.js";
+import { bubbleWait, FIRST_BUBBLE_MS } from "../../app/javascript/src/javascripts/fourier_tour_model.js";
 
 const linked = { linked: true, linkable: false, directMatch: false, ready: false, slug: "maple" };
 const targets = (steps) => steps.map((step) => step.target);
