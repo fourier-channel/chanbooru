@@ -46,6 +46,9 @@ class CreatorVisibilityLogTest < ActionDispatch::IntegrationTest
     # The restricted-posts flag, set and cleared on the user's admin page.
     put_auth admin_user_path(@member), @admin, params: { sees_restricted_posts: "1" }
     put_auth admin_user_path(@member), @admin, params: { sees_restricted_posts: "0" }
+    # The safe mode lock, lifted and put back on the user's admin page.
+    put_auth admin_user_path(@member), @admin, params: { age_check_pending: "0" }
+    put_auth admin_user_path(@member), @admin, params: { age_check_pending: "1" }
     # The flagged-tag review queue (operator, 2026-10-12): flag, release and
     # banish, through their real write paths.
     as(@tunnel) { create(:post, uploader: @tunnel, tag_string: "under_review sent_away") }
