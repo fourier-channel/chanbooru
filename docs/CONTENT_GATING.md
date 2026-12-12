@@ -121,6 +121,12 @@ A new account starts at **Member**, locked in safe mode until it is
 age-checked. Existing Members are unchanged, and an existing Restricted
 account stays Restricted until staff raise it (gate 2).
 
+Until the age check is in place, an admin may lift the lock by hand on the
+user's admin page, and lock it again there. Each change is an admin-only
+mod action. Moderators cannot lift it, the account's own settings cannot
+clear it, and a Restricted account stays in safe mode by its level. Once the
+age check exists, the lock lifts only by passing it.
+
 This gate is about who exists, not what they see, so it is not on the path
 above: every viewer there has got past it, or holds no account.
 
@@ -578,7 +584,7 @@ general (`rating:g`) are drawn, listed, opened or have their image loaded. A
 post rated sensitive, questionable or explicit is absent for them, as if
 hidden, wherever it would otherwise appear, a creator's gallery bands
 included. Signing in lifts it, except for a Restricted account and an
-account not yet age-checked.
+account not yet age-checked whose lock an admin has not lifted (section 0).
 
 A **published page** ([gate 11](#gate-11)) shows exactly what it showed
 before; this rule neither closes nor opens anything there. A Matrix reader
