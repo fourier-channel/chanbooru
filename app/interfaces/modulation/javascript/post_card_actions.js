@@ -8,9 +8,16 @@
 // can refuse. The card then shows what the server says, the score only once
 // you voted and the resonance count only once you resonate.
 //
+// The jail (approvers): the first click arms it, a second within
+// JAIL_ARM_MS jails through the post page pill's endpoint; leaving the card
+// or waiting disarms it. A jailed post no longer exists for anyone outside
+// the pipeline, its jailer included, so the card is marked gone: the
+// gallery window counts it hidden and refills the box (gallery_window.js),
+// and a strip just hides it.
+//
 // Modulation only, one listener on the document, so cards the gallery
 // window places later act too.
-import { cardWrite, cardState, cardReadUrl } from "./post_card_actions_model";
+import { cardWrite, cardState, cardReadUrl, jailWrite, JAIL_ARM_MS } from "./post_card_actions_model";
 
 const REFUSED_MS = 2600;
 
@@ -103,13 +110,61 @@ function act(button) {
     .finally(() => acts.removeAttribute("aria-busy"));
 }
 
+function disarm(button) {
+  clearTimeout(button.fourierDisarm);
+  button.classList.remove("is-armed");
+  button.setAttribute("aria-label", "Jail this post");
+}
+
+function gone(card) {
+  card.dataset.gone = "true";
+  card.hidden = true;
+  card.dispatchEvent(new CustomEvent("modgal:card-gone", { bubbles: true }));
+}
+
+function jail(button) {
+  const mod = button.closest(".modgal-mod");
+  const card = button.closest(".modgal-card");
+  if (!mod || !card || mod.getAttribute("aria-busy") === "true") { return; }
+  if (!button.classList.contains("is-armed")) {
+    button.classList.add("is-armed");
+    button.setAttribute("aria-label", "Jail this post? Press again to jail it");
+    button.fourierDisarm = setTimeout(() => disarm(button), JAIL_ARM_MS);
+    card.addEventListener("mouseleave", () => disarm(button), { once: true });
+    return;
+  }
+  disarm(button);
+  const write = jailWrite(mod.dataset.postId);
+  mod.setAttribute("aria-busy", "true");
+  fetch(write.url, {
+    method: write.method,
+    headers: { "X-CSRF-Token": csrfToken(), "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(write.body),
+  })
+    .then((response) => response.json().catch(() => ({})).then((answer) => ({ ok: response.ok, answer })))
+    .then(({ ok, answer }) => {
+      if (ok && answer.jailed === true) {
+        gone(card);
+        return;
+      }
+      refuse(button, answer.refused || "refused");
+    })
+    .catch(() => refuse(button, "network error"))
+    .finally(() => mod.removeAttribute("aria-busy"));
+}
+
 $(() => {
   if (document.body.dataset.preset !== "modulation") { return; }
   document.addEventListener("click", (event) => {
-    const button = event.target.closest(".modgal-acts .modgal-act");
+    const button = event.target.closest(".modgal-acts .modgal-act, .modgal-mod .modgal-jail");
     if (!button) { return; }
     event.preventDefault();
-    act(button);
+    if (button.dataset.act === "jail") {
+      jail(button);
+    } else {
+      act(button);
+    }
   });
 });
 

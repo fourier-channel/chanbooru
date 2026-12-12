@@ -69,6 +69,9 @@ function clearAlerts(gallery, keep = []) {
 
 // The engine's mark on a card: true blocked, false shown, null not judged.
 function markOf(card) {
+  // A card whose post was jailed from it (post_card_actions.js) is gone for
+  // good: hidden, as a blocked card is, so the box refills past it.
+  if (card.dataset.gone === "true") { return true; }
   if (!card.classList.contains("blacklist-initialized")) { return null; }
   return card.classList.contains("blacklisted-active");
 }
@@ -108,6 +111,7 @@ function bootStatic(grid, gallery) {
       showEmpty(gallery, allHidden ? (grid.dataset.onePage ? "capped" : "blocked") : "none");
     };
     document.addEventListener("danbooru:blacklist-applied", update);
+    grid.addEventListener("modgal:card-gone", update);
     update();
   });
 }
@@ -503,6 +507,7 @@ function bootWindow(grid, gallery) {
     started = true;
     box = engineBox;
     document.addEventListener("danbooru:blacklist-applied", onApplied);
+    grid.addEventListener("modgal:card-gone", onApplied);
     model.beginAction();
     render();
     pump();

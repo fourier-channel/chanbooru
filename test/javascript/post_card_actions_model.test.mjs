@@ -4,7 +4,7 @@
 // favourite, and the score and the resonance count show only once you acted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardWrite, cardState, cardReadUrl } from "../../app/interfaces/modulation/javascript/post_card_actions_model.js";
+import { cardWrite, cardState, cardReadUrl, jailWrite, JAIL_ARM_MS } from "../../app/interfaces/modulation/javascript/post_card_actions_model.js";
 
 test("resonance writes through the booru's own favourites", () => {
   assert.deepEqual(cardWrite({ act: "resonance", pressed: false, postId: "12" }), { method: "POST", url: "/favorites?post_id=12" });
@@ -42,4 +42,9 @@ test("a payload missing its parts reads as nothing done", () => {
 
 test("the re-read is the post view's payload, read ahead", () => {
   assert.equal(cardReadUrl("12"), "/posts/12/modulation.json?q=&prefetch=1");
+});
+
+test("the jail is the post page pill's, naming the grid, armed before it writes", () => {
+  assert.deepEqual(jailWrite("12"), { method: "PATCH", url: "/modulation/posts/12/moderation", body: { jail: true, from: "grid" } });
+  assert.equal(JAIL_ARM_MS, 4000);
 });

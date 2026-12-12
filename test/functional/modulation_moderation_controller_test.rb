@@ -38,6 +38,24 @@ class ModulationModerationControllerTest < ActionDispatch::IntegrationTest
       assert @post.deletion_is_the_jails?
     end
 
+    # The posts grid's jail (coordinator #1143; Developer 2026-12-12,
+    # q-jail-beside-report): the same jail, its reason naming the grid.
+    should "name the posts grid in the reason when the jail comes from a card" do
+      pill(@post, { jail: true, from: "grid" })
+
+      assert_response :success
+      assert @post.reload.jailed?
+      deletion = ModAction.where(subject: @post, category: "post_delete").sole
+      assert_equal "deleted post ##{@post.id}, reason: troll jail: moderator #{@moderator.name}, from the posts grid", deletion.description
+    end
+
+    should "name the post page for any other from" do
+      pill(@post, { jail: true, from: "elsewhere" })
+
+      assert_response :success
+      assert_match(/, from the post page\z/, ModAction.where(subject: @post, category: "post_delete").sole.description)
+    end
+
     should "jail an already-deleted post without taking the deletion over" do
       as(@moderator) { @post.delete!("duplicate", user: @moderator) }
 

@@ -68,7 +68,7 @@ class ModulationModerationController < ApplicationController
           # The jailing first, the tag after: the tag then lands on a post
           # whose jailing is already reported, so the save that adds it has
           # nothing to report again (Post#report_jailing_entered).
-          post.jail_by_booru!("#{Post::JAIL_DELETION_REASON}moderator #{CurrentUser.user.name}, from the post page")
+          post.jail_by_booru!("#{Post::JAIL_DELETION_REASON}moderator #{CurrentUser.user.name}, #{jail_origin}")
           post.add_jail_tag!
         elsif !want["jail"] && post.jailed?
           refused = post.jail_release_refusal
@@ -99,5 +99,14 @@ class ModulationModerationController < ApplicationController
     else
       render json: state, status: :ok
     end
+  end
+
+  private
+
+  # Where a jail came from, for its reason: the posts grid's card
+  # (coordinator #1143) or the post page's pill. The jail panel reads both as
+  # the pill moderator's (FourierJailController#index).
+  def jail_origin
+    (params[:from] == "grid") ? "from the posts grid" : "from the post page"
   end
 end

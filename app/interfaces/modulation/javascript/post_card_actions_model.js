@@ -42,3 +42,16 @@ export function cardState(payload) {
 export function cardReadUrl(postId) {
   return `/posts/${encodeURIComponent(postId)}/modulation.json?q=&prefetch=1`;
 }
+
+// Jail beside Report (Developer 2026-12-12, q-jail-beside-report): the post
+// page pill's jail, its reason naming the grid. The first click arms it for
+// JAIL_ARM_MS; only a second click inside that time writes.
+export const JAIL_ARM_MS = 4000;
+
+export function jailWrite(postId) {
+  return {
+    method: "PATCH",
+    url: `/modulation/posts/${encodeURIComponent(postId)}/moderation`,
+    body: { jail: true, from: "grid" },
+  };
+}

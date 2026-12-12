@@ -85,6 +85,18 @@ class ModulationPostCardComponentTest < ViewComponent::TestCase
     assert_no_css(".modgal-acts")
   end
 
+  # Jail beside Report (Developer 2026-12-12, q-jail-beside-report): for
+  # approvers and up, PostPolicy#moderate?, the post page pill's own rule.
+  should "give an approver the jail on the card's top left, and a member none" do
+    draw(@post)
+    assert_no_css(".modgal-jail")
+
+    approver = create(:approver_user, created_at: 2.weeks.ago)
+    draw(@post, user: approver)
+    assert_css("div.modgal-card > .modgal-mod[data-post-id='#{@post.id}'] > button.modgal-jail[data-act='jail'][title='Jail this post'][aria-label='Jail this post']")
+    assert_no_css("a.modgal-card-link .modgal-jail")
+  end
+
   should "read the viewer's own state for a page in one query each, not one per card" do
     posts = create_list(:post, 4)
     as(@member) { posts.first(2).each { |post| Favorite.create!(post: post, user: @member) } }

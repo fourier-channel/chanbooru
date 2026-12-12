@@ -119,3 +119,41 @@
     .modgal-resonance * { transition: none; }
   }
 }
+
+:where(body[data-preset="modulation"]) {
+  // Jail beside Report (q-jail-beside-report), top left, for approvers. It
+  // shows with the other actions. Armed by the first click: red, and its
+  // label asks; a second click within the arming time jails, leaving the
+  // card disarms it.
+  .modgal-mod {
+    position: absolute;
+    top: 0.3rem;
+    left: 0.3rem;
+    z-index: 3;
+    display: flex;
+    gap: 0.25rem;
+  }
+
+  .modgal-jail-icon {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+  }
+
+  .modgal-jail.is-armed {
+    color: var(--mod-surface);
+    background: var(--mod-tag-artist-fg);
+    border-color: var(--mod-tag-artist-fg);
+    opacity: 1;
+    pointer-events: auto;
+
+    &::after { content: "Jail this post?"; font-size: 0.66rem; white-space: nowrap; }
+  }
+
+  .modgal-card:hover,
+  .modgal-card:focus-within {
+    .modgal-mod .modgal-act { opacity: 1; pointer-events: auto; }
+  }
+}

@@ -150,7 +150,7 @@ class FourierJailController < ApplicationController
       # banished-tag failsafe, and any other way into the jail
       # (Post#report_jailing_entered, FourierPastJailings), "booru user".
       actor, moderator = case reason
-      when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}moderator (\S+), from the post page\z/o then ["pill moderator", $1]
+      when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}moderator (\S+), from the (?:post page|posts grid)\z/o then ["pill moderator", $1]
       when "#{Post::JAIL_DELETION_REASON}banished tag" then ["banished tag", nil]
       when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}(\S+) banished a tag, from the review queue\z/o then ["banish", $1]
       when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}(\S+) (?:tagged a deleted post|deleted a post tagged) /o then ["booru user", $1]

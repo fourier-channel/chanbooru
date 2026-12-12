@@ -151,7 +151,7 @@ module PostCards
   # or nil for no actions -- a viewer the policies refuse (signed out,
   # Restricted, banned), a gated card, a deleted post. Resonance is the
   # booru's own favourite, which also upvotes (Favorite#upvote_post_on_create);
-  # the votes are its own votes. The score and the resonance count ride along
+  # the votes are its own votes; the jail is the post page pill's jail. The score and the resonance count ride along
   # for the card to draw only once the viewer has voted or resonated: hidden
   # from view only, data-score stays for the blocklist's score rule.
   # One query each for the page, never one per card.
@@ -165,6 +165,9 @@ module PostCards
       vote_id: vote_id,
       score: post.score,
       fav_count: post.fav_count,
+      # Jail beside Report (q-jail-beside-report): the post page pill's rule,
+      # an unbanned approver.
+      jail: PostPolicy.new(viewer, post).moderate?,
     }
   end
 

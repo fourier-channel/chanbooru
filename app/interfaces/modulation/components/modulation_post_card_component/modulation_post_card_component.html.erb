@@ -15,6 +15,18 @@
       <span class="modgal-card-artist"><%= artist.tr("_", " ") %></span>
     <% end %>
   </a>
+  <% if acts && acts[:jail] %>
+    <%# Jail beside Report, top left, for approvers (q-jail-beside-report).
+        The first click arms it, a second within a few seconds jails. %>
+    <div class="modgal-mod" data-post-id="<%= post.id %>">
+      <button type="button" class="modgal-act modgal-jail" data-act="jail" title="Jail this post" aria-label="Jail this post">
+        <svg class="modgal-jail-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="4" y="4" width="16" height="16" rx="2"/>
+          <path d="M9 4v16M15 4v16"/>
+        </svg>
+      </button>
+    </div>
+  <% end %>
   <% if acts %>
     <div class="modgal-acts<%= " is-resonating" if acts[:resonating] %><%= " is-voted" if acts[:vote] %>" data-post-id="<%= post.id %>"<% if acts[:vote_id] %> data-vote-id="<%= acts[:vote_id] %>"<% end %>>
       <button type="button" class="modgal-act modgal-act--resonance" data-act="resonance" aria-pressed="<%= acts[:resonating] %>" title="<%= RESONANCE %>" aria-label="<%= RESONANCE %>">

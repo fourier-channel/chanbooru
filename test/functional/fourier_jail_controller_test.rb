@@ -442,7 +442,24 @@ class FourierJailControllerTest < ActionDispatch::IntegrationTest
         get_auth fourier_jail_release_path(format: :json), @bot
         get_auth fourier_jail_release_path(format: :json), @bot, params: { since: response.parsed_body["cursor"] }
       end
+
       assert_equal([], response.parsed_body["events"])
+    end
+
+    # A jail from the posts grid is the same moderator's jail as the pill's,
+    # so the panel sees the same actor kind; only the reason names the grid.
+    should "read a jailing from the posts grid as the pill moderator's" do
+      moderator = create(:moderator_user)
+      post = create(:post, md5: real_md5, tag_string: "landscape")
+      login_as(moderator)
+      patch modulation_moderation_path(post), params: { jail: true, from: "grid" }, as: :json
+      assert_response :success
+
+      get_auth fourier_jail_release_path(format: :json), @bot
+
+      event = response.parsed_body["events"].sole
+      assert_equal(["pill moderator", moderator.name], event.values_at("actor", "moderator"))
+      assert_match(/from the posts grid\z/, event["reason"])
     end
 
     # Every way into "deleted, carrying troll_jail" is a booru-side jailing
