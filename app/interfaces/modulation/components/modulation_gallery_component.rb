@@ -21,6 +21,11 @@ class ModulationGalleryComponent < ApplicationComponent
            :truncated?, :post_count, :count_note, :windowing?, :wheel_scroll?, :tag_pop?, :window_kind, :next_href, :prev_href, :pager_note,
            to: :surface
 
+  # How the viewer left the posts list's guide tour (#1142), or nil.
+  def guide_state
+    surface.settings["tours"].to_h["posts_index"]
+  end
+
   def initialize(surface:)
     super
     @surface = surface

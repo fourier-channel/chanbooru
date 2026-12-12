@@ -58,8 +58,10 @@
     <% end %>
   </nav>
   <% end %>
-  <% if posts.any? %>
+  <%# The switches row ends with Fourier's guide button (#1142), shown with
+      or without posts. %>
     <div class="modgal-switches">
+  <% if posts.any? %>
       <%# The tag pop (coordinator #1138): on, a post's tags open when the
           pointer rests on its card (modulation_gallery_tagpop.js); off, the
           default, nothing opens. ModulationSetting.tag_pop. %>
@@ -77,8 +79,9 @@
       <% if windowing? %>
         <%= render "modulation/wheel_toggle", wheel: wheel_scroll?, label: "Step the posts with the mouse wheel", target: "the posts", act: "grid-wheel" %>
       <% end %>
-    </div>
   <% end %>
+      <%= render "modulation/guide_button", tour: "posts_index", state: guide_state, searchable: searchable? %>
+    </div>
   </div>
   </div>
 

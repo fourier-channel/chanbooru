@@ -11,8 +11,15 @@
 //   - how the tour ended, handed to the page's onEnd (saveTour below keeps it
 //     in the viewer's ModulationSetting "tours").
 //
+// A PAUSABLE tour (guide mode, #1142) never loses the viewer's place: its
+// dock has a close button, and closing it (or Escape) pauses the tour at its
+// step; every step shown is handed to onStep, so a reload or another page
+// resumes there; Skip becomes "Don't show this again". start() takes the step
+// to resume at.
+//
 // A step: { target, lines, next, record } (creator_identity_model.js says
-// more). target names the page's [stepAttr] it is about, null for none.
+// more). target names the page's [stepAttr] it is about, null for none; a
+// page that finds its parts another way passes locate(target).
 //
 // Nothing here pushes the page about: the dock floats over it and a lit step
 // is an outline.
@@ -48,18 +55,23 @@ export function saveTour(tour, ended, { keepalive = false } = {}) {
 // @param litAttr [String] the attribute set on the lit target
 // @param dockClass [String] the dock's class; its buttons' row is
 //   `${dockClass}-actions`
-// @return [Object] start(tour, offer), finish(how), current() (the running
-//   tour's name, or null), hush() (stop her current lines)
-export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-guide-step", litAttr = "data-guide-lit", dockClass = "fourier-tour" }) {
+// @param locate [Function] (target) -> the element a step is about, or null
+// @param pausable [Boolean] closing pauses the tour at its step (see above)
+// @param onStep [Function] (tour, at): a pausable tour showed step `at`
+// @return [Object] start(tour, offer, at), finish(how), current() (the running
+//   tour's name, or null), hush() (stop her current lines), relight() (light
+//   the current step's part again, after the page redrew it)
+export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-guide-step", litAttr = "data-guide-lit", dockClass = "fourier-tour", locate = null, pausable = false, onStep = null }) {
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const dock = document.createElement("div");
   dock.className = dockClass;
   dock.hidden = true;
   dock.innerHTML = `
+    ${pausable ? `<button type="button" class="${dockClass}-close" data-tour-close aria-label="Close the tour. It keeps your place." title="Close. The tour keeps your place.">&times;</button>` : ""}
     <aside class="fc-say" aria-label="Fourier-chan" aria-live="polite"></aside>
     <div class="${dockClass}-actions">
-      <button type="button" class="button-outline-primary button-sm" data-tour-skip>Skip tour</button>
+      <button type="button" class="button-outline-primary button-sm" data-tour-skip>${pausable ? "Don't show this again" : "Skip tour"}</button>
       <button type="button" class="button-primary button-sm" data-tour-next></button>
     </div>`;
   document.body.append(dock);
@@ -69,6 +81,17 @@ export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-gui
   let run = null; // { tour, steps, at, timers }
 
   const unlight = () => root.querySelectorAll(`[${litAttr}]`).forEach((el) => el.removeAttribute(litAttr));
+  const find = (target) => {
+    if (!target) { return null; }
+    return locate ? locate(target) : root.querySelector(`[${stepAttr}="${target}"]`);
+  };
+  const light = ({ scroll }) => {
+    unlight();
+    const target = find(run.steps[run.at].target);
+    if (!target) { return; }
+    target.setAttribute(litAttr, "");
+    if (scroll) { target.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" }); }
+  };
   const avatar = () => {
     const av = document.createElement("div");
     av.className = "fc-av";
@@ -126,14 +149,10 @@ export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-gui
 
   const show = () => {
     const step = run.steps[run.at];
-    unlight();
-    const target = step.target && root.querySelector(`[${stepAttr}="${step.target}"]`);
-    if (target) {
-      target.setAttribute(litAttr, "");
-      target.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-    }
+    light({ scroll: true });
     next.textContent = step.next;
     speak(step.lines);
+    if (pausable && onStep) { onStep(run.tour, run.at); }
   };
 
   const finish = (how) => {
@@ -145,9 +164,10 @@ export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-gui
     if (how) { onEnd(tour, how); }
   };
 
-  const start = (tour, offer) => {
+  const start = (tour, offer, at = 0) => {
     if (run) { finish(null); }
-    run = { tour, steps: steps(tour, offer), at: 0, timers: [] };
+    const list = steps(tour, offer);
+    run = { tour, steps: list, at: Math.min(Math.max(0, at), list.length - 1), timers: [] };
     dock.hidden = false;
     show();
   };
@@ -162,9 +182,15 @@ export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-gui
     }
   });
   dock.querySelector("[data-tour-skip]").addEventListener("click", () => finish("skipped"));
-  // Escape skips the tour on show, never one meant for an open dialog.
+  // A pausable tour's close keeps the step it was on (onStep saved it).
+  const pause = () => finish(null);
+  if (pausable) { dock.querySelector("[data-tour-close]").addEventListener("click", pause); }
+  // Escape skips the tour on show (a pausable one pauses), never one meant
+  // for an open dialog.
   document.addEventListener("keydown", (e) => {
-    if (run && e.key === "Escape" && !dock.hidden && !document.querySelector("dialog[open]")) { finish("skipped"); }
+    if (run && e.key === "Escape" && !dock.hidden && !document.querySelector("dialog[open]")) {
+      if (pausable) { pause(); } else { finish("skipped"); }
+    }
   });
 
   return {
@@ -172,5 +198,6 @@ export function fourierTour({ root, portrait, steps, onEnd, stepAttr = "data-gui
     finish,
     current: () => (run ? run.tour : null),
     hush: () => { if (run) { run.timers.forEach(clearTimeout); } },
+    relight: () => { if (run) { light({ scroll: false }); } },
   };
 }

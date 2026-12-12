@@ -113,11 +113,33 @@ class ModulationSettingTest < ActiveSupport::TestCase
       end
 
       should "refuse a tour or an end it does not know, and write nothing" do
-        [{ "blog" => "done" }, { "oc" => "halfway" }, { "oc" => { "state" => "done" } }, "done"].each do |change|
+        [{ "blog" => "done" }, { "oc" => "halfway" }, { "oc" => { "state" => "done" }}, "done",
+         { "posts_index" => { "at" => -1 }}, { "posts_index" => { "at" => "two" }}, { "posts_index" => { "at" => 2.5 }},
+         { "posts_index" => { "at" => ModulationSetting::TOUR_STEP_MAX + 1 }}, { "posts_index" => { "at" => 2, "lines" => 1 }}].each do |change|
           error = assert_raises(ModulationSetting::Refused, change.inspect) { ModulationSetting.record!(@user, nil, "tours" => change) }
           assert_match(/null to play it again/, error.message)
         end
         assert_not(ModulationSetting.exists?(user_id: @user.id))
+      end
+
+      # Guide mode (#1142, Developer 2026-12-12 q-guide-first-visit): the posts
+      # list and the post page have a tour each, and a tour closed partway is
+      # kept at its step, so leaving or reloading never loses the place.
+      should "know the guide's tours, and keep a paused tour at its step" do
+        assert_includes(ModulationSetting::TOURS, "posts_index")
+        assert_includes(ModulationSetting::TOURS, "post_view")
+
+        ModulationSetting.record!(@user, nil, "tours" => { "posts_index" => { "at" => 3 }})
+        assert_equal({ "posts_index" => { "at" => 3 }}, ModulationSetting.for_viewer(@user)["tours"])
+
+        ModulationSetting.record!(@user, nil, "tours" => { "posts_index" => "done" })
+        assert_equal({ "posts_index" => "done" }, ModulationSetting.for_viewer(@user)["tours"])
+      end
+
+      should "keep a signed-out viewer's paused tour in their session" do
+        session = {}
+        ModulationSetting.record!(User.anonymous, session, "tours" => { "post_view" => { "at" => 1 }})
+        assert_equal({ "post_view" => { "at" => 1 }}, ModulationSetting.for_viewer(User.anonymous, session)["tours"])
       end
     end
 

@@ -53,11 +53,15 @@ class ModulationSetting < ApplicationRecord
   ABOUT_BOX_HEIGHTS = 80..2000
   ABOUT_BOX_LIMIT = 16
 
-  # The Creator Identity dashboard's two tours, independent of each other
-  # (operator, 2026-11-05), and how each one ended. A tour with no entry has
-  # not been seen and starts by itself; forgetting the entry is the replay.
-  TOURS = %w[creator_name oc].freeze
+  # Fourier's tours and how each one ended: the Creator Identity dashboard's
+  # two, independent of each other (operator, 2026-11-05), and guide mode's
+  # tour of the posts list and of a post's page (#1142). A tour with no entry
+  # has not been seen and is offered by itself; forgetting the entry is the
+  # replay. A tour closed partway is kept as {"at" => N}, the step it was on,
+  # so leaving or reloading never loses the place (onboarding-ux-law).
+  TOURS = %w[creator_name oc posts_index post_view].freeze
   TOUR_ENDS = %w[done skipped].freeze
+  TOUR_STEP_MAX = 49
 
   validates :image_cap, inclusion: { in: IMAGE_CAPS }
   validates :gallery_view, inclusion: { in: GALLERY_VIEWS }
@@ -176,11 +180,13 @@ class ModulationSetting < ApplicationRecord
   # The viewer's tours with a change merged in, tour by tour: a tour given
   # nil is forgotten, so it plays again.
   def self.tours(stored, change)
-    refuse = ->(what) { raise Refused, "tours #{what}. It takes {\"creator_name\": \"done\"}: a tour (#{TOURS.join(" or ")}) with #{TOUR_ENDS.join(" or ")}, or null to play it again." }
+    refuse = ->(what) { raise Refused, "tours #{what}. It takes {\"creator_name\": \"done\"}: a tour (#{TOURS.join(" or ")}) with #{TOUR_ENDS.join(" or ")}, {\"at\": N} for a tour paused at step N (0 to #{TOUR_STEP_MAX}), or null to play it again." }
     refuse.call("is not an object of tours") unless change.is_a?(Hash)
     change.reduce(stored.to_h) do |ends, (tour, ended)|
       refuse.call("names #{tour.to_s.first(40).inspect}, which is not a tour") unless TOURS.include?(tour.to_s)
       next ends.except(tour.to_s) if ended.nil?
+      paused = ended.is_a?(Hash) && ended.keys.map(&:to_s) == ["at"] && ended.values.first.is_a?(Integer) && ended.values.first.between?(0, TOUR_STEP_MAX)
+      next ends.merge(tour.to_s => { "at" => ended.values.first }) if paused
       refuse.call("ends #{tour} with #{ended.to_s.first(40).inspect}") unless TOUR_ENDS.include?(ended)
 
       ends.merge(tour.to_s => ended)

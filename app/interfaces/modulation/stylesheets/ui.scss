@@ -129,3 +129,75 @@
     a:hover { color: var(--mod-ink); }
   }
 }
+
+// FOURIER'S GUIDE (coordinator #1142): the guide button at the end of the
+// posts list's switches and in the post page's header, and the tour's dock,
+// fixed over the page's corner like the Creator Identity dashboard's. Her
+// bubbles are the shared fc-* rules. Nothing here moves the page: the dock
+// floats over it and a lit part is an outline.
+:where(body[data-preset="modulation"]) {
+  .mod-guide-button {
+    height: 1.9rem;
+    padding: 0 0.6rem;
+    border: 1px solid var(--mod-line);
+    border-radius: var(--mod-radius-sm);
+    background: color-mix(in srgb, var(--mod-surface) 72%, transparent);
+    color: var(--mod-ink-dim);
+    font: inherit;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover, &:focus-visible { color: var(--mod-accent); border-color: var(--mod-accent); }
+    &[hidden] { display: none; }
+  }
+
+  [data-guide-lit] {
+    outline: 2px solid var(--mod-accent);
+    outline-offset: 4px;
+    border-radius: var(--mod-radius-sm);
+  }
+
+  .fourier-guide {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    width: min(420px, calc(100vw - 32px));
+    padding: 14px;
+
+    /* Room above her bubbles for the close button, so they never cover it. */
+    padding-top: 30px;
+    border: 1px solid var(--mod-line-strong);
+    border-radius: var(--mod-radius);
+    background: var(--mod-surface);
+    box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+
+    &[hidden] { display: none; }
+  }
+
+  .fourier-guide-close {
+    position: absolute;
+    z-index: 1;
+    top: 2px;
+    right: 6px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--mod-ink-dim);
+    font-size: 1.2rem;
+    line-height: 1.4;
+    cursor: pointer;
+
+    &:hover, &:focus-visible { color: var(--mod-accent); }
+  }
+
+  .fourier-guide-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+}

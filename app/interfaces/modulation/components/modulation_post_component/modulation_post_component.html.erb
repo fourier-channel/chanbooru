@@ -25,6 +25,9 @@
       <button type="button" class="mod-random-clear" data-act="random-clear" data-region="random-clear" hidden
               title="Random remembers the posts it showed you, so walking back retraces your steps. Clear that trail and reseed both directions.">Clear 'Random' History <span class="mod-random-count" data-region="random-count"></span></button>
       <span class="mod-gate" data-region="gate" title="Served through the fourier-auth media gate" hidden>R2 gated</span>
+      <%# Fourier's guide button (#1142): outside every region, so a step to
+          another post never replaces it. %>
+      <%= render "modulation/guide_button", tour: "post_view", state: surface.settings["tours"].to_h["post_view"], searchable: true %>
     </div>
   </header>
 

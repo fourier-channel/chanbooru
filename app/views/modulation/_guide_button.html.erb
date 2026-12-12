@@ -1,0 +1,15 @@
+<%# FOURIER'S GUIDE BUTTON (coordinator #1142): the tour of this page.
+    Hidden until fourier_guide.js shows it; it carries the tour and how the
+    viewer left it (ModulationSetting "tours": nothing, {"at": N}, "done" or
+    "skipped"), so the script knows whether to offer the tour by itself and
+    where the button resumes it. Her portrait is the one copy every surface
+    reads, as on the Creator Identity dashboard.
+    Locals: tour (a ModulationSetting::TOURS name), state (its entry or
+    nil), searchable (the page draws the search bar,
+    not the sign-in line in its place). %>
+<button type="button" class="mod-guide-button" hidden
+        data-guide-tour="<%= tour %>"
+        data-guide-state="<%= state.to_json %>"
+        data-guide-searchable="<%= searchable %>"
+        data-portrait="https://41chan.net/fourier-chan/avatar.png"
+        title="A short tour of this page with Fourier">Guide</button>
