@@ -48,6 +48,16 @@ class ChanbooruRunnerScriptsTest < ActiveSupport::TestCase
     assert_match(/FAIL: no dev image is named/, Rails.root.join("script/run-tests.sh").read)
   end
 
+  # vesper's .env sets DEVBOORU_CANONICAL_URL for its dev server, and base-env
+  # handed it to the test service too, so vesper ran the suite under its own
+  # URL while a fresh runner ran it under upstream's default (coordinator
+  # #1719). Asked of this process, so it holds for the container as it runs.
+  should "run the tests under upstream's canonical URL on every box" do
+    assert ENV["DANBOORU_CANONICAL_URL"].to_s.empty?, "pin DANBOORU_CANONICAL_URL empty on the test service in docker-compose.dev.yaml, then recreate it"
+    gate = YAML.safe_load(Rails.root.join("coherence.gate.yaml").read, aliases: true)
+    assert_includes gate["deploy_full_when"], "docker-compose.dev.yaml"
+  end
+
   should "bring the stack up without pulling, with the dev image named" do
     setup = Rails.root.join("script/runner-setup.sh").read
     assert_match(/up --detach --pull never/, setup)

@@ -146,6 +146,10 @@ services:
         condition: service_healthy
     environment:
       <<: *base-env
+      # FORK CHANGE: base-env reads DEVBOORU_CANONICAL_URL from .env for the dev
+      # server; the tests run under upstream's default on every box instead, so
+      # a runner with no .env tests what vesper tests (coordinator #1719).
+      DANBOORU_CANONICAL_URL: ""
       npm_config_update_notifier: "false" # npm asks its registry for a newer npm on every run
       SE_AVOID_STATS: "true" # Selenium Manager sends usage statistics
     command: ["sleep", "infinity"]

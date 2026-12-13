@@ -89,6 +89,7 @@ deploy_full_when:
   - package.json
   - package-lock.json
   - Dockerfile
+  - docker-compose.dev.yaml
   - db/
   - config/
   - test/test_helper.rb
