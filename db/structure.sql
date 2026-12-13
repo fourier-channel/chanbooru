@@ -823,6 +823,7 @@ CREATE TABLE public.creator_galleries (
     held_since timestamp(6) without time zone,
     claim_code_digest character varying,
     claim_code_expires_at timestamp(6) without time zone,
+    autofill boolean DEFAULT false NOT NULL,
     CONSTRAINT creator_galleries_claim_code_held CHECK (((claim_code_digest IS NULL) OR (held_since IS NOT NULL))),
     CONSTRAINT creator_galleries_claim_code_pair CHECK (((claim_code_digest IS NULL) = (claim_code_expires_at IS NULL))),
     CONSTRAINT creator_galleries_default_audience_known CHECK (((default_audience)::text = ANY (ARRAY[('public'::character varying)::text, ('groups'::character varying)::text, ('private'::character varying)::text]))),
@@ -999,6 +1000,40 @@ CREATE SEQUENCE public.creator_gallery_posts_id_seq
 --
 
 ALTER SEQUENCE public.creator_gallery_posts_id_seq OWNED BY public.creator_gallery_posts.id;
+
+
+--
+-- Name: creator_gallery_presets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.creator_gallery_presets (
+    id bigint NOT NULL,
+    name character varying NOT NULL,
+    settings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    is_default boolean DEFAULT false NOT NULL,
+    created_by_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: creator_gallery_presets_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.creator_gallery_presets_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: creator_gallery_presets_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.creator_gallery_presets_id_seq OWNED BY public.creator_gallery_presets.id;
 
 
 --
@@ -4335,6 +4370,13 @@ ALTER TABLE ONLY public.creator_gallery_posts ALTER COLUMN id SET DEFAULT nextva
 
 
 --
+-- Name: creator_gallery_presets id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_gallery_presets ALTER COLUMN id SET DEFAULT nextval('public.creator_gallery_presets_id_seq'::regclass);
+
+
+--
 -- Name: creator_group_memberships id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5042,6 +5084,14 @@ ALTER TABLE ONLY public.creator_gallery_post_views
 
 ALTER TABLE ONLY public.creator_gallery_posts
     ADD CONSTRAINT creator_gallery_posts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: creator_gallery_presets creator_gallery_presets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_gallery_presets
+    ADD CONSTRAINT creator_gallery_presets_pkey PRIMARY KEY (id);
 
 
 --
@@ -6375,6 +6425,27 @@ CREATE UNIQUE INDEX index_creator_gallery_posts_on_gallery_band_post ON public.c
 --
 
 CREATE INDEX index_creator_gallery_posts_on_post_id ON public.creator_gallery_posts USING btree (post_id);
+
+
+--
+-- Name: index_creator_gallery_presets_on_created_by_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_creator_gallery_presets_on_created_by_id ON public.creator_gallery_presets USING btree (created_by_id);
+
+
+--
+-- Name: index_creator_gallery_presets_on_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_creator_gallery_presets_on_name ON public.creator_gallery_presets USING btree (name);
+
+
+--
+-- Name: index_creator_gallery_presets_one_default; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_creator_gallery_presets_one_default ON public.creator_gallery_presets USING btree (is_default) WHERE is_default;
 
 
 --
@@ -10109,6 +10180,14 @@ ALTER TABLE ONLY public.post_disapprovals
 
 
 --
+-- Name: creator_gallery_presets fk_rails_eb2522aaf4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_gallery_presets
+    ADD CONSTRAINT fk_rails_eb2522aaf4 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
+
+
+--
 -- Name: character_claims fk_rails_ebffa6c930; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10227,6 +10306,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213000004'),
 ('20261213000003'),
 ('20261213000002'),
 ('20261213000001'),

@@ -152,14 +152,19 @@ class CreatorGalleryLayout
   # not. To them the Tuner draws every harmonic, a card that does not count
   # (sec 4.6) with why, and draws it while the Tuner is off; to everyone else
   # the counting ones, and none while it is off.
-  def draw(viewer, manager: gallery.managed_by?(viewer))
+  #
+  # `fill`: whether a band nobody chose posts for draws its newest fitting
+  # ones, on a gallery that auto-fills (#autofill). The editor draws with it
+  # off, so what it holds are the choices alone and a Save never makes the
+  # filled posts choices.
+  def draw(viewer, manager: gallery.managed_by?(viewer), fill: true)
     banners = Post.includes(:media_asset, :uploader).where(id: [banner_id, member_banner_id].compact).index_by(&:id)
     # A post's applied view in each place it is drawn: the banner, the hero
     # band's thumbnails, a miniband and a channel's picture.
     views = gallery.creator_gallery_post_views.to_h { |row| [[row.place, row.post_id], row.value] }
     harmonics, removed = harmonics_drawn(manager)
     backgrounds = Post.includes(:media_asset, :uploader).where(id: harmonics.filter_map(&:background_post_id)).index_by(&:id)
-    judged, refused = judge(viewer, [*banners.keys, *backgrounds.keys])
+    judged, refused = judge(viewer, [*banners.keys, *backgrounds.keys], fill: fill)
     kept = judged.map { |pairs| pairs.filter_map { |post, problem| post if problem.nil? && in_drawn_set?(post, viewer) && LandingShowcase.showable?(post, viewer) } }
     distinct = kept.flatten.uniq(&:id)
     # A harmonic's picture is one of the posts the page shows, so it joins
@@ -188,7 +193,7 @@ class CreatorGalleryLayout
         { tag: pills([mini["tag"]] & shown).first, slides: posts.map { |post| showcase.slide_for(post).merge(view: views[["mini", post.id]]) }}
       end,
       locked_count: distinct.count { |post| allowed_ids.exclude?(post.id) },
-      owner_notices: [*(LEGACY_NOTICE if config["hero"]["tags"].empty?), *judged.flatten(1).filter_map(&:last), *refused[banner_id], *refused[member_banner_id]].uniq,
+      owner_notices: [*(LEGACY_NOTICE if config["hero"]["tags"].empty? && !gallery.autofill?), *judged.flatten(1).filter_map(&:last), *refused[banner_id], *refused[member_banner_id]].uniq,
       tuner: config["tuner"],
       harmonics: harmonics.each_with_index.map do |harmonic, i|
         post = backgrounds[harmonic.background_post_id]
@@ -246,12 +251,7 @@ class CreatorGalleryLayout
   def candidates(tags, viewer, limit: 300)
     return { total: 0, cap: limit, slides: [] } if (tags - visible_names(tags, viewer)).any?
 
-    band_rule = rule(tags)
-    parts = eligible_parts.map do |part|
-      part = part.without_hidden_posts(viewer)
-      part = part.where_array_includes_all(TAG_ARRAY, band_rule.general) if band_rule.general.any?
-      band_rule.characters.any? ? part.where_array_includes_any(TAG_ARRAY, band_rule.characters) : part
-    end
+    parts = fitting_parts(rule(tags)).map { |part| part.without_hidden_posts(viewer) }
     posts = parts.flat_map { |part| part.includes(:media_asset, :uploader).order(id: :desc).limit(limit).to_a }.sort_by { |post| -post.id }.first(limit)
                  .select { |post| LandingShowcase.showable?(post, viewer) }
     showcase = LandingShowcase.new(viewer: viewer, posts: posts)
@@ -727,13 +727,43 @@ class CreatorGalleryLayout
 
   # Each band's chosen posts in order, paired with why each is not drawn
   # (nil when it is): refused (#refusals), or not fitting the band's rule.
-  # The refusals cover `more` too.
+  # The refusals cover `more` too. With `fill`, a band of an auto-filling
+  # gallery with no chosen posts has its #autofill instead, less what is
+  # refused to this viewer: nobody chose those, so there is nothing to say
+  # to its owner about them.
   #
   # @return [Array(Array<Array(Post, String)>, Hash{Integer => String})]
-  def judge(viewer, more = [])
+  def judge(viewer, more = [], fill: true)
     rows = gallery.creator_gallery_posts.includes(post: [:media_asset, :uploader]).group_by(&:band).transform_values { |list| list.filter_map(&:post) }
-    refused = refusals([*rows.values.flatten.map(&:id), *more].uniq, viewer)
-    [band_rules.map { |band, band_rule| rows[band].to_a.map { |post| [post, refused[post.id] || misfit(post, band, band_rule)] } }, refused]
+    filled = (fill && gallery.autofill?) ? band_rules.reject { |band, _| rows[band].present? }.to_h { |band, band_rule| [band, autofill(band, band_rule)] } : {}
+    refused = refusals([*rows.values.flatten.map(&:id), *filled.values.flatten.map(&:id), *more].uniq, viewer)
+    judged = band_rules.map do |band, band_rule|
+      next filled[band].reject { |post| refused.key?(post.id) }.map { |post| [post, nil] } if filled.key?(band)
+
+      rows[band].to_a.map { |post| [post, refused[post.id] || misfit(post, band, band_rule)] }
+    end
+    [judged, refused]
+  end
+
+  # AUTO-FILL (gallery gift #1389 item 4; ruling B, ii): what a band nobody
+  # chose posts for draws on a gallery made from a preset -- its newest
+  # eligible posts that fit its rule, all of the creator's own when it has no
+  # tags, up to the band's maximum in each set. Who may see each is the
+  # draw's to judge, as for chosen posts; none is placed (#placed_post_ids).
+  def autofill(band, band_rule)
+    max = (band == "hero") ? HERO_MAX : MINI_MAX
+    parts = fitting_parts(band_rule)
+    newest = ->(set) { parts.flat_map { |part| set.call(part).includes(:media_asset, :uploader).order(id: :desc).limit(max).to_a }.uniq(&:id).max_by(max, &:id) }
+    [*newest.call(->(part) { part.where(rating: "g") }), *newest.call(->(part) { part.where.not(rating: "g") })].sort_by { |post| -post.id }
+  end
+
+  # The eligible posts that fit `band_rule`, as #eligible_parts' parts; no
+  # tags narrow nothing.
+  def fitting_parts(band_rule)
+    eligible_parts.map do |part|
+      part = part.where_array_includes_all(TAG_ARRAY, band_rule.general) if band_rule.general.any?
+      band_rule.characters.any? ? part.where_array_includes_any(TAG_ARRAY, band_rule.characters) : part
+    end
   end
 
   # Each band the layout draws, hero first, with the rule its posts must fit.

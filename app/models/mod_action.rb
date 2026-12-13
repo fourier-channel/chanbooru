@@ -52,6 +52,7 @@ class ModAction < ApplicationRecord
     creator_gallery_build_as
     creator_gallery_gift
     creator_gallery_claim
+    creator_gallery_preset
     tag_flag
     tag_flag_release
     tag_banish
@@ -228,6 +229,9 @@ class ModAction < ApplicationRecord
     creator_gallery_gift: 1134,
     # A creator redeemed one, and the held gallery became theirs.
     creator_gallery_claim: 1135,
+    # The Owner saved a gallery preset, made one the default, or applied one
+    # to a gallery (CreatorGalleryPreset).
+    creator_gallery_preset: 1136,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

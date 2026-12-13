@@ -169,7 +169,7 @@ class CreatorGalleriesController < ApplicationController
 
     log_build_as if @gallery.held?
     @viewer, @draw, @palette, @avatar = as_curator do |viewer|
-      [viewer, @layout.draw(viewer, manager: true), @layout.palette(viewer), @layout.avatar(viewer)]
+      [viewer, @layout.draw(viewer, manager: true, fill: false), @layout.palette(viewer), @layout.avatar(viewer)]
     end
     @timed_links, @timed_links_problem = timed_links_listing
   end
@@ -194,6 +194,7 @@ class CreatorGalleriesController < ApplicationController
 
     @gallery = CreatorGallery.new(gallery_params)
     @gallery.assign_attributes(matrix_id: mxid, slug: slug_from(mxid), user_id: verified.present? ? CurrentUser.user.id : nil)
+    CreatorGalleryPreset.default&.apply_to(@gallery)
     if @gallery.save
       # Straight to the creator's names, where the creator-name tour starts.
       redirect_to edit_creator_gallery_path(@gallery, view: "identity")
@@ -209,6 +210,7 @@ class CreatorGalleriesController < ApplicationController
     return file_join_request if join_request?
     return redeem_claim_code if claim_redemption?
     return issue_claim_code if params[:issue_claim_code].present?
+    return look_preset_write if params[:look_preset].present?
     return link_account if params[:link_account].present?
     return unlink_account if params[:unlink_account].present?
     return hide_harmonic(params[:harmonic_hide], hide: true) if params[:harmonic_hide].present?
@@ -590,6 +592,37 @@ class CreatorGalleriesController < ApplicationController
   def claim_redemption? = action_name == "update" && params.key?(:redeem_claim_code)
 
   def visitor_write? = join_request? || claim_redemption?
+
+  # --- gallery presets (gallery gift, coordinator #1389 item 4; through update) ---
+
+  # The Owner's acts on presets, one per request: look_preset=save (this held
+  # gallery's look, as preset_name), default (preset_id becomes the default
+  # for new galleries) or apply (preset_id onto this gallery, which then
+  # auto-fills). Not `preset`: that names the interface (ExperiencePreset).
+  def look_preset_write
+    owner = CurrentUser.user
+    raise User::PrivilegeError, "Gallery presets are the site Owner's alone." unless owner.is_owner?
+
+    act = params[:look_preset]
+    raise ActionController::BadRequest, "Unknown preset action \"#{act}\": look_preset is save, default or apply." unless act.in?(%w[save default apply])
+
+    if act == "save"
+      saved = CreatorGalleryPreset.save_from!(@gallery, name: params[:preset_name], by: owner)
+      return redirect_to(edit_creator_gallery_path(@gallery), notice: "Saved this look as the preset \"#{saved.name}\".")
+    end
+
+    preset = CreatorGalleryPreset.find(params.expect(:preset_id))
+    if act == "default"
+      preset.make_default!(by: owner)
+      notice = "\"#{preset.name}\" is now the look every new gallery starts with."
+    else
+      preset.apply_to!(@gallery, by: owner)
+      notice = "Applied \"#{preset.name}\": this gallery has its look now, and a band with no chosen posts shows its newest fitting ones."
+    end
+    redirect_to edit_creator_gallery_path(@gallery), notice: notice
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to edit_creator_gallery_path(@gallery), notice: "Not saved: #{e.record.errors.full_messages.join("; ")}."
+  end
 
   # --- claim codes (gallery gift, coordinator #1389 item 3; through update) ---
 
@@ -987,6 +1020,7 @@ class CreatorGalleriesController < ApplicationController
 
     tag = Artist.normalize_name(params.dig(:creator_gallery, :held_tag).to_s.strip)
     @gallery = CreatorGallery.new(gallery_params.merge(slug: tag, held_since: Time.zone.now, page_private: true))
+    CreatorGalleryPreset.default&.apply_to(@gallery)
     refusal = ArtistClaim.refusal(tag, nil, by_review: true)
     if refusal
       @gallery.errors.add(:base, refusal)

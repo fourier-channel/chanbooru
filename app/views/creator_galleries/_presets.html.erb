@@ -1,0 +1,32 @@
+<%# The Owner's gallery presets (CreatorGalleryPreset; gallery gift #1389
+    item 4), on any gallery's editor: save this look (a held gallery only),
+    make one the default for new galleries, or apply one here. Each rides
+    update as look_preset=<act>. %>
+<section id="creator-presets" class="modcreator-hint modcreator-presets">
+  <% if @gallery.autofill? %>
+    <p>This gallery auto-fills: a band with no chosen posts shows its newest posts that fit it. Choose posts for a band to fix what it shows.</p>
+  <% end %>
+  <% if @gallery.held? %>
+    <%= form_with url: creator_gallery_path(@gallery), method: :patch, class: "modcreator-panel-inline" do %>
+      <%= hidden_field_tag :look_preset, "save", id: nil %>
+      <label>Save this look as a preset <%= text_field_tag :preset_name, nil, required: true, maxlength: CreatorGalleryPreset::NAME_MAX, placeholder: "Name" %></label>
+      <button type="submit">Save preset</button>
+    <% end %>
+  <% end %>
+  <% presets = CreatorGalleryPreset.default_first.to_a %>
+  <% if presets.any? %>
+    <ul>
+      <% presets.each do |preset| %>
+        <li>
+          <strong><%= preset.name %></strong><%= " (the default for new galleries)" if preset.is_default? %>
+          <% unless preset.is_default? %>
+            <%= button_to "Make default", creator_gallery_path(@gallery), method: :patch, params: { look_preset: "default", preset_id: preset.id }, form_class: "modcreator-panel-inline" %>
+          <% end %>
+          <%= button_to "Apply to this gallery", creator_gallery_path(@gallery), method: :patch, params: { look_preset: "apply", preset_id: preset.id }, form_class: "modcreator-panel-inline" %>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p>No presets yet. Save one from a gallery you build; new galleries start with today's look until one is the default.</p>
+  <% end %>
+</section>

@@ -14,6 +14,7 @@
       <%= button_to "Issue a claim code", creator_gallery_path(@gallery), method: :patch, params: { issue_claim_code: "1" }, form_class: "modcreator-panel-inline" %>
     </div>
   <% end %>
+  <%= render "creator_galleries/presets" if CurrentUser.user.is_owner? %>
   <%# --- blog messages --- %>
   <% blog = capture do %>
     <section id="creator-messages">
