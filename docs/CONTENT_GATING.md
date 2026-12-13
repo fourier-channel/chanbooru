@@ -282,8 +282,8 @@ and the next view renews it. The grant belongs to the gallery, not to
 whoever viewed it. While it is placed, the board decides through its own
 gates for the reader's rank: the creator's placement makes the board the
 more permissive surface, so a Tester reader outside the rooms sees a placed
-sensitive post and its image. Signed out still sees general-rated posts only
-(gate 10). It passes this gate only: a deleted, jailed, flagged or otherwise
+sensitive post and its image. Signed out, safe mode still withholds a
+questionable or explicit post (gate 10). It passes this gate only: a deleted, jailed, flagged or otherwise
 hidden post stays hidden, a post whose every message was deleted stays
 hidden, and a private gallery grants nothing. When the grant lapses, the
 post is hidden again; inside its rooms it shows as ever.
@@ -564,7 +564,7 @@ Say the post is by `41chan_alice` and she named bob: bob sees it too, and so
 does alice herself. If alice blocks carol, carol cannot see it, even through
 a group alice opened.
 
-## 10. Signed out: closed by default, general-rated only
+## 10. Signed out: closed by default, in safe mode
 
 *every page not on an explicit list is closed*
 
@@ -578,13 +578,16 @@ Every other listing (popular, favourites, pools and the rest) is for
 members. Everything that is open still passes the other gates: a sensitive
 post is not on the front page either.
 
-**Signed out sees general-rated posts only** (since 2026-11-08). Every
-open page browses in safe mode for a signed-out visitor: only posts rated
-general (`rating:g`) are drawn, listed, opened or have their image loaded. A
-post rated sensitive, questionable or explicit is absent for them, as if
-hidden, wherever it would otherwise appear, a creator's gallery bands
-included. Signing in lifts it, except for a Restricted account and an
+**Signed out browses in safe mode.** Safe mode withholds posts rated
+questionable or explicit and shows those rated general or sensitive. Every
+open page browses in safe mode for a signed-out visitor, and so does a
+Matrix viewer with no booru account: a questionable or explicit post is not
+drawn, listed or opened and its image is not loaded; it is absent for them,
+as if hidden, wherever it would otherwise appear. Signing in lifts it,
+except for an account that turned safe mode on, a Restricted account, and an
 account not yet age-checked whose lock an admin has not lifted (section 0).
+A creator's gallery bands keep their own rule: a signed-out visitor is drawn
+only the general set, and the sets above general are for signed-in members.
 
 A **published page** ([gate 11](#gate-11)) shows exactly what it showed
 before; this rule neither closes nor opens anything there. A Matrix reader
