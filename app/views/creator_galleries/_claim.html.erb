@@ -1,0 +1,11 @@
+<%# A held gallery's code box, for a visitor signed in with Matrix
+    (CreatorGalleriesController#redeem_claim_code; gallery gift #1389 item 3).
+    Outside the gallery component, as the join section is. %>
+<section id="creator-claim" class="modcreator-claim">
+  <h2>Is this your gallery?</h2>
+  <p>The site owner built it for the creator of <%= @gallery.slug %>. If that is you and you were given a claim code, enter it here and it becomes yours.</p>
+  <%= form_with url: creator_gallery_path(@gallery), method: :patch, class: "modcreator-form" do %>
+    <label>Claim code <%= text_field_tag :redeem_claim_code, nil, required: true, autocomplete: "off", spellcheck: false, placeholder: "XXXXX-XXXXX-XXXXX-XXXXX" %></label>
+    <button type="submit">Claim this gallery</button>
+  <% end %>
+</section>

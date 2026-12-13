@@ -5,6 +5,14 @@
 <% content_for(:content) do %>
   <% if @gallery.held? %>
     <p class="modcreator-hint modcreator-build-as">Held gallery: you are building it as its creator will see it once they claim it, a new Member who owns <%= @gallery.slug %>, every rating. Nothing of your own reach shows here.</p>
+    <div class="modcreator-hint modcreator-build-as">
+      <% if @gallery.claim_code_expires_at&.future? %>
+        A claim code is out for it, good until <%= @gallery.claim_code_expires_at.to_date %>. Issuing a new one ends it.
+      <% else %>
+        No claim code is out for it.
+      <% end %>
+      <%= button_to "Issue a claim code", creator_gallery_path(@gallery), method: :patch, params: { issue_claim_code: "1" }, form_class: "modcreator-panel-inline" %>
+    </div>
   <% end %>
   <%# --- blog messages --- %>
   <% blog = capture do %>

@@ -1,0 +1,207 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# CLAIM CODES (gallery gift, coordinator #1389 item 3; approved 2026-12-13).
+# The Owner issues a one-time code on a held gallery, shown once and kept
+# only as a digest, good for 30 days. The creator, signed in with Matrix and
+# holding no gallery yet, redeems it on the gallery's own update route, and
+# the gallery -- with its claim on the creator tag -- becomes theirs.
+class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
+  MXID = "@alpha:41chan.net"
+
+  setup do
+    @dir = Dir.mktmpdir("claim-code-prefixes")
+    path = File.join(@dir, "creator_prefixes.yml")
+    File.write(path, <<~YAML)
+      editors: []
+      prefixes:
+        - {prefix: gccode_, provenance: Test, target_kind: site, target: example.org, scope: all, visible_to: admins}
+    YAML
+    @was = ENV.fetch("FOURIER_CREATOR_PREFIXES", nil)
+    ENV["FOURIER_CREATOR_PREFIXES"] = path
+    CreatorPrefixes.reset!
+
+    @owner = create(:owner_user)
+    @admin = create(:admin_user)
+    @creator = create(:user, matrix_id: MXID, age_check_pending: false)
+    post_auth creator_galleries_path, @owner, params: { creator_gallery: { held_tag: "gccode_alpha", title: "Alpha" }}
+    @gallery = CreatorGallery.find_by!(slug: "gccode_alpha")
+  end
+
+  teardown do
+    ENV["FOURIER_CREATOR_PREFIXES"] = @was
+    CreatorPrefixes.reset!
+    FileUtils.rm_rf(@dir)
+  end
+
+  def issue!(user = @owner)
+    put_auth creator_gallery_path(@gallery), user, params: { issue_claim_code: "1", format: :json }
+    response.parsed_body["code"] if response.successful?
+  end
+
+  def redeem(code, user: @creator, identity: MXID)
+    headers = identity ? { "X-Fourier-Identity" => identity } : {}
+    put_auth creator_gallery_path(@gallery), user, params: { redeem_claim_code: code }, headers: headers
+  end
+
+  context "Issuing a claim code" do
+    should "show the code once, keep only its digest, and log it where only admins read" do
+      code = issue!
+
+      assert_response :success
+      assert_match(/\A[0-9A-Z]{5}(-[0-9A-Z]{5}){3}\z/, code)
+      @gallery.reload
+      assert_equal(Digest::SHA256.hexdigest(code.delete("-")), @gallery.claim_code_digest)
+      assert_not_includes(@gallery.attributes.values.map(&:to_s), code)
+      assert_in_delta(30.days.from_now, @gallery.claim_code_expires_at, 1.minute)
+
+      logged = ModAction.where(category: "creator_gallery_gift").sole
+      assert_equal(@owner.id, logged.creator_id)
+      assert_match(/gccode_alpha/, logged.description)
+      assert_no_match(/#{code}/, logged.description)
+      assert_includes(ModAction::ADMIN_ONLY_CATEGORIES, :creator_gallery_gift)
+    end
+
+    should "show it on a page of its own when asked from the editor" do
+      put_auth creator_gallery_path(@gallery), @owner, params: { issue_claim_code: "1" }
+
+      assert_response :success
+      assert_select ".modcreator-claim-code", text: /\A[0-9A-Z]{5}(-[0-9A-Z]{5}){3}\z/
+    end
+
+    should "replace any code issued before" do
+      first = issue!
+      second = issue!
+
+      assert_not_equal(first, second)
+      redeem(first)
+      assert(@gallery.reload.held?)
+      redeem(second)
+      assert_not(@gallery.reload.held?)
+    end
+
+    should "be the Owner's alone" do
+      assert_nil(issue!(@admin))
+      assert_response 403
+      assert_nil(@gallery.reload.claim_code_digest)
+    end
+
+    should "be refused on a gallery that is not held" do
+      gallery = CreatorGallery.create!(slug: "maple", matrix_id: "@maple:41chan.net")
+      put_auth creator_gallery_path(gallery), @owner, params: { issue_claim_code: "1" }
+
+      assert_response 403
+      assert_nil(gallery.reload.claim_code_digest)
+    end
+  end
+
+  context "Redeeming a claim code" do
+    setup do
+      @code = issue!
+      @claim = @gallery.artist_claims.sole
+    end
+
+    should "make the gallery and its tag claim theirs, and log it" do
+      redeem(@code)
+
+      assert_redirected_to edit_creator_gallery_path(@gallery, view: "identity")
+      @gallery.reload
+      assert_not(@gallery.held?)
+      assert_equal([MXID, @creator.id], [@gallery.matrix_id, @gallery.user_id])
+      assert_nil(@gallery.claim_code_digest)
+      assert_nil(@gallery.claim_code_expires_at)
+      assert_equal(MXID, @gallery.contact)
+      assert_equal([@claim.id], @gallery.artist_claims.approved.pluck(:id))
+      assert(ArtistClaim.owner?(@creator, @claim.artist))
+
+      logged = ModAction.where(category: "creator_gallery_claim").sole
+      assert_equal(@creator.id, logged.creator_id)
+      assert_match(/gccode_alpha/, logged.description)
+      assert_includes(ModAction::ADMIN_ONLY_CATEGORIES, :creator_gallery_claim)
+
+      get_auth edit_creator_gallery_path(@gallery), @creator, headers: { "X-Fourier-Identity" => MXID }
+      assert_response :success
+    end
+
+    should "take the code however it is typed" do
+      redeem(" #{@code.downcase.delete("-")} ")
+
+      assert_not(@gallery.reload.held?)
+    end
+
+    should "refuse a wrong code and leave the gallery held" do
+      redeem("AAAAA-AAAAA-AAAAA-AAAAA")
+
+      assert(@gallery.reload.held?)
+      assert_equal(@code.delete("-").then { |c| Digest::SHA256.hexdigest(c) }, @gallery.claim_code_digest)
+      assert_match(/wrong, expired or already used/, flash[:notice])
+      assert_empty(ModAction.where(category: "creator_gallery_claim"))
+    end
+
+    should "refuse an expired code" do
+      travel(31.days) { redeem(@code) }
+
+      assert(@gallery.reload.held?)
+    end
+
+    should "work once" do
+      redeem(@code)
+      other = create(:user, matrix_id: "@beta:41chan.net")
+      redeem(@code, user: other, identity: "@beta:41chan.net")
+
+      assert_equal(MXID, @gallery.reload.matrix_id)
+    end
+
+    should "need a verified Matrix identity" do
+      redeem(@code, identity: nil)
+
+      assert_response 403
+      assert(@gallery.reload.held?)
+    end
+
+    should "refuse a Matrix account that already has a gallery, naming the remedy" do
+      CreatorGallery.create!(slug: "alpha", matrix_id: MXID, user: @creator)
+      redeem(@code)
+
+      assert(@gallery.reload.held?)
+      assert_match(/already has a gallery/, flash[:notice])
+    end
+
+    should "end build-as on the next request" do
+      redeem(@code)
+      get_auth edit_creator_gallery_path(@gallery, build_as: "1"), @owner
+
+      assert_response 403
+    end
+  end
+
+  context "The Claim Pool, asked for a held gallery's tag" do
+    should "send the creator to the claim code rather than call the tag another creator's" do
+      as(@owner) { create(:post, tag_string: "artist:gccode_alpha") }
+      own = CreatorGallery.create!(slug: "alpha", matrix_id: MXID, user: @creator)
+      CreatorPrefixes.stubs(:hidden_for?).returns(false)
+
+      _, outcome, reason = CreatorClaimRequest.judge(own, @creator, "gccode_alpha")
+
+      assert_equal(CreatorClaimRequest::REFUSED, outcome)
+      assert_match(/held for its creator .* claim code/, reason)
+    end
+  end
+
+  context "A held gallery's page" do
+    should "offer the code box to a visitor signed in with Matrix" do
+      get_auth creator_gallery_path(@gallery), @creator, headers: { "X-Fourier-Identity" => MXID }
+
+      assert_response :success
+      assert_select "form input[name=redeem_claim_code]"
+    end
+
+    should "not offer it to a visitor without a Matrix identity" do
+      get_auth creator_gallery_path(@gallery), @creator
+
+      assert_response :success
+      assert_select "input[name=redeem_claim_code]", 0
+    end
+  end
+end

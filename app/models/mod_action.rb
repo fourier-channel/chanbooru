@@ -50,6 +50,8 @@ class ModAction < ApplicationRecord
     user_age_check_lift
     user_age_check_lock
     creator_gallery_build_as
+    creator_gallery_gift
+    creator_gallery_claim
     tag_flag
     tag_flag_release
     tag_banish
@@ -222,6 +224,10 @@ class ModAction < ApplicationRecord
     # will see it (CreatorGalleryBuildViewer; gallery gift, 2026-12-13): once
     # per gallery per session.
     creator_gallery_build_as: 1133,
+    # The Owner issued a held gallery's claim code (CreatorGallery#issue_claim_code!).
+    creator_gallery_gift: 1134,
+    # A creator redeemed one, and the held gallery became theirs.
+    creator_gallery_claim: 1135,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

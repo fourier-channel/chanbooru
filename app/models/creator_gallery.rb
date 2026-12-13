@@ -106,7 +106,9 @@ class CreatorGallery < ApplicationRecord
   end
 
   before_validation :default_contact
-  after_create :close_groups_named_for_me
+  # When the page gains its Matrix ID: at creation, or when a held gallery is
+  # claimed (redeem_claim_code!).
+  after_save :close_groups_named_for_me, if: -> { saved_change_to_matrix_id? && matrix_id.present? }
   # Ownership a tag move assigned to this name before this page existed
   # (CharacterClaim::HELD) is this page's from the moment it is saved under
   # that name.
@@ -127,6 +129,60 @@ class CreatorGallery < ApplicationRecord
     raise User::PrivilegeError, "Build-as is for a held gallery only: #{handle} belongs to a Matrix account." unless held?
 
     CreatorGalleryBuildViewer.for(self)
+  end
+
+  # CLAIM CODES (gallery gift, coordinator #1389 item 3). The Owner issues a
+  # one-time code on a held gallery and gets it to its creator by whatever
+  # means he trusts: the booru cannot know that a Matrix account is the poster
+  # a creator tag names, so a person vouches. Only the digest is kept. Twenty
+  # Crockford base32 characters (100 bits), so a plain SHA-256 is enough and
+  # no guess is worth making; typed in any case, with or without the dashes.
+  CLAIM_CODE_DAYS = 30
+  CLAIM_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+  CLAIM_CODE_REFUSED = "That code does not open this gallery: it is wrong, expired or already used. Ask the site owner for a new one."
+
+  def self.claim_code_digest(code)
+    Digest::SHA256.hexdigest(code.to_s.upcase.gsub(/[^0-9A-Z]/, "").tr("ILO", "110"))
+  end
+
+  # A new code for this held gallery, replacing any before it, logged where
+  # only admins read (never the code itself).
+  #
+  # @return [String] the code, which is shown once and kept nowhere
+  def issue_claim_code!(by:)
+    raise User::PrivilegeError, "A claim code is issued by the site Owner only." unless by&.is_owner?
+    raise User::PrivilegeError, "A claim code is for a held gallery only: #{handle} belongs to a Matrix account already." unless held?
+
+    code = Array.new(20) { CLAIM_CODE_ALPHABET[SecureRandom.random_number(CLAIM_CODE_ALPHABET.size)] }.join.scan(/.{5}/).join("-")
+    transaction do
+      replaced = claim_code_digest.present?
+      update!(claim_code_digest: self.class.claim_code_digest(code), claim_code_expires_at: CLAIM_CODE_DAYS.days.from_now)
+      ModAction.log("issued a claim code for #{handle}, good until #{claim_code_expires_at.to_date}#{"; the code issued before no longer works" if replaced}",
+                    :creator_gallery_gift, subject: nil, user: by)
+    end
+    code
+  end
+
+  # The creator redeems the code: the gallery takes their verified Matrix ID
+  # and their booru account, stops being held, and keeps everything else --
+  # its look, its posts, its claim on the creator tag. Under the row lock, so
+  # two redemptions of one code cannot both win.
+  #
+  # @return [String, nil] why not, in words that say what to do; nil when the
+  #   gallery is now theirs
+  def redeem_claim_code!(code, matrix_id:, user:)
+    with_lock do
+      live = held? && claim_code_digest.present? && claim_code_expires_at.future?
+      next CLAIM_CODE_REFUSED unless live && ActiveSupport::SecurityUtils.secure_compare(self.class.claim_code_digest(code), claim_code_digest)
+
+      mine = CreatorGallery.find_by(matrix_id: matrix_id)
+      next "Your Matrix account already has a gallery, #{mine.slug}, and an account has one gallery. Ask the site owner to remove that one, then enter the code here again." if mine
+
+      update!(matrix_id: matrix_id, user: user, held_since: nil, claim_code_digest: nil, claim_code_expires_at: nil)
+      ModAction.log("claimed the held gallery #{slug} with its claim code: it is #{matrix_id}'s now, with its claim on #{artist_claims.approved.pluck(:tag_name).join(", ")}",
+                    :creator_gallery_claim, subject: user, user: user)
+      nil
+    end
   end
 
   # How many harmonics this page may show: its owner's, perks included; the

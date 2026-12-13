@@ -821,6 +821,10 @@ CREATE TABLE public.creator_galleries (
     page_private boolean DEFAULT false NOT NULL,
     show_contact boolean DEFAULT false NOT NULL,
     held_since timestamp(6) without time zone,
+    claim_code_digest character varying,
+    claim_code_expires_at timestamp(6) without time zone,
+    CONSTRAINT creator_galleries_claim_code_held CHECK (((claim_code_digest IS NULL) OR (held_since IS NOT NULL))),
+    CONSTRAINT creator_galleries_claim_code_pair CHECK (((claim_code_digest IS NULL) = (claim_code_expires_at IS NULL))),
     CONSTRAINT creator_galleries_default_audience_known CHECK (((default_audience)::text = ANY (ARRAY[('public'::character varying)::text, ('groups'::character varying)::text, ('private'::character varying)::text]))),
     CONSTRAINT creator_galleries_matrix_id_or_held CHECK (((matrix_id IS NULL) = (held_since IS NOT NULL)))
 );
@@ -10223,6 +10227,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213000003'),
 ('20261213000002'),
 ('20261213000001'),
 ('20261212000002'),

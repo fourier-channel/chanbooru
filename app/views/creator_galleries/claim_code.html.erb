@@ -1,0 +1,13 @@
+<%# A held gallery's claim code, shown this once (CreatorGallery#issue_claim_code!;
+    gallery gift #1389 item 3). Only its digest is kept: reloading this page
+    does not show it again, and issuing another replaces it. %>
+<% content_for(:content) do %>
+  <section class="modcreator-claim">
+    <h1>Claim code for <%= @gallery.slug %></h1>
+    <p>Give this code to the creator of <%= @gallery.slug %>. It is shown only now: copy it before you leave this page.</p>
+    <p><code class="modcreator-claim-code"><%= @claim_code %></code></p>
+    <p>They sign in with Matrix, open this gallery's page and enter it. It works once, until <%= @gallery.claim_code_expires_at.to_date %>; any code issued before no longer works.</p>
+    <p><%= link_to "Back to building #{@gallery.slug}", edit_creator_gallery_path(@gallery) %></p>
+  </section>
+<% end %>
+<% content_for(:html_header) do %><% page_title "Claim code for #{@gallery.slug}" %><% end %>

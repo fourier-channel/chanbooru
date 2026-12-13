@@ -43,10 +43,12 @@
 # rows, and a refusal never says whether such a row exists.
 #
 # JOIN REQUESTS (Q5) ride the same PATCH from a VISITOR (join_group,
-# join_withdraw): the one write here that is not the owner's. `join_request?`
+# join_withdraw): one of the two writes here that are not the owner's. `join_request?`
 # is the single predicate both the owner gate's exemption and update's
 # first-line dispatch read, so the two cannot disagree and a join PATCH can
-# never reach a link, a claim, the panel or the settings.
+# never reach a link, a claim, the panel or the settings. The other is a
+# held gallery's CLAIM CODE (redeem_claim_code; gallery gift #1389), read by
+# claim_redemption? the same way.
 #
 # THE IDENTITY HEADER IS A BROWSER COOKIE. fourier-auth turns the visitor's
 # fourier_session cookie (SameSite=lax, sent from every 41chan.net subdomain)
@@ -61,7 +63,7 @@ class CreatorGalleriesController < ApplicationController
   before_action :load_gallery, only: %i[show edit update add_post remove_post create_message destroy_message]
   # A visitor's join request is the only write a non-owner makes here; the
   # same join_request? decides update's first line (2026-10-09).
-  before_action :require_owner!, only: %i[edit update add_post remove_post create_message destroy_message], unless: :join_request?
+  before_action :require_owner!, only: %i[edit update add_post remove_post create_message destroy_message], unless: :visitor_write?
 
   # The panel's acts (PATCH creators/:slug, panel=<act>), each with the block
   # of the panel it answers on -- :group for an act on one group, which
@@ -205,6 +207,8 @@ class CreatorGalleriesController < ApplicationController
     # FIRST, and returning: require_owner! was skipped for exactly this
     # (join_request?, 2026-10-09), so nothing below may run for it.
     return file_join_request if join_request?
+    return redeem_claim_code if claim_redemption?
+    return issue_claim_code if params[:issue_claim_code].present?
     return link_account if params[:link_account].present?
     return unlink_account if params[:unlink_account].present?
     return hide_harmonic(params[:harmonic_hide], hide: true) if params[:harmonic_hide].present?
@@ -578,6 +582,40 @@ class CreatorGalleriesController < ApplicationController
   # so the two can never disagree about which request skipped the gate.
   def join_request?
     action_name == "update" && (params.key?(:join_group) || params.key?(:join_withdraw))
+  end
+
+  # A held gallery's creator redeeming its claim code: not the owner yet, by
+  # definition, so the owner gate is skipped for exactly this and update's
+  # first lines return for it.
+  def claim_redemption? = action_name == "update" && params.key?(:redeem_claim_code)
+
+  def visitor_write? = join_request? || claim_redemption?
+
+  # --- claim codes (gallery gift, coordinator #1389 item 3; through update) ---
+
+  # The Owner's: a new code for this held gallery, shown once, here.
+  def issue_claim_code
+    @claim_code = @gallery.issue_claim_code!(by: CurrentUser.user)
+    respond_to do |format|
+      format.html { render :claim_code }
+      format.json { render json: { ok: true, code: @claim_code, expires_at: @gallery.claim_code_expires_at } }
+    end
+  end
+
+  # The creator's: signed in with Matrix (the verified identity on the
+  # booru's own session, never an API key) and to the booru, unbanned -- the
+  # two sessions linking an account needs. The gallery takes that identity.
+  def redeem_claim_code
+    verified = api_request? ? nil : FourierIdentity.current(request)
+    user = CurrentUser.user
+    if verified.blank? || user.is_anonymous? || user.is_banned?
+      raise User::PrivilegeError, "Sign in with Matrix, as the account this gallery is for, and to the booru, then enter the code again."
+    end
+
+    refusal = @gallery.redeem_claim_code!(params[:redeem_claim_code], matrix_id: verified, user: user)
+    return redirect_to(creator_gallery_path(@gallery), notice: refusal) if refusal
+
+    redirect_to edit_creator_gallery_path(@gallery, view: "identity"), notice: "This gallery is yours now. It is still private: open it to everyone from its settings when you are ready."
   end
 
   # --- the panel: the creator's acts (reached through update) ---

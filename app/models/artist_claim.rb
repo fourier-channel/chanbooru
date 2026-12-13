@@ -257,9 +257,17 @@ class ArtistClaim < ApplicationRecord
   # Belt to the database index's braces. The index refuses the write; this
   # produces a readable error instead of a constraint violation. Also asked
   # at filing: a claim that could never be approved is not filed.
+  # A HELD gallery's claim (gallery gift #1389) is not a wrong one to
+  # withdraw: it waits for the tag's creator, whose way in is its claim code.
   def one_approved_claim_per_tag
-    clash = ArtistClaim.approved.where(tag_name: tag_name).where.not(id: id).exists?
-    errors.add(:base, "#{tag_name} already has an approved claim; if it is held wrongly, ask an admin to withdraw it first") if clash
+    clash = ArtistClaim.approved.where(tag_name: tag_name).where.not(id: id).first
+    return if clash.nil?
+
+    if clash.creator_gallery&.held?
+      errors.add(:base, "#{tag_name} is held for its creator in a gallery the site owner built; if it is yours, ask the site owner for its claim code")
+    else
+      errors.add(:base, "#{tag_name} already has an approved claim; if it is held wrongly, ask an admin to withdraw it first")
+    end
   end
 
   # The same for the kept per-artist index (see the header): an entry renamed
