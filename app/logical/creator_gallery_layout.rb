@@ -355,20 +355,7 @@ class CreatorGalleryLayout
           *band_post_problems("mini#{i + 1}", ids, rule([mini_tags[i]].compact_blank - tag_refusals.keys), refused, posts),
         ]
       end,
-      *views.to_a.zip(view_values).flat_map do |view, value|
-        flips = { flip_h: "horizontal", flip_v: "vertical" }.filter_map do |field, side|
-          "Post ##{view["post_id"]}'s view has a #{side} flip of #{view[field.to_s].to_s.presence || "empty"}; it must be true or false. Press Reset on the view, or flip it again." if value[field].nil?
-        end
-        ranges = CreatorGalleryPostView::LIMITS.filter_map do |field, range|
-          next if value[field]&.between?(range.min, range.max)
-
-          "Post ##{view["post_id"]}'s view has a #{VIEW_LABELS[field]} of #{view[field.to_s].to_s.presence || "empty"}; " \
-            "it must be a whole number from #{range.min} to #{range.max}. Press Reset on the view, or bring it back in range."
-        end
-        unplaced = CreatorGalleryPostView::PLACES.exclude?(view["place"].to_s)
-        misplaced = "A view's place is #{view["place"].to_s.presence || "empty"}; it must be #{words(CreatorGalleryPostView::PLACES, "or")}. Send each view with the place it is drawn in." if unplaced
-        [*misplaced, *flips, *ranges]
-      end,
+      *view_problems(views.to_a, view_values),
     ].compact.uniq
 
     gallery.with_lock do
@@ -554,6 +541,26 @@ class CreatorGalleryLayout
   # q-safe-mode-signed-out (a)), and this set stays the members'.
   def in_drawn_set?(post, viewer)
     post.rating == "g" || MembersOnly.member?(viewer)
+  end
+
+  # The views a Save sends that are not views, as problems naming the remedy:
+  # a place a view is not drawn in, a flip that is not true or false, a value
+  # out of its range. `values` are the views as read (IDENTITY's fields).
+  def view_problems(views, values)
+    views.zip(values).flat_map do |view, value|
+      flips = { flip_h: "horizontal", flip_v: "vertical" }.filter_map do |field, side|
+        "Post ##{view["post_id"]}'s view has a #{side} flip of #{view[field.to_s].to_s.presence || "empty"}; it must be true or false. Press Reset on the view, or flip it again." if value[field].nil?
+      end
+      ranges = CreatorGalleryPostView::LIMITS.filter_map do |field, range|
+        next if value[field]&.between?(range.min, range.max)
+
+        "Post ##{view["post_id"]}'s view has a #{VIEW_LABELS[field]} of #{view[field.to_s].to_s.presence || "empty"}; " \
+          "it must be a whole number from #{range.min} to #{range.max}. Press Reset on the view, or bring it back in range."
+      end
+      unplaced = CreatorGalleryPostView::PLACES.exclude?(view["place"].to_s)
+      misplaced = "A view's place is #{view["place"].to_s.presence || "empty"}; it must be #{words(CreatorGalleryPostView::PLACES, "or")}. Send each view with the place it is drawn in." if unplaced
+      [*misplaced, *flips, *ranges]
+    end
   end
 
   # A band's sets over their maximum, as problems naming the remedy: its
