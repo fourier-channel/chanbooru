@@ -139,11 +139,12 @@ bans: reason=fill
 bulk_update_requests: script=map status=keep tags=derive results=blank reason=fill
 character_claims: tag_name=map status=keep note=fill creator_slug=map
 comments: body=fill
-creator_galleries: slug=map matrix_id=map title=fill bio=fill matrix_contact=map settings=blank default_audience=keep
+creator_galleries: slug=map matrix_id=map title=fill bio=fill matrix_contact=map settings=blank default_audience=keep claim_code_digest=null
 creator_gallery_harmonics: site=keep url=fill title=fill subtitle=fill cta=keep places=keep staff_hidden_reason=fill
 creator_gallery_messages: body=fill
 creator_gallery_post_views: place=keep
 creator_gallery_posts: band=keep
+creator_gallery_presets: name=fill settings=keep
 creator_group_memberships: source=keep
 creator_groups: name=derive
 creator_harmonic_removals: url=fill reason=fill
@@ -801,8 +802,14 @@ UPDATE creator_galleries g
                              ELSE '' END,
        title = CASE WHEN g.title = '' THEN '' ELSE 'Gallery ' || pg_temp.nm(g.slug) END,
        bio = pg_temp.fill(g.bio, 'Creator bio ' || g.id),
-       settings = '{}'::jsonb;
+       settings = '{}'::jsonb,
+       claim_code_digest = NULL,
+       claim_code_expires_at = NULL;
 UPDATE creator_gallery_messages SET body = pg_temp.fill(body, 'Gallery message ' || id);
+-- A preset's settings are a look only (CreatorGalleryPreset.look_of: layout,
+-- depth, effects, directions, holds, cells, placement), so they stay; its
+-- name is the Owner's own words, which may name a creator.
+UPDATE creator_gallery_presets SET name = 'Preset ' || id;
 UPDATE creator_gallery_harmonics SET url = 'https://example.invalid/harmonic-' || id, title = left(pg_temp.fill(title, 'Harmonic ' || id), 48),
        subtitle = left(pg_temp.fill(subtitle, 'Harmonic subtitle ' || id), 80), staff_hidden_reason = pg_temp.fill(staff_hidden_reason, 'Hide reason ' || id);
 UPDATE creator_harmonic_removals SET url = 'https://example.invalid/removal-' || id, reason = pg_temp.fill(reason, 'Removal reason ' || id);
@@ -962,7 +969,8 @@ INSERT INTO anon_modcat VALUES
  (1109,'creator_join_request_approve'),(1110,'creator_join_request_reject'),(1111,'creator_user_rule_update'),
  (1112,'creator_hidden_post_view'),(1113,'creator_group_update'),(1114,'post_jail'),(1115,'post_unjail'),
  (1116,'character_claim_approve'),(1117,'character_claim_reject'),(1118,'character_claim_release'),(1119,'character_claim_hold'),
- (1120,'tag_flag'),(1121,'tag_flag_release'),(1122,'tag_banish'),(1123,'tag_unbanish');
+ (1120,'tag_flag'),(1121,'tag_flag_release'),(1122,'tag_banish'),(1123,'tag_unbanish'),
+ (1133,'creator_gallery_build_as'),(1134,'creator_gallery_gift'),(1135,'creator_gallery_claim'),(1136,'creator_gallery_preset');
 UPDATE mod_actions ma
    SET description = CASE
          WHEN ma.category = 42 AND ma.description ~ '^deleted post #[0-9]+, reason: '
@@ -1015,6 +1023,9 @@ BEGIN
               WHERE substring(matrix_id FROM '^@([^:]+):') !~ '^(user|creator)_[0-9]+$'
                 AND substring(matrix_id FROM '^@([^:]+):') NOT IN (SELECT name FROM anon_keep)) THEN
     RAISE EXCEPTION 'post-condition: a gallery Matrix id kept a real localpart';
+  END IF;
+  IF EXISTS (SELECT 1 FROM creator_galleries WHERE claim_code_digest IS NOT NULL OR claim_code_expires_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'post-condition: a gallery claim code survived';
   END IF;
 END
 $post$;

@@ -202,7 +202,7 @@ BEGIN
                            'mod_actions', 'bans', 'user_feedback', 'saved_searches', 'creator_galleries', 'creator_groups',
                            'creator_group_memberships', 'creator_gallery_posts', 'creator_post_audiences', 'creator_user_rules',
                            'creator_join_requests', 'creator_claim_requests', 'creator_audience_groups', 'creator_gallery_messages', 'creator_tag_releases',
-                           'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'user_perks',
+                           'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'creator_gallery_presets', 'user_perks',
                            'artist_claims', 'character_claims', 'tag_grants', 'tag_quarantines', 'landing_categories', 'landing_settings',
                            'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'post_clip_references', 'artist_commentaries', 'artist_commentary_versions',
                            'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors', 'stock_submissions'] LOOP
@@ -349,6 +349,16 @@ BEGIN
   INSERT INTO creator_galleries (slug, matrix_id, user_id, title, bio, matrix_contact, settings, created_at, updated_at)
   VALUES (nm, mx, uid, 'Canary ' || tok, 'bio ' || nm, mx, jsonb_build_object('contact', mail), now(), now()) RETURNING id INTO gid;
   INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('creator_galleries', 'id', gid);
+  -- A held gallery (built by the Owner, no Matrix id yet) with a live claim
+  -- code, and a preset named in the Owner's words.
+  INSERT INTO creator_galleries (slug, matrix_id, user_id, title, bio, matrix_contact, settings, held_since, claim_code_digest, claim_code_expires_at,
+                                 created_at, updated_at)
+  VALUES (nm || '_held', NULL, NULL, 'Canary held ' || tok, 'bio ' || nm, '', '{}', now(), md5('canary-claim-' || tok), now() + interval '30 days', now(), now())
+  RETURNING id INTO xid;
+  INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('creator_galleries', 'id', xid);
+  INSERT INTO creator_gallery_presets (name, settings, is_default, created_by_id, created_at, updated_at)
+  VALUES ('look for ' || nm, '{"layout": "4"}', false, uid, now(), now()) RETURNING id INTO xid;
+  INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('creator_gallery_presets', 'id', xid);
   INSERT INTO creator_groups (creator_gallery_id, name, tier, created_at, updated_at)
   VALUES (gid, p1 || nm || '_tier_1', 1, now(), now()) RETURNING id INTO xid;
   INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('creator_groups', 'id', xid);
@@ -648,6 +658,9 @@ BEGIN
   END LOOP;
   IF EXISTS (SELECT 1 FROM fourier_tag_sources WHERE NOT public) THEN RAISE EXCEPTION 'fourier_tag_sources: a private row survived'; END IF;
   IF EXISTS (SELECT 1 FROM bulk_update_requests WHERE results <> '[]'::jsonb) THEN RAISE EXCEPTION 'bulk_update_requests: a run record (results) survived'; END IF;
+  IF EXISTS (SELECT 1 FROM creator_galleries WHERE claim_code_digest IS NOT NULL OR claim_code_expires_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'creator_galleries: a claim code survived';
+  END IF;
   SELECT count(*) INTO n FROM anon_snapshot.private_pairs p JOIN post_versions pv ON pv.post_id = p.post_id
    WHERE p.tag = ANY (string_to_array(pv.tags, ' ')) OR p.tag = ANY (pv.added_tags) OR p.tag = ANY (pv.removed_tags);
   IF n > 0 THEN RAISE EXCEPTION 'post_versions: % versions still carry a creator-private tag of their post', n; END IF;

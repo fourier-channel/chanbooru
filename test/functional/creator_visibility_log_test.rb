@@ -62,6 +62,16 @@ class CreatorVisibilityLogTest < ActionDispatch::IntegrationTest
     # Q2's view log, through its real door: an admin opening the page of a
     # post its creator made private (stage 3, 2026-10-08).
     get_auth post_path(@post), @admin
+    # The gallery gift (2026-12-13): the Owner holds a gallery for a creator
+    # tag, opens it to build it, saves its look as a preset and issues its
+    # claim code, which the creator redeems.
+    owner = create(:owner_user)
+    post_auth creator_galleries_path, owner, params: { creator_gallery: { held_tag: "aichan_cedar" }}
+    held = CreatorGallery.find_by!(slug: "aichan_cedar")
+    get_auth edit_creator_gallery_path(held), owner
+    put_auth creator_gallery_path(held), owner, params: { look_preset: "save", preset_name: "Cedar look" }
+    code = held.issue_claim_code!(by: owner)
+    held.redeem_claim_code!(code, matrix_id: "@cedar:41chan.net", user: create(:user))
   end
 
   should "write every admin-only category" do
