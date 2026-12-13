@@ -22,6 +22,10 @@ class BoardAccountsTest < ActiveSupport::TestCase
       assert_includes BoardAccounts::NAMES, "soundbench-agent"
     end
 
+    should "hold a board account for fourier-formant (coherence #1407)" do
+      assert_includes BoardAccounts::NAMES, "formant-agent"
+    end
+
     should "make each missing account a Member, and reuse one that exists" do
       assert_difference("User.count", BoardAccounts::NAMES.length - 1) { apply }
 
