@@ -90,7 +90,12 @@ x-base-template: &base-template
   # Separate variables because the two stacks want different images for the same
   # code -- ${DANBOORU_DIR:-./} is mounted at /danbooru either way, so the image
   # supplies only the runtime.
-  image: ${DANBOORU_DEV_IMAGE:-ghcr.io/danbooru/danbooru:development}
+  #
+  # FORK CHANGE: no default. Upstream's fell back to its own ghcr.io image, so a
+  # checkout without .env (gitignored: a fresh box, the cloud gate runner) ran
+  # upstream's runtime without a word (coordinator #1717). Unset, compose now
+  # refuses and names the fix.
+  image: ${DANBOORU_DEV_IMAGE:?set DANBOORU_DEV_IMAGE in .env, which is gitignored; script/runner-setup.sh writes it}
 
   restart: unless-stopped
   stdin_open: true
@@ -212,7 +217,7 @@ services:
       - "danbooru-data:/var/lib/postgresql/data"
 
   nginx:
-    image: ${DANBOORU_DEV_IMAGE:-ghcr.io/danbooru/danbooru:development}
+    image: ${DANBOORU_DEV_IMAGE:?set DANBOORU_DEV_IMAGE in .env, which is gitignored; script/runner-setup.sh writes it}
     command: ["openresty", "-e", "/dev/stderr"]
     environment:
       # The external port to listen on. You can set this to 80 if you have nothing else listening on port 80.

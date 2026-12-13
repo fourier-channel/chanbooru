@@ -43,7 +43,12 @@ printf 'tier=%s commit=%s start=%s pid=%s\n' "${TEST_TIER:-unnamed}" "$(git rev-
 # rebuild, rather than discovered after a deploy.
 # shellcheck source=script/chanbooru-runtime-files.sh
 source script/chanbooru-runtime-files.sh
-DEV_IMAGE="${DANBOORU_DEV_IMAGE:-$(sed -n 's/^DANBOORU_DEV_IMAGE=//p' .env)}"
+DEV_IMAGE="${DANBOORU_DEV_IMAGE:-$(sed -n 's/^DANBOORU_DEV_IMAGE=//p' .env 2>/dev/null)}"
+if [[ -z "$DEV_IMAGE" ]]; then
+  echo "FAIL: no dev image is named: DANBOORU_DEV_IMAGE is unset and .env (gitignored) does not set it."
+  echo "fix:  echo DANBOORU_DEV_IMAGE=danbooru:development >> .env (script/runner-setup.sh writes it on a runner)"
+  exit 2
+fi
 DEV_REV="$(docker image inspect "$DEV_IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^DOCKER_IMAGE_REVISION=//p')"
 if [[ -z "$DEV_REV" ]] || ! git cat-file -e "$DEV_REV^{commit}" 2>/dev/null; then
   echo "WARNING: the dev image $DEV_IMAGE names no revision this checkout knows, so its runtime cannot be compared with HEAD's."

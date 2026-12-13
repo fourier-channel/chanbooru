@@ -38,6 +38,16 @@ class ChanbooruRunnerScriptsTest < ActiveSupport::TestCase
     assert_match(/fix:/, out)
   end
 
+  # A fresh checkout has no .env (it is gitignored), and compose used to fall
+  # back to upstream's development image without a word (coordinator #1717).
+  should "refuse, in compose and in the test runner, a dev image nobody named" do
+    compose = Rails.root.join("docker-compose.dev.yaml").read
+    uses = compose.scan(/\$\{DANBOORU_DEV_IMAGE[^}]*\}/)
+    assert_operator uses.size, :>=, 2
+    assert_empty uses.grep_v(/\A\$\{DANBOORU_DEV_IMAGE:\?.*runner-setup\.sh.*\}\z/), "every use must refuse an unset value and name the fix"
+    assert_match(/FAIL: no dev image is named/, Rails.root.join("script/run-tests.sh").read)
+  end
+
   should "bring the stack up without pulling, with the dev image named" do
     setup = Rails.root.join("script/runner-setup.sh").read
     assert_match(/up --detach --pull never/, setup)
