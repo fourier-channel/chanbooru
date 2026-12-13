@@ -1,7 +1,7 @@
 {
   "build_stamp": null,
-  "hydrated_at": "2026-12-13T03:22:42Z",
-  "hydrated_hash": "sha256c:7721687e32db3b6dfdb4df1a69d95f349cd95cdb8139a681817c5412bfe2f082",
+  "hydrated_at": "2026-12-13T21:42:03Z",
+  "hydrated_hash": "sha256c:cd81518c59f99badf9eb11f4051b23b3ae2f25262edfc1016b7e35b2545383fd",
   "pinned": null,
   "source": "coherence://brain/CLAUDE-chanbooru.md"
 }
