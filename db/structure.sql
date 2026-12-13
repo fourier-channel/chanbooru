@@ -8676,6 +8676,13 @@ CREATE INDEX index_uploads_on_uploader_id_and_source ON public.uploads USING gin
 
 
 --
+-- Name: index_uploads_waiting_on_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_uploads_waiting_on_created_at ON public.uploads USING btree (created_at) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying])::text[]));
+
+
+--
 -- Name: index_user_events_on_category; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10214,6 +10221,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213000001'),
 ('20261212000002'),
 ('20261212000001'),
 ('20261209000002'),
