@@ -1,0 +1,46 @@
+require "test_helper"
+require "open3"
+
+# The cloud gate runner (posts #1622, #1713) builds the test images on a
+# builder VM with script/runner-build.sh, keyed on the paths the runner key
+# prints, and brings the stack up on each runner with script/runner-setup.sh.
+# A VM run costs minutes and money to fail, so what can be checked here is.
+class ChanbooruRunnerScriptsTest < ActiveSupport::TestCase
+  RUNTIME = Rails.root.join("script/chanbooru-runtime-files.sh").to_s
+
+  def tracked?(path)
+    _out, _err, st = Open3.capture3("git", "-C", Rails.root.to_s, "ls-files", "--error-unmatch", path)
+    st.success?
+  end
+
+  should "key the images on paths that are all in the repository" do
+    out, err, st = Open3.capture3("bash", "-c", "source #{RUNTIME} && printf '%s\\n' \"${DEV_RUNTIME_FILES[@]}\"")
+    assert_equal 0, st.exitstatus, err
+    paths = out.split("\n") + %w[docker/elasticmq docker/archives]
+    assert_includes paths, "package-lock.json"
+    assert_includes paths, "Dockerfile"
+    assert_empty paths.reject { |p| tracked?(p) }, "the image key names paths git does not track"
+  end
+
+  should "name in docker-compose.dev.yaml the elasticmq and archives tags the build makes" do
+    compose = Rails.root.join("docker-compose.dev.yaml").read
+    %w[elasticmq archives].each do |name|
+      tree, _err, st = Open3.capture3("git", "-C", Rails.root.to_s, "rev-parse", "HEAD:docker/#{name}")
+      assert st.success?
+      assert_includes compose.lines.map(&:chomp), "    image: chanbooru-#{name}:#{tree[0, 12]}"
+    end
+  end
+
+  should "refuse to build an image named for a commit the checkout is not at" do
+    out, _err, st = Open3.capture3({ "DOCKER_IMAGE_REVISION" => "0" * 40 }, "bash", Rails.root.join("script/runner-build.sh").to_s)
+    assert_equal 2, st.exitstatus
+    assert_match(/FAIL: DOCKER_IMAGE_REVISION is 0{40}/, out)
+    assert_match(/fix:/, out)
+  end
+
+  should "bring the stack up without pulling, with the dev image named" do
+    setup = Rails.root.join("script/runner-setup.sh").read
+    assert_match(/up --detach --pull never/, setup)
+    assert_match(/DANBOORU_DEV_IMAGE=danbooru:development/, setup)
+  end
+end
