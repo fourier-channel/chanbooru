@@ -133,6 +133,41 @@ PY
 # The commit a release was built from.
 release_revision() { cat "${CHANBOORU_RELEASES_ROOT:-/srv/danbooru}/releases/$1/REVISION"; }
 
+# Where a commit's deploy gate is meant to run: the top-level `runner:` of the
+# coherence.gate.yaml given, a hostname or cloud:<project>; empty when unset.
+declared_runner() {
+  sed -nE "s/^runner:[[:space:]]*[\"']?([^\"'[:space:]#]+).*/\\1/p" "$1" | head -n 1
+}
+
+# A deploy gate stamp counts only when it came from where the gate was meant to
+# run (Developer 2026-12-13, coordinator #1622). Line 3 of the stamp record says
+# where the suite ran (fourier-coherence gate.py _stamp_record): a hostname, or
+# cloud:<project>/<server id>. A cloud stamp matches on its project; the server
+# id, a number, is new every run and is never matched. Prints the refusal and returns 1,
+# or prints nothing and returns 0.
+stamp_runner_check() {
+  local record=$1 declared=$2 line ran
+  line="$(sed -n 3p <<< "$record")"
+  ran="${line#runner: }"
+  if [[ -z "$declared" ]]; then
+    echo "coherence.gate.yaml at this commit declares no runner:, so no stamp can be matched to where its gate was meant to run."
+    echo "fix:  declare it (runner: vesper, or runner: cloud:<project>) in coherence.gate.yaml, commit, push, and gate that commit."
+    return 1
+  fi
+  if [[ "$line" != "runner: "* || -z "$ran" ]]; then
+    echo "the stamp names no runner (its line 3 is '$line'), so where its gate ran is unknown: it predates the runner line."
+    echo "fix:  run the deploy gate again on $declared; the stamp it pushes names its runner."
+    return 1
+  fi
+  case "$declared" in
+    cloud:*) [[ "$ran" == "$declared/"* && "${ran#"$declared/"}" =~ ^[0-9]+$ ]] && return 0 ;;
+    *) [[ "$ran" == "$declared" ]] && return 0 ;;
+  esac
+  echo "the deploy gate ran on $ran, but coherence.gate.yaml at this commit declares runner: $declared."
+  echo "fix:  run the deploy gate on $declared, or change runner: in coherence.gate.yaml, commit that, and gate it."
+  return 1
+}
+
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not in a git checkout"
 cd "$ROOT" || die "cannot enter $ROOT"
 
@@ -273,7 +308,8 @@ if (( ! ROLLBACK )); then
   step "checking the deploy gate for $(git rev-parse --short=12 HEAD)"
   NO_STAMP="fix:  on vesper, from ~/fourier-coherence:
         .venv/bin/python -m coherence.cli gate -c coherence.vesper.yaml --repo chanbooru --deploy
-      It runs the full fork set (~40 min) and pushes $STAMP on a PASS. Then run this again."
+      It runs the tests the change reaches, or the full fork set (~80 min), on the runner
+      coherence.gate.yaml declares, and pushes $STAMP on a PASS. Then run this again."
   git fetch --quiet --no-tags origin "+refs/tags/$STAMP:refs/tags/$STAMP" 2>/dev/null \
     || die "$(git rev-parse --short=12 HEAD) never passed the deploy gate: origin has no $STAMP.
 $NO_STAMP"
@@ -287,6 +323,11 @@ $NO_STAMP"
     || die "$STAMP does not open with the gate's PASS record for $HEAD_SHA:
 $(sed 's/^/   /' <<< "$RECORD")
 $NO_STAMP"
+  DECLARED="$(declared_runner <(git show "$HEAD_SHA:coherence.gate.yaml"))"
+  REFUSAL="$(stamp_runner_check "$RECORD" "$DECLARED")" \
+    || die "$STAMP is not from where this commit's deploy gate was meant to run:
+   $(sed -n 3p <<< "$RECORD")
+$REFUSAL"
   sed '/^$/d; s/^/   /' <<< "$RECORD"
 fi
 

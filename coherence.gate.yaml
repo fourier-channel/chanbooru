@@ -87,7 +87,7 @@ deploy_full_when:
   - Gemfile.lock
   - .ruby-version
   - package.json
-  - yarn.lock
+  - package-lock.json
   - Dockerfile
   - db/
   - config/
@@ -124,6 +124,12 @@ deploy_timeout: 7200
 # from HEAD between the commits that record them, and a 67-minute PASS on
 # 1d1dafb7a was withheld for it (2026-11-12). No app file or test reads them.
 deploy_stamp: true
+# WHERE THE DEPLOY GATE RUNS (Developer 2026-12-13, coordinator #1622): a
+# stamp counts only when it came from here. bin/chanbooru-deploy reads this
+# key at the commit it deploys and refuses a stamp whose record line 3
+# (`runner:`) names another host or cloud project. vesper until the cloud
+# runner's bucket path lands; then cloud:<project>.
+runner: vesper
 deploy_stamp_ignore:
   - .vscode/
   - docs/.coherence/
