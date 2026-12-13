@@ -49,7 +49,7 @@ if [[ -z "$DEV_REV" ]] || ! git cat-file -e "$DEV_REV^{commit}" 2>/dev/null; the
   echo "WARNING: the dev image $DEV_IMAGE names no revision this checkout knows, so its runtime cannot be compared with HEAD's."
   echo "fix:     TARGETS=development bin/build-docker-image danbooru, then bin/dev up -d"
   echo
-elif STALE="$(git diff --name-only "$DEV_REV" HEAD -- "${RUNTIME_FILES[@]}")" && [[ -n "$STALE" ]]; then
+elif STALE="$(git diff --name-only "$DEV_REV" HEAD -- "${DEV_RUNTIME_FILES[@]}")" && [[ -n "$STALE" ]]; then
   echo "WARNING: the dev image $DEV_IMAGE was built from ${DEV_REV:0:12}; HEAD has changed its runtime since:"
   sed 's/^/           /' <<< "$STALE"
   echo "         These tests run against the old runtime, not the one production will run."
