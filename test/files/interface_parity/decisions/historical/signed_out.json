@@ -16,9 +16,13 @@
   "posts": {
     "status": 200,
     "posts": [
-      50002
+      50000,
+      50002,
+      50003
     ],
-    "secrets": [],
+    "secrets": [
+      "banned_artist"
+    ],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
@@ -64,15 +68,19 @@
   "post_art": {
     "status": 200,
     "posts": [
-      50002
+      50002,
+      50003
     ],
     "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
   "post_child": {
-    "status": 404,
-    "posts": [],
+    "status": 200,
+    "posts": [
+      50002,
+      50003
+    ],
     "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
@@ -106,7 +114,7 @@
     "admin_views_logged": 0
   },
   "post_banned_artist": {
-    "status": 404,
+    "status": 451,
     "posts": [],
     "secrets": [],
     "blacklist_box": true,
@@ -131,9 +139,13 @@
   "stray_posts_tooltip": {
     "status": 200,
     "posts": [
-      50002
+      50000,
+      50002,
+      50003
     ],
-    "secrets": [],
+    "secrets": [
+      "banned_artist"
+    ],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
@@ -332,10 +344,10 @@
   },
   "posts_paged": {
     "status": 200,
-    "posts": [
-      50002
+    "posts": [],
+    "secrets": [
+      "banned_artist"
     ],
-    "secrets": [],
     "blacklist_box": true,
     "admin_views_logged": 0
   },
