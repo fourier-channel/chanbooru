@@ -122,12 +122,25 @@ class FourierTagSourcesController < ApplicationController
                 # reader indexes by key rather than flattening values. Buckets,
                 # lamps, categories, rating and a VIEWER-SAFE tag_string, so a
                 # client can draw and edit a pool from this one request.
-                FourierTagSource.live_read(post, CurrentUser.user, request: request)
+                FourierTagSource.live_read(post, CurrentUser.user, request: request).merge(card_acts(post).to_h)
               end
     render json: payload, status: :ok
   end
 
   private
+
+  # The viewer's actions on this post as the booru card draws them
+  # (PostCards#card_acts), for Technetium's pictures (#1339/#1340, A1): {acts:}
+  # for a viewer who may act, nothing for anyone else. The resonance count
+  # only to one who resonates and the score only to one who voted, as the
+  # card shows them.
+  def card_acts(post)
+    acts = PostStripSurface.new(relation: [post], viewer: CurrentUser.user, query: nil).card_acts(post)
+    return {} unless acts
+
+    shown = acts.slice(:resonating, :vote, :vote_id).merge(fav_count: (acts[:fav_count] if acts[:resonating]), score: (acts[:score] if acts[:vote]))
+    { acts: shown }
+  end
 
   # Fork: both writes are the posting bots' alone, by name
   # (FourierCreatorPrivacy.posting_bot?), whatever an account's level (BUR

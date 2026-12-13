@@ -110,10 +110,13 @@
 
   // Bottom-right credit, mirroring the id chip bottom-left. max-width keeps a
   // long artist name from colliding with the id.
+  // The creator's tag, bottom left (#1339): a link of its own, over the
+  // card's link.
   .modgal-card-artist {
     position: absolute;
-    right: 0;
+    left: 0;
     bottom: 0;
+    z-index: 2;
     max-width: 62%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -122,8 +125,11 @@
     font-family: ui-monospace, monospace;
     font-size: 0.62rem;
     color: var(--mod-tag-artist-fg, var(--mod-ink));
+    text-decoration: none;
     background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
-    border-top-left-radius: var(--mod-radius);
+    border-top-right-radius: var(--mod-radius);
+
+    &:hover { text-decoration: underline; }
   }
 
   // A deleted post's thumbnail: desaturated and blurred, and it stays that way
@@ -178,13 +184,13 @@
 
     .modgal-card-id::after {
       position: absolute;
-      left: 0;
+      right: 0;
       bottom: 100%;
       padding: 0.1rem 0.4rem;
       white-space: nowrap;
       color: var(--modgal-card-state);
       background: color-mix(in srgb, var(--mod-surface) 80%, transparent);
-      border-top-right-radius: 6px;
+      border-top-left-radius: 6px;
     }
   }
   .modgal-card[data-flags~="pending"] { --modgal-card-state: var(--mod-pending-fg); .modgal-card-id::after { content: " pending"; } }
@@ -198,11 +204,12 @@
     background: repeating-linear-gradient(45deg, var(--mod-surface) 0 6px, var(--mod-surface-2) 6px 12px);
   }
 
+  // The post number, bottom right (#1339: swapped with the creator).
   .modgal-card-id {
-    position: absolute; left: 0; bottom: 0;
+    position: absolute; right: 0; bottom: 0;
     padding: 0.1rem 0.4rem;
     font-family: ui-monospace, monospace; font-size: 0.68rem; color: var(--mod-ink);
     background: color-mix(in srgb, var(--mod-surface) 80%, transparent);
-    border-top-right-radius: 6px;
+    border-top-left-radius: 6px;
   }
 }

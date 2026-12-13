@@ -15,9 +15,12 @@
     outline: none;
   }
 
-  // THE CARD'S ACTIONS (coordinator #1143/#1146; Developer 2026-12-12):
-  // resonance and the two votes, a column on the top-right corner, beside
-  // the link and above THE RAISE's sweep. With a mouse they are hidden until
+  // THE CARD'S ACTIONS (coordinator #1143/#1146; Developer 2026-12-12, and
+  // #1339): resonance on the top-right corner, its count to its left, and
+  // the two votes at the middle of the right edge, drawn on the picture
+  // with no box around them; above THE RAISE's sweep. The block is a layer
+  // over the whole card that takes no clicks itself; each control places
+  // itself in it. With a mouse they are hidden until
   // the card is hovered or holds focus; hidden by opacity, so Tab still
   // reaches them after the link and focus shows them. One that is on (you
   // resonate, you voted that way) stays shown. Where the device cannot
@@ -25,16 +28,26 @@
   // q-resonance-touch). Hidden ones take no clicks.
   .modgal-acts {
     position: absolute;
-    top: 0.3rem;
-    right: 0.3rem;
+    inset: 0;
     z-index: 3;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
+    pointer-events: none;
   }
 
+  .modgal-act--resonance {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.2rem;
+  }
+
+  // The count is drawn after the icon (post_card_actions.js) and shown to
+  // its left.
+  .modgal-act-count { order: -1; }
+
   .modgal-votes {
+    position: absolute;
+    top: 50%;
+    right: 0.2rem;
+    transform: translateY(-50%);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -54,18 +67,35 @@
     gap: 0.2rem;
     min-width: 1.7rem;
     min-height: 1.7rem;
+    justify-content: center;
     padding: 0.15rem 0.3rem;
     font-size: 0.7rem;
     line-height: 1;
     color: var(--mod-ink);
-    background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
-    border: 1px solid var(--mod-line);
+    background: none;
+    border: 0;
     border-radius: var(--mod-pill-radius);
+
+    // No box (#1339): a soft shadow keeps the glyph readable on any picture.
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mod-surface) 85%, transparent));
     cursor: pointer;
 
     &:focus-visible { outline: 2px solid var(--mod-active-fg); outline-offset: 1px; }
-    &[aria-pressed="true"] { color: var(--mod-active-fg); border-color: var(--mod-active-fg); }
+    &[aria-pressed="true"] { color: var(--mod-active-fg); }
     &[aria-busy="true"] { cursor: progress; }
+  }
+
+  // The skin's rule for every button (skin.scss: body[data-preset] button,
+  // 0,1,2, with its own :hover) outranks this :where()-scoped file, and drew
+  // a box with its padding and size. Measured in Firefox 2026-12-13. The
+  // acts' own box properties are raised past it here, hover included.
+  .modgal-acts .modgal-act,
+  .modgal-acts .modgal-act:hover {
+    padding: 0.15rem 0.3rem;
+    font-size: 0.7rem;
+    background: none;
+    border: 0;
+    border-radius: var(--mod-pill-radius);
   }
 
   .modgal-score {
@@ -73,8 +103,7 @@
     font-family: ui-monospace, monospace;
     font-size: 0.68rem;
     color: var(--mod-ink);
-    background: color-mix(in srgb, var(--mod-surface) 82%, transparent);
-    border-radius: 6px;
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mod-surface) 85%, transparent));
   }
 
   .modgal-card:hover,
@@ -92,10 +121,10 @@
     .modgal-act { opacity: 0.55; pointer-events: auto; }
   }
 
-  // Resonance (Technetium's IMMERSIVE_CONTENT_POSTING icon): an inactive
-  // circle with a calm wave; on, the circle fills orange and the wave is
-  // excited. One 400ms change when it switches, then a still picture:
-  // nothing loops.
+  // Resonance (Technetium's IMMERSIVE_CONTENT_POSTING icon): inert, a grey
+  // circle with a calm wave, no colour at all; on, it lights: the circle
+  // fills orange and the wave is excited (#1339). One 400ms change when it
+  // switches, then a still picture: nothing loops.
   .modgal-resonance {
     width: 1.05rem;
     height: 1.05rem;
@@ -107,6 +136,11 @@
     .modgal-resonance-ring { transition: fill 400ms ease-out; }
     .modgal-resonance-calm, .modgal-resonance-excited { transition: opacity 400ms ease-out; }
     .modgal-resonance-excited { opacity: 0; }
+  }
+
+  .modgal-act--resonance[aria-pressed="false"] {
+    color: var(--mod-ink-dim);
+    filter: grayscale(1) drop-shadow(0 0 2px color-mix(in srgb, var(--mod-surface) 85%, transparent));
   }
 
   .modgal-act--resonance[aria-pressed="true"] .modgal-resonance {

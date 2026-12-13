@@ -451,16 +451,20 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
     end
 
     context "the gallery cards" do
-      should "credit the artist bottom-right and ship the hover category map" do
+      # The creator as their tag, exactly as it is searched, linked to its
+      # posts and beside the card's own link (Developer, 2026-12-12, #1339).
+      should "credit the creator by their tag, linked to its posts, and ship the hover category map" do
         as(@user) do
-          create(:tag, name: "kokuma", category: TagCategory::ARTIST)
-          @arted = create(:post, tag_string: "kokuma plaintag")
+          create(:tag, name: "ko_kuma", category: TagCategory::ARTIST)
+          @arted = create(:post, tag_string: "ko_kuma plaintag")
         end
 
         get posts_path(preset: "modulation", tags: "plaintag")
 
         assert_response :success
-        assert_select ".modgal-card[data-id=?] .modgal-card-artist", @arted.id.to_s, text: "kokuma"
+        assert_select ".modgal-card[data-id=?] > a.modgal-card-artist[href=?]", @arted.id.to_s, posts_path(tags: "ko_kuma"), text: "ko_kuma"
+        assert_select ".modgal-card-link .modgal-card-artist", 0
+        assert_select ".modgal-panel .modgal-gridbox > .modgal-grid", 1
         assert_select ".modgal-grid[data-tag-categories]", 1
       end
 

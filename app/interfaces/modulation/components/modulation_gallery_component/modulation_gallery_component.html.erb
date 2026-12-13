@@ -158,7 +158,11 @@
   <%# The grid: the gallery window's box over the search (GridComponent; the
       chunks the window fetches are drawn by the same component). %>
   <% if posts.any? %>
-    <%= render ModulationGalleryComponent::GridComponent.new(surface: surface) %>
+    <%# The grid's box: the room left under the tags, the pager and the
+        status, which the cards are sized to (the panel never overflows). %>
+    <div class="modgal-gridbox">
+      <%= render ModulationGalleryComponent::GridComponent.new(surface: surface) %>
+    </div>
 
     <%# Every card the box could show is hidden by the viewer's blocklist:
         gallery_window.js shows the one that is true, with its fix. A blocked

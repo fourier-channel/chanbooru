@@ -234,7 +234,7 @@
     align-items: center;
     gap: 0.35rem;
     padding: 0.24rem 0.7rem;
-    border-radius: var(--mod-pill-radius, 999px);
+    border-radius: var(--mod-pill-corner, var(--mod-tag-tile-radius));
     border: 1px solid transparent;
     font-size: 0.82rem;
     line-height: 1.2;
@@ -342,7 +342,7 @@
 
     a {
       padding: 0.2rem 0.6rem;
-      border-radius: var(--mod-pill-radius, 999px);
+      border-radius: var(--mod-pill-corner, var(--mod-tag-tile-radius));
       font-family: var(--mod-mono, ui-monospace, monospace);
       font-size: 0.74rem;
       color: var(--mod-ink-dim, var(--muted-text-color));
@@ -523,7 +523,7 @@
     font-family: inherit;
     font-size: 0.72rem;
     padding: 0.14rem 0.6rem;
-    border-radius: var(--mod-pill-radius, 999px);
+    border-radius: var(--mod-pill-corner, var(--mod-tag-tile-radius));
     border: 1px solid var(--mod-line, var(--default-border-color));
     background: var(--mod-surface, transparent);
     color: var(--mod-ink, var(--text-color));

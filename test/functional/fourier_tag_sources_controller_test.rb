@@ -91,6 +91,28 @@ class FourierTagSourcesControllerTest < ActionDispatch::IntegrationTest
       @deleted.update_columns(is_deleted: true)
     end
 
+    # The card's actions for Technetium's pictures (#1339/#1340, A1): the
+    # booru card's own (PostCards#card_acts), with the count shown only to
+    # one who resonates and the score only to one who voted.
+    should "carry the viewer's card actions to one who may act, and none to anyone else" do
+      member = create(:user, created_at: 2.weeks.ago)
+      get_auth "/posts/#{@live.id}/tag_sources.json", member
+      assert_equal({ "resonating" => false, "vote" => nil, "vote_id" => nil, "fav_count" => nil, "score" => nil }, response.parsed_body["acts"])
+
+      vote = create(:post_vote, post: @live, user: member, score: 1)
+      create(:favorite, post: @live, user: member)
+      get_auth "/posts/#{@live.id}/tag_sources.json", member
+      acts = response.parsed_body["acts"]
+      assert_equal([true, "up", vote.id], acts.values_at("resonating", "vote", "vote_id"))
+      assert_equal([@live.reload.fav_count, @live.score], acts.values_at("fav_count", "score"))
+
+      reset! # the member's session cookie would otherwise carry into the signed-out read
+      get "/posts/#{@live.id}/tag_sources.json"
+      assert_not(response.parsed_body.key?("acts"), "a signed-out reader was given card actions")
+      get_auth "/posts/#{@live.id}/tag_sources.json", create(:restricted_user)
+      assert_not(response.parsed_body.key?("acts"), "a Restricted reader was given card actions")
+    end
+
     should "answer for a live post, signed in or not" do
       get "/posts/#{@live.id}/tag_sources.json"
       assert_response :success

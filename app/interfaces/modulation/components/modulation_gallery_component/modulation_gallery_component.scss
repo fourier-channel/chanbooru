@@ -172,12 +172,14 @@
     overflow: hidden;
   }
 
-  // THE POSTS PANEL, the page's one scroll container (coordinator #1138):
-  // the facets, the subject, the grid, the pager and the window's status.
-  // It takes the room left under the search, and its size is the size the
-  // grid's box is fitted to (container-type: size, 100cqh below). The
-  // scrollbar's room is always kept, so one arriving moves nothing
-  // (no-forced-reflow); a scroll that reaches its end stays in it.
+  // THE POSTS PANEL (coordinator #1138): the facets, the subject, the grid,
+  // the pager and the window's status, in the room left under the search.
+  // From 640px up nothing in it overflows: the grid is fitted to its own
+  // box (.modgal-gridbox below), the room the rest leave (Developer,
+  // 2026-12-12, #1339: the panel no longer scrolls within itself). Below
+  // 640px it scrolls through the grid's ten rows. The scrollbar's room is
+  // always kept, so one arriving moves nothing (no-forced-reflow); a
+  // scroll that reaches its end stays in it.
   .modgal-panel {
     flex: 1 1 0;
     min-height: 0;
@@ -187,7 +189,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    container-type: size;
     padding-bottom: 1rem;
 
     // It takes focus only to take the scroll keys (gallery_window.js); it is
@@ -299,17 +300,28 @@
   // grid is as wide as lets its whole box -- 20 square cards, 4 rows of 5 or
   // 5 rows of 4 -- sit in the posts panel with the pager under it, capped at
   // the column. A short window gets smaller thumbnails, never a box cut off
-  // at the bottom. 100cqh is the panel's height; 5.5rem is the pager, its
-  // status line and the panel's bottom room. Below 640px (two columns, a
-  // phone) the box is ten rows and the panel scrolls through them.
+  // at the bottom. The grid's box (.modgal-gridbox) takes the height the
+  // tags, the pager and the status leave, whatever theirs is: 100cqh is that
+  // height and 100cqw its width. It keeps a floor, so a tag list taller than
+  // the window leaves cards to see and the panel scrolls only then. Below
+  // 640px (two columns, a phone) the box is ten rows and the panel scrolls
+  // through them.
   @media (width >= 640px) {
+    .modgal-gridbox {
+      flex: 1 1 0;
+      min-height: 12rem;
+      display: flex;
+      justify-content: center;
+      container-type: size;
+    }
+
     .modgal-grid {
       --modgal-rows: 5;
       --modgal-cols: 4;
       --modgal-gap: 0.6rem;
 
-      width: min(100%, calc((100cqh - 5.5rem - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
-      align-self: center;
+      width: min(100cqw, calc((100cqh - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
+      align-self: start;
     }
   }
 

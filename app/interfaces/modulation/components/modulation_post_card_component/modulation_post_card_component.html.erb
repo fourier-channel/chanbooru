@@ -11,10 +11,13 @@
       <span class="modgal-thumb modgal-thumb--gated">gated</span>
     <% end %>
     <span class="modgal-card-id">#<%= post.id %></span>
-    <% if (artist = surface.artist_for(post)) %>
-      <span class="modgal-card-artist"><%= artist.tr("_", " ") %></span>
-    <% end %>
   </a>
+  <%# The creator as their tag, exactly as it is searched, bottom left: a
+      link of its own to the tag's posts, so it sits beside the card's link,
+      not in it (Developer, 2026-12-12, #1339). %>
+  <% if (artist = surface.artist_for(post)) %>
+    <a class="modgal-card-artist" href="<%= posts_path(tags: artist) %>" title="<%= artist %>"><%= artist %></a>
+  <% end %>
   <% if acts && acts[:jail] %>
     <%# Jail beside Report, top left, for approvers (q-jail-beside-report).
         The first click arms it, a second within a few seconds jails. %>
