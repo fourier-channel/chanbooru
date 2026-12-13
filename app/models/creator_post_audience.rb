@@ -38,7 +38,7 @@ class CreatorPostAudience < ApplicationRecord
 
       row.update!(audience: audience, updated_by: by)
       names = CreatorAudienceGroup.replace!(gallery, post, audience, group_ids)
-      ModAction.log("set the audience of post ##{post.id} to #{audience} for creator #{gallery.matrix_id}#{" (groups: #{names.join(", ")})" if names.any?}",
+      ModAction.log("set the audience of post ##{post.id} to #{audience} for creator #{gallery.handle}#{" (groups: #{names.join(", ")})" if names.any?}",
                     :creator_audience_update, subject: post, user: by)
       row
     end
@@ -50,6 +50,6 @@ class CreatorPostAudience < ApplicationRecord
     return if post.nil? || creator_gallery_id.nil?
     return if CreatorControl.controller_gallery_ids([post]).fetch(post.id).include?(creator_gallery_id)
 
-    errors.add(:base, "creator #{creator_gallery&.matrix_id} does not control post ##{post.id}: a creator sets the audience only of their own posts")
+    errors.add(:base, "creator #{creator_gallery&.handle} does not control post ##{post.id}: a creator sets the audience only of their own posts")
   end
 end

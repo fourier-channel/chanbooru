@@ -38,7 +38,7 @@
                 <% else %>
                   <span class="fineprint">no booru account linked</span>
                 <% end %>
-                <span>Matrix <%= link_to gallery.matrix_id, creator_gallery_path(gallery) %></span>
+                <span>Matrix <%= link_to gallery.handle, creator_gallery_path(gallery) %></span>
                 <span class="fineprint"><%= pluralize(claims.size, "name") %> asked for</span>
               </div>
               <% if request&.note.present? %>
@@ -102,7 +102,7 @@
         <% @decided.each do |claim| %>
           <tr id="artist-claim-<%= claim.id %>">
             <td><%= claim.tag_name %></td>
-            <td><%= link_to claim.creator_gallery.matrix_id, creator_gallery_path(claim.creator_gallery) %></td>
+            <td><%= link_to claim.creator_gallery.handle, creator_gallery_path(claim.creator_gallery) %></td>
             <td><%= claim.status %></td>
             <td><%= claim.approver ? link_to_user(claim.approver) : "-" %></td>
             <td><%= claim.decided_at ? time_ago_in_words_tagged(claim.decided_at) : "-" %></td>

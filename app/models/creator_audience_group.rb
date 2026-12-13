@@ -36,7 +36,7 @@ class CreatorAudienceGroup < ApplicationRecord
     groups = CreatorGroup.where(id: ids, creator_gallery_id: gallery.id).order(:name).pluck(:id, :name)
     foreign = ids - groups.map(&:first)
     if foreign.any?
-      raise Refusal, "group #{foreign.join(", ")} is not a group of creator #{gallery.matrix_id}: " \
+      raise Refusal, "group #{foreign.join(", ")} is not a group of creator #{gallery.handle}: " \
                      "an audience can include only its creator's own groups"
     end
 

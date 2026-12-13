@@ -4,6 +4,11 @@
 # posts, blog-style messages, and a Matrix contact link. Keyed by a Matrix
 # identity (MXID); write access is gated to that identity or an admin (see
 # CreatorGalleriesController + FourierIdentity).
+#
+# Or HELD (gallery gift, coordinator #1389, 2026-12-13): built by the Owner for
+# a creator known only by their creator tag, before they have a Matrix
+# account. A held gallery has no Matrix ID, held_since instead, and its posts
+# are those of the tag it holds an approved claim on. Its slug is that tag.
 class CreatorGallery < ApplicationRecord
   belongs_to :user, optional: true
   has_many :creator_gallery_posts, -> { order(:position, :id) }, dependent: :destroy, inverse_of: :creator_gallery
@@ -41,7 +46,8 @@ class CreatorGallery < ApplicationRecord
   SLUG = %r{\A[a-z0-9._=\-/]+\z}
 
   validates :slug, presence: true, uniqueness: true, format: { with: SLUG }
-  validates :matrix_id, presence: true, uniqueness: true
+  validates :matrix_id, presence: true, uniqueness: true, unless: :held?
+  validates :matrix_id, absence: true, if: :held?
   validates :title, length: { maximum: 120 }
   validates :bio, length: { maximum: 4000 }
   validates :default_audience, inclusion: { in: AUDIENCES }, unless: -> { default_audience.nil? && !default_audience_changed? }
@@ -109,6 +115,20 @@ class CreatorGallery < ApplicationRecord
   # URL key is the slug (Matrix localpart), not the numeric id.
   def to_param = slug
 
+  def held? = held_since.present?
+
+  # What the logs and an admin's lists call this gallery: its Matrix ID, or
+  # for a held one the creator tag it is held for.
+  def handle = matrix_id || "held gallery #{slug}"
+
+  # The viewer a held gallery is built as: the account its creator will have
+  # once they claim it (CreatorGalleryBuildViewer).
+  def build_viewer
+    raise User::PrivilegeError, "Build-as is for a held gallery only: #{handle} belongs to a Matrix account." unless held?
+
+    CreatorGalleryBuildViewer.for(self)
+  end
+
   # How many harmonics this page may show: its owner's, perks included; the
   # default for a page nobody owns.
   def harmonic_cap
@@ -173,7 +193,7 @@ class CreatorGallery < ApplicationRecord
 
       update!(default_audience: audience)
       names = CreatorAudienceGroup.replace!(self, nil, audience, group_ids)
-      ModAction.log("set the default audience of creator #{matrix_id} to #{audience}#{" (groups: #{names.join(", ")})" if names.any?}",
+      ModAction.log("set the default audience of creator #{handle} to #{audience}#{" (groups: #{names.join(", ")})" if names.any?}",
                     :creator_audience_update, subject: self, user: by)
       names
     end
@@ -188,6 +208,8 @@ class CreatorGallery < ApplicationRecord
   # the admin's call, through its maker's panel, not a page's side effect.
   # matrix_id is set once, at creation, so this is the one moment to ask.
   def close_groups_named_for_me
+    return if held?
+
     tag = CreatorControl.master_tags(matrix_id).first
     return if tag.nil?
 
@@ -195,13 +217,14 @@ class CreatorGallery < ApplicationRecord
     named = CreatorGroup.where.not(creator_gallery_id: id).where("name = ? OR name LIKE ?", tag, like).includes(:creator_gallery)
     named.select(&:reads_as_another_creator?).each do |group|
       group.update!(open_to_requests: false)
-      ModAction.log("closed creator group #{group.name} to requests: its name reads as creator #{matrix_id}'s, whose page was just made. " \
-                    "An admin settles whose it is (dissolve it from #{group.creator_gallery.matrix_id}'s panel, or leave it)",
+      ModAction.log("closed creator group #{group.name} to requests: its name reads as creator #{handle}'s, whose page was just made. " \
+                    "An admin settles whose it is (dissolve it from #{group.creator_gallery.handle}'s panel, or leave it)",
                     :creator_group_update, subject: group.creator_gallery, user: User.system)
     end
   end
 
+  # A held gallery has no Matrix ID to fall back on: its contact stays empty.
   def default_contact
-    self.matrix_contact = matrix_id if matrix_contact.blank?
+    self.matrix_contact = matrix_id.to_s if matrix_contact.blank?
   end
 end

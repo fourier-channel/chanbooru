@@ -139,8 +139,9 @@ module CreatorControl
   def gallery_post_parts(galleries)
     return [] if galleries.empty?
 
-    mxids = galleries.map { |_, mxid| mxid.downcase }
-    recorded = Post.where(id: FourierPostCreator.where("lower(mxid) IN (?)", mxids).select(:post_id))
+    # A held gallery has no Matrix ID, so no Matrix-recorded post.
+    mxids = galleries.filter_map { |_, mxid| mxid&.downcase }
+    recorded = mxids.empty? ? Post.none : Post.where(id: FourierPostCreator.where("lower(mxid) IN (?)", mxids).select(:post_id))
     tags = controlling_tags(galleries).values.flatten.uniq
     tags.empty? ? [recorded] : [recorded, tagged_posts(tags)]
   end
@@ -166,7 +167,10 @@ module CreatorControl
 
     # The galleries' MXIDs as constants, so the creator index is probed for
     # each (measured: joining on lower(matrix_id) hashed every creator row).
-    mxids = "VALUES #{galleries.map { |id, mxid| ActiveRecord::Base.sanitize_sql_array(["(?::bigint, ?)", Integer(id), mxid.downcase]) }.join(", ")}"
+    # A held gallery has none, so no Matrix-recorded post (CreatorGallery#held?).
+    named = galleries.select { |_, mxid| mxid }
+    values = named.map { |id, mxid| ActiveRecord::Base.sanitize_sql_array(["(?::bigint, ?)", Integer(id), mxid.downcase]) }
+    mxids = values.empty? ? "SELECT NULL::bigint, NULL::text WHERE false" : "VALUES #{values.join(", ")}"
     tags = tag_values_sql(galleries)
     if only
       <<~SQL.squish
@@ -180,7 +184,7 @@ module CreatorControl
     else
       <<~SQL.squish
         SELECT f.post_id, m.gallery_id FROM fourier_post_creators f JOIN (#{mxids}) m(gallery_id, mxid) ON lower(f.mxid) = m.mxid
-          WHERE lower(f.mxid) IN (#{galleries.map { |_, mxid| ActiveRecord::Base.connection.quote(mxid.downcase) }.join(", ")})
+          WHERE lower(f.mxid) IN (#{named.map { |_, mxid| ActiveRecord::Base.connection.quote(mxid.downcase) }.join(", ").presence || "NULL"})
         UNION ALL
         SELECT p.id AS post_id, t.gallery_id FROM (#{tags}) t(gallery_id, tags)
           JOIN posts p ON string_to_array(p.tag_string, ' ') && t.tags

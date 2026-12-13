@@ -62,7 +62,7 @@ class CreatorUserRule < ApplicationRecord
   end
 
   def self.scope_words(gallery, post)
-    post ? "on post ##{post.id} of creator #{gallery.matrix_id}" : "on every post of creator #{gallery.matrix_id}"
+    post ? "on post ##{post.id} of creator #{gallery.handle}" : "on every post of creator #{gallery.handle}"
   end
 
   private
@@ -84,6 +84,6 @@ class CreatorUserRule < ApplicationRecord
     return if post.nil? || creator_gallery_id.nil?
     return if CreatorControl.controller_gallery_ids([post]).fetch(post.id).include?(creator_gallery_id)
 
-    errors.add(:base, "creator #{creator_gallery&.matrix_id} does not control post ##{post.id}: a creator names users only on their own posts")
+    errors.add(:base, "creator #{creator_gallery&.handle} does not control post ##{post.id}: a creator names users only on their own posts")
   end
 end

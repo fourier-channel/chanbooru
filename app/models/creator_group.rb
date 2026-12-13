@@ -195,7 +195,7 @@ class CreatorGroup < ApplicationRecord
     return if name.blank? || creator_gallery.nil?
 
     base = master_tag
-    return errors.add(:name, "cannot be checked: #{creator_gallery.matrix_id} has no master creator tag to name it for (only an account on #{Danbooru.config.fourier_matrix_server_name} has one)") if base.nil?
+    return errors.add(:name, "cannot be checked: #{creator_gallery.handle} has no master creator tag to name it for (only an account on #{Danbooru.config.fourier_matrix_server_name} has one)") if base.nil?
 
     suffix = name.delete_prefix("#{base}_")
     if suffix == name || !suffix.match?(WORDS)

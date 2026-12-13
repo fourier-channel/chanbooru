@@ -257,7 +257,7 @@ class CreatorGalleryComponent < ApplicationComponent
   # homeserver gives an account that never chose one. Nil when the page knows
   # no name to give.
   def contact_name
-    ids = [gallery.matrix_id, gallery.contact].map { |id| id.delete_prefix("@").downcase }
+    ids = [gallery.matrix_id, gallery.contact].compact.map { |id| id.delete_prefix("@").downcase } # a held gallery has neither
     name = avatar[:name].presence
     name = nil if name && ids.any? { |id| name.delete_prefix("@").downcase == id.split(":").first || name.downcase.include?(id) }
     name || gallery.user&.pretty_name

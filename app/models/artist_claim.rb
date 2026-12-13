@@ -74,7 +74,9 @@ class ArtistClaim < ApplicationRecord
   scope :approved, -> { where(status: APPROVED) }
   scope :pending, -> { where(status: PENDING) }
   # Claims filed by galleries linked to this booru account.
-  scope :held_by, ->(user) { where(creator_gallery_id: CreatorGallery.where(user_id: user.id).select(:id)) }
+  # A held gallery's build viewer holds that gallery's claims and no other's
+  # (CreatorGalleryBuildViewer).
+  scope :held_by, ->(user) { user.is_a?(CreatorGalleryBuildViewer) ? where(creator_gallery_id: user.gallery.id) : where(creator_gallery_id: CreatorGallery.where(user_id: user.id).select(:id)) }
 
   def pending? = status == PENDING
   def approved? = status == APPROVED
@@ -185,7 +187,7 @@ class ArtistClaim < ApplicationRecord
     transaction do
       assign_attributes(status: APPROVED, approver: User.system, decided_at: Time.zone.now)
       save!
-      ModAction.log("approved the claim of #{creator_gallery.matrix_id} on creator tag #{tag_name} automatically: a direct match of the Matrix name",
+      ModAction.log("approved the claim of #{creator_gallery.handle} on creator tag #{tag_name} automatically: a direct match of the Matrix name",
                     :artist_claim_approve, subject: artist, user: User.system)
     end
   end
@@ -195,7 +197,7 @@ class ArtistClaim < ApplicationRecord
   def approve!(by:)
     transaction do
       decide!(by: by, status: APPROVED, context: :approve)
-      ModAction.log("approved the claim of #{creator_gallery.matrix_id} on creator tag #{tag_name}",
+      ModAction.log("approved the claim of #{creator_gallery.handle} on creator tag #{tag_name}",
                     :artist_claim_approve, subject: artist, user: by)
     end
   end
@@ -205,7 +207,7 @@ class ArtistClaim < ApplicationRecord
   def reject!(by:, note: "")
     transaction do
       decide!(by: by, status: REJECTED, note: note.to_s)
-      ModAction.log("rejected the claim of #{creator_gallery.matrix_id} on creator tag #{tag_name}#{": #{note}" if note.present?}",
+      ModAction.log("rejected the claim of #{creator_gallery.handle} on creator tag #{tag_name}#{": #{note}" if note.present?}",
                     :artist_claim_reject, subject: artist, user: by)
     end
   end

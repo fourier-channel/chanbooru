@@ -186,7 +186,7 @@
               Contact off: their name and nothing else -- never the ID. The
               editor draws both, the one not in force hidden, to preview the
               switch. %>
-          <% if gallery.show_contact || editing %>
+          <% if (gallery.show_contact || editing) && gallery.contact.present? %>
             <a class="modcreator-contact" href="<%= matrix_url %>" target="_blank" rel="noopener noreferrer" title="Message on Matrix" data-cg-contact <%= "hidden" unless gallery.show_contact %>>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>
               <span class="modcreator-sr">Message on Matrix</span>

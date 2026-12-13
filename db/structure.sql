@@ -807,7 +807,7 @@ ALTER SEQUENCE public.creator_claim_requests_id_seq OWNED BY public.creator_clai
 CREATE TABLE public.creator_galleries (
     id bigint NOT NULL,
     slug character varying NOT NULL,
-    matrix_id character varying NOT NULL,
+    matrix_id character varying,
     user_id bigint,
     title character varying DEFAULT ''::character varying NOT NULL,
     bio text DEFAULT ''::text NOT NULL,
@@ -820,7 +820,9 @@ CREATE TABLE public.creator_galleries (
     default_audience character varying,
     page_private boolean DEFAULT false NOT NULL,
     show_contact boolean DEFAULT false NOT NULL,
-    CONSTRAINT creator_galleries_default_audience_known CHECK (((default_audience)::text = ANY (ARRAY[('public'::character varying)::text, ('groups'::character varying)::text, ('private'::character varying)::text])))
+    held_since timestamp(6) without time zone,
+    CONSTRAINT creator_galleries_default_audience_known CHECK (((default_audience)::text = ANY (ARRAY[('public'::character varying)::text, ('groups'::character varying)::text, ('private'::character varying)::text]))),
+    CONSTRAINT creator_galleries_matrix_id_or_held CHECK (((matrix_id IS NULL) = (held_since IS NOT NULL)))
 );
 
 
@@ -8679,7 +8681,7 @@ CREATE INDEX index_uploads_on_uploader_id_and_source ON public.uploads USING gin
 -- Name: index_uploads_waiting_on_created_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_uploads_waiting_on_created_at ON public.uploads USING btree (created_at) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying])::text[]));
+CREATE INDEX index_uploads_waiting_on_created_at ON public.uploads USING btree (created_at) WHERE ((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('processing'::character varying)::text]));
 
 
 --
@@ -10221,6 +10223,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261213000002'),
 ('20261213000001'),
 ('20261212000002'),
 ('20261212000001'),

@@ -163,22 +163,26 @@ class CreatorGalleriesController < ApplicationController
     return identity if params[:view] == "identity" && !request.format.json?
 
     @layout = CreatorGalleryLayout.new(@gallery)
-    return render(json: @layout.candidates(params[:tags].to_s.split, CurrentUser.user)) if request.format.json?
+    return render(json: as_curator { |viewer| @layout.candidates(params[:tags].to_s.split, viewer) }) if request.format.json?
 
-    @draw = @layout.draw(CurrentUser.user, manager: true)
-    @palette = @layout.palette(CurrentUser.user)
-    @avatar = @layout.avatar(CurrentUser.user)
+    log_build_as if @gallery.held?
+    @viewer, @draw, @palette, @avatar = as_curator do |viewer|
+      [viewer, @layout.draw(viewer, manager: true), @layout.palette(viewer), @layout.avatar(viewer)]
+    end
     @timed_links, @timed_links_problem = timed_links_listing
   end
 
   # Claim your page. A non-admin may only create the gallery for their own
-  # verified identity; an admin may pass an explicit matrix_id.
+  # verified identity; an admin may pass an explicit matrix_id. The Owner may
+  # instead pass a held_tag, for a held gallery (create_held).
   #
   # The account recorded is the one signed in UNDER that verified identity.
   # An admin making a page for someone else's MXID is not that person, so
   # the page starts unlinked and its owner links it (link_account).
   def create
     skip_authorization
+    return create_held if params.dig(:creator_gallery, :held_tag).present?
+
     verified = api_request? ? nil : FourierIdentity.current(request)
     mxid = verified
     if mxid.blank? && CurrentUser.user.is_admin?
@@ -228,8 +232,10 @@ class CreatorGalleriesController < ApplicationController
   def add_post
     skip_authorization
     # A post hidden from the curator is "not found" (Post.find_visible!).
-    post = Post.find_visible!(params.expect(:post_id))
-    problem = CreatorGalleryLayout.new(@gallery).add(post, params[:band].presence || "hero", CurrentUser.user)
+    problem = as_curator do |viewer|
+      post = Post.find_visible!(params.expect(:post_id))
+      CreatorGalleryLayout.new(@gallery).add(post, params[:band].presence || "hero", viewer)
+    end
     return respond_change if problem.nil?
 
     respond_to do |format|
@@ -354,7 +360,7 @@ class CreatorGalleriesController < ApplicationController
         "This page is not linked to a booru account."
       else
         @gallery.update!(user_id: nil)
-        ModAction.log("unlinked the creator page #{@gallery.matrix_id} from the booru account \"#{linked.name}\":#{Routes.user_path(linked)}",
+        ModAction.log("unlinked the creator page #{@gallery.handle} from the booru account \"#{linked.name}\":#{Routes.user_path(linked)}",
                       :creator_gallery_unlink, subject: linked, user: CurrentUser.user)
         "Unlinked from #{linked.name}. The page's owner can now link their own account here."
       end
@@ -389,14 +395,14 @@ class CreatorGalleriesController < ApplicationController
         CreatorHarmonicRemoval.create_or_find_by!(url: harmonic.url.downcase) do |removal|
           removal.assign_attributes(removed_by: CurrentUser.user, reason: reason, source_harmonic_id: harmonic.id)
         end.lock!
-        ModAction.log("hid the channel #{harmonic.url} on the creator page #{@gallery.matrix_id}#{": #{reason}" if reason.present?}",
+        ModAction.log("hid the channel #{harmonic.url} on the creator page #{@gallery.handle}#{": #{reason}" if reason.present?}",
                       :creator_harmonic_hide, subject: @gallery, user: CurrentUser.user)
         "Hidden. #{harmonic.url} is on the removals list: no page can carry it until it is shown again."
       else
         harmonic.update!(staff_hidden_at: nil, staff_hidden_by: nil, staff_hidden_reason: nil)
         removal = CreatorHarmonicRemoval.lock.find_by(url: harmonic.url.downcase)
         still = CreatorGalleryHarmonic.where.not(staff_hidden_at: nil).where("lower(url) = ?", harmonic.url.downcase).order(:staff_hidden_at).first
-        ModAction.log("showed the channel #{harmonic.url} on the creator page #{@gallery.matrix_id} again", :creator_harmonic_unhide, subject: @gallery, user: CurrentUser.user)
+        ModAction.log("showed the channel #{harmonic.url} on the creator page #{@gallery.handle} again", :creator_harmonic_unhide, subject: @gallery, user: CurrentUser.user)
         if still
           removal&.update!(source_harmonic_id: still.id)
           "Shown again. #{harmonic.url} stays on the removals list: another page's copy of it is still hidden."
@@ -506,7 +512,7 @@ class CreatorGalleriesController < ApplicationController
                                                                   harmonics: [[:id, :shown, :url, :title, :subtitle, :cta, :background_post_id, :background_gradient,
                                                                                :focus_x, :focus_y, :zoom, :shade, { places: CreatorGalleryHarmonic::ELEMENTS.map(&:to_sym) }]],
                                                                   views: [%i[place post_id flip_h flip_v x y scale stretch]] }])
-    problems = CreatorGalleryLayout.new(@gallery).save(page: gallery_params.to_h, look: look.to_h, viewer: CurrentUser.user)
+    problems = as_curator { |viewer| CreatorGalleryLayout.new(@gallery).save(page: gallery_params.to_h, look: look.to_h, viewer: viewer) }
     if problems.empty?
       render json: { ok: true, harmonic_ids: @gallery.creator_gallery_harmonics.reload.ids }
     else
@@ -882,8 +888,10 @@ class CreatorGalleriesController < ApplicationController
   end
 
   # The write gate: the request's VERIFIED Matrix identity must match this page's
-  # owner, or the current Danbooru user must be an admin.
+  # owner, or the current Danbooru user must be an admin. A held gallery, and
+  # any request asking for build-as, is the Owner's alone (require_builder!).
   def require_owner!
+    return require_builder! if @gallery.held? || params[:build_as].present?
     return if owner_identity?
     return if CurrentUser.user.is_admin?
 
@@ -901,6 +909,62 @@ class CreatorGalleriesController < ApplicationController
   end
 
   def api_request? = SessionLoader.new(request).has_api_authentication?
+
+  # A HELD GALLERY (gallery gift; coordinator #1389, approved 2026-12-13) is
+  # built by the Owner alone, and only ever as its creator will see it. Asked
+  # of every request, so a page that was held when it loaded and was claimed
+  # since is refused rather than built.
+  def require_builder!
+    raise User::PrivilegeError, "Build-as is for a held gallery only: #{@gallery.handle} belongs to a Matrix account, and its owner edits it." unless @gallery.held?
+    raise User::PrivilegeError, "A held gallery is built by the site Owner only." unless CurrentUser.user.is_owner?
+  end
+
+  # Run the editor's decisions as the curator they are for: on a held
+  # gallery its build viewer, with CurrentUser swapped and no request
+  # (CreatorGalleryBuildViewer#as_current); otherwise whoever is signed in.
+  #
+  # @yieldparam viewer [User]
+  def as_curator
+    return yield(CurrentUser.user) unless @gallery.held?
+
+    viewer = @gallery.build_viewer
+    viewer.as_current { yield viewer }
+  end
+
+  # Once per held gallery per session, where only admins read.
+  def log_build_as
+    logged = session[:build_as_logged] = Array(session[:build_as_logged])
+    return if logged.include?(@gallery.id)
+
+    ModAction.log("opened held gallery #{@gallery.slug} to build it as its creator will see it", :creator_gallery_build_as, subject: nil, user: CurrentUser.user)
+    logged << @gallery.id
+  end
+
+  # A held gallery for the creator tag `held_tag`: private, no Matrix ID, and
+  # holding an approved claim on the tag, by the Owner, so the claim machinery
+  # gives it the tag's posts (CreatorControl). Refused, naming why, when the
+  # tag is not a locked creator tag or another gallery holds it already.
+  def create_held
+    raise User::PrivilegeError, "A held gallery is made by the site Owner only." unless CurrentUser.user.is_owner?
+
+    tag = Artist.normalize_name(params.dig(:creator_gallery, :held_tag).to_s.strip)
+    @gallery = CreatorGallery.new(gallery_params.merge(slug: tag, held_since: Time.zone.now, page_private: true))
+    refusal = ArtistClaim.refusal(tag, nil, by_review: true)
+    if refusal
+      @gallery.errors.add(:base, refusal)
+      return render(:new, status: 422)
+    end
+
+    CreatorGallery.transaction do
+      artist = Artist.find_or_create_by!(name: tag)
+      @gallery.save!
+      ArtistClaim.create!(artist: artist, creator_gallery: @gallery, by_review: true).approve!(by: CurrentUser.user)
+    end
+    redirect_to edit_creator_gallery_path(@gallery)
+  rescue ActiveRecord::RecordInvalid => e
+    @gallery.errors.add(:base, "No held gallery made for #{tag}: #{e.record.errors.full_messages.join("; ")}")
+    render :new, status: 422
+  end
 
   # The verified owner, signed in to the booru as well and not banned: both
   # sessions at once, which is what linking an account or claiming a tag
@@ -921,7 +985,7 @@ class CreatorGalleriesController < ApplicationController
   # here (config/application.rb), which turned the admin's own "Matrix ID"
   # field on the new-page form into a 403.
   def gallery_params
-    params.fetch(:creator_gallery, {}).except(:matrix_id).permit(:title, :bio, :matrix_contact, :page_private, :show_contact)
+    params.fetch(:creator_gallery, {}).except(:matrix_id, :held_tag).permit(:title, :bio, :matrix_contact, :page_private, :show_contact)
   end
 
   def slug_from(mxid)

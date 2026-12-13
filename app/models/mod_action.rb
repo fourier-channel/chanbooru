@@ -49,6 +49,7 @@ class ModAction < ApplicationRecord
     user_restricted_posts_clear
     user_age_check_lift
     user_age_check_lock
+    creator_gallery_build_as
     tag_flag
     tag_flag_release
     tag_banish
@@ -217,6 +218,10 @@ class ModAction < ApplicationRecord
     # (Admin::UsersController#update_age_check; q-locked-staff (b)).
     user_age_check_lift: 1131,
     user_age_check_lock: 1132,
+    # The Owner opened a held gallery's editor, which shows it as its creator
+    # will see it (CreatorGalleryBuildViewer; gallery gift, 2026-12-13): once
+    # per gallery per session.
+    creator_gallery_build_as: 1133,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

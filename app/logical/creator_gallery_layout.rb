@@ -488,6 +488,9 @@ class CreatorGalleryLayout
   #
   # @return [Hash] { name:, mxc:, url:, problem: }
   def avatar(viewer)
+    # A held gallery has no Matrix account to read a profile from yet.
+    return { name: nil, mxc: nil, url: nil, problem: nil } if gallery.held?
+
     origin = Danbooru.config.fourier_media_origin.presence&.chomp("/")
     return { name: nil, mxc: nil, url: nil, problem: NO_ORIGIN } if origin.nil?
     token = Danbooru.config.fourier_matrix_profile_token.presence

@@ -3,6 +3,9 @@
     who sees their posts live on the Identity dashboard (view=identity), one
     button away in the editor's bar; the blog stays here, a panel of the page. %>
 <% content_for(:content) do %>
+  <% if @gallery.held? %>
+    <p class="modcreator-hint modcreator-build-as">Held gallery: you are building it as its creator will see it once they claim it, a new Member who owns <%= @gallery.slug %>, every rating. Nothing of your own reach shows here.</p>
+  <% end %>
   <%# --- blog messages --- %>
   <% blog = capture do %>
     <section id="creator-messages">
@@ -65,7 +68,7 @@
   <% settings = ModulationSetting.for_viewer(CurrentUser.user, session) %>
   <%= render CreatorGalleryComponent.new(
         gallery: @gallery,
-        viewer: CurrentUser.user,
+        viewer: @viewer,
         draw: @draw,
         avatar: @avatar,
         can_edit: true,

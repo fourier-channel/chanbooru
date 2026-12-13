@@ -54,7 +54,7 @@ module Admin
 
       @claim = authorize ArtistClaim.find(params.expect(:id))
       @claim.approve!(by: CurrentUser.user)
-      redirect_to admin_artist_claims_path, notice: "Approved: #{@claim.tag_name} is claimed by #{@claim.creator_gallery.matrix_id}."
+      redirect_to admin_artist_claims_path, notice: "Approved: #{@claim.tag_name} is claimed by #{@claim.creator_gallery.handle}."
     rescue ActiveRecord::RecordInvalid
       redirect_to admin_artist_claims_path, notice: "Not approved: #{@claim.errors.full_messages.join("; ")}"
     rescue ActiveRecord::RecordNotUnique
@@ -69,7 +69,7 @@ module Admin
 
       @claim = authorize ArtistClaim.find(params.expect(:id))
       @claim.reject!(by: CurrentUser.user, note: params[:note].to_s.strip)
-      redirect_to admin_artist_claims_path, notice: "Rejected: #{@claim.creator_gallery.matrix_id}'s claim on #{@claim.tag_name}."
+      redirect_to admin_artist_claims_path, notice: "Rejected: #{@claim.creator_gallery.handle}'s claim on #{@claim.tag_name}."
     rescue ActiveRecord::RecordInvalid
       redirect_to admin_artist_claims_path, notice: "Not rejected: #{@claim.errors.full_messages.join("; ")}"
     end
