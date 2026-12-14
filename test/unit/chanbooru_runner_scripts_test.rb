@@ -85,6 +85,58 @@ class ChanbooruRunnerScriptsTest < ActiveSupport::TestCase
     assert_match(/FAIL: no dev image is named/, Rails.root.join("script/run-tests.sh").read)
   end
 
+  # The lookup watcher runs as root with every capability dropped, so it
+  # reads the gems only through world-traversable directories. Ubuntu's
+  # login.defs makes a new home 0750; the buildx container builder vesper
+  # uses left /home/danbooru 0755 anyway, the daemon's own builder (the cloud
+  # runner's) kept 0750, and there the watcher found no gem at all
+  # (coordinator #1986). Measured with both builders 2026-12-14.
+  should "make the danbooru home traversable whatever builder builds the image" do
+    useradd = Rails.root.join("Dockerfile").readlines.grep(/\A\s*useradd /)
+    assert_equal 1, useradd.size, "control: the Dockerfile makes the user in one place"
+    assert_match(/--create-home .*--key HOME_MODE=0755/, useradd.first)
+  end
+
+  # A cloud runner's watcher failed with only bundler's first line in the log
+  # (coordinator #1986), and a run there costs money, so a watcher that does
+  # not start prints the rest of what it said and what the image holds, read
+  # the way the watcher runs: same image, same user, same mount.
+  should "say why, with the image's own evidence, when the lookup watcher does not start" do
+    Dir.mktmpdir do |dir|
+      gems = File.join(dir, "bundle")
+      FileUtils.mkdir_p([File.join(gems, "gems/rails-8.1.4.1"), File.join(gems, "specifications")])
+      FileUtils.touch(File.join(gems, "specifications/rails-8.1.4.1.gemspec"))
+      log = File.join(dir, "calls")
+      File.write(File.join(dir, "docker"), <<~SH)
+        #!/usr/bin/env bash
+        echo "$*" >> #{log}
+        case "$*" in
+          "image inspect"*) exit 1 ;;
+          compose*" ps "*) echo ctr0 ;;
+          top*) echo "PID COMMAND" ;;
+          *lookup-watch.rb*) echo "materialize: Could not find rails-8.1.4.1"; echo "second line of the watcher"; exit 7 ;;
+          *"--entrypoint sh"*) exec env GEM_HOME=#{gems} GEM_PATH=#{gems} DOCKER_IMAGE_REVISION=feedface sh -s ;;
+          *"--user 1000"*) echo "uid 1000 control answered" ;;
+          *) echo "unexpected docker call: $*" >&2; exit 99 ;;
+        esac
+      SH
+      File.chmod(0o755, File.join(dir, "docker"))
+      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "DANBOORU_DEV_IMAGE" => "fake:image", "CHANBOORU_TEST_LOCK" => File.join(dir, "lock") }
+      out, err, st = Open3.capture3(env, "bash", Rails.root.join("script/run-tests.sh").to_s, "test/unit/none_test.rb", chdir: Rails.root.to_s)
+
+      assert_equal 2, st.exitstatus, out + err
+      assert_match(/FAIL: the lookup watcher did not start: materialize: Could not find rails-8\.1\.4\.1/, out)
+      assert_match(/second line of the watcher/, out)
+      assert_match(/image revision: feedface/, out)
+      assert_match(/gems under GEM_HOME: 1 dirs, 1 specifications, 1 rails/, out)
+      assert_match(/uid 1000 control answered/, out)
+      evidence = File.readlines(log).grep(/--entrypoint sh/)
+      assert_equal 1, evidence.size, "control: the evidence was read by one docker run"
+      assert_match(%r{--user 0 --cap-drop ALL --cap-add NET_RAW -v #{Regexp.escape(Rails.root.to_s)}:/danbooru:ro .*fake:image}, evidence.first, "read as the watcher runs")
+      assert_match(%r{#{Regexp.escape(gems)} \(uid gid mode\) \d+ \d+ \d+;}, out)
+    end
+  end
+
   # vesper's .env sets DEVBOORU_CANONICAL_URL for its dev server, and base-env
   # handed it to the test service too, so vesper ran the suite under its own
   # URL while a fresh runner ran it under upstream's default (coordinator

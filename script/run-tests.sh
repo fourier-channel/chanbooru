@@ -113,7 +113,28 @@ exec {WATCH_OUT}<&"${WATCH[0]}"
 read -r -t 60 -u "$WATCH_OUT" WATCH_UP
 if [ "${WATCH_UP:-}" != watching ]; then
   echo "FAIL: the lookup watcher did not start: ${WATCH_UP:-no answer in 60s}"
-  echo "fix:  run it by hand to see why: script/lookup-watch.rb, as script/run-tests.sh starts it"
+  # The rest of what it said, and what the image holds, read the way the
+  # watcher runs (same image, user, capabilities and mount): a cloud runner's
+  # log once had only bundler's first line, and a run there costs money
+  # (coordinator #1986).
+  timeout 5 cat <&"$WATCH_OUT" | head -c 3000 | sed 's/^/      /'
+  echo "      evidence from $DEV_IMAGE, as the watcher runs it:"
+  docker run --rm -i --pull never --network none --user 0 --cap-drop ALL --cap-add NET_RAW \
+    -v "$PWD:/danbooru:ro" --entrypoint sh "$DEV_IMAGE" -s 2>&1 <<'EOS' | head -c 6000 | sed 's/^/        /'
+echo "image revision: ${DOCKER_IMAGE_REVISION:-unset}; arch: $(uname -m); uid: $(id -u); HOME: $HOME"
+p=; for part in $(echo "$GEM_HOME" | tr '/' ' '); do p="$p/$part"; printf '%s (uid gid mode) %s; ' "$p" "$(stat -c '%u %g %a' "$p" 2>&1)"; done; echo
+echo "ruby: $(ruby -v 2>&1); bundler: $(bundle -v 2>&1)"
+echo "GEM_HOME: $GEM_HOME; GEM_PATH: $(echo "$GEM_PATH" | tr ':' ' ')"
+echo "gems under GEM_HOME: $(ls "$GEM_HOME/gems" 2>/dev/null | wc -l) dirs, $(ls "$GEM_HOME/specifications" 2>/dev/null | wc -l) specifications, $(ls "$GEM_HOME/specifications" 2>/dev/null | grep -c '^rails-') rails"
+for d in $(echo "$GEM_PATH" | tr ':' ' '); do echo "GEM_PATH entry $d: $(ls "$d/specifications" 2>/dev/null | wc -l) specifications"; done
+echo "GEM_HOME owner uid, gid, mode: $(stat -c '%u %g %a' "$GEM_HOME" 2>&1)"
+echo "BUNDLE_ variables: $(env | grep '^BUNDLE_' | tr '\n' ' ')"
+cd /danbooru && echo "bundle config:" && bundle config list 2>&1 | grep -v '^$' | head -40
+EOS
+  echo "      control, the same command as uid 1000:"
+  docker run --rm -i --pull never --network none --user 1000 -v "$PWD:/danbooru:ro" --entrypoint bundle "$DEV_IMAGE" \
+    exec ruby -e 'puts "bundle exec works as uid 1000"' </dev/null 2>&1 | head -c 2000 | sed 's/^/        /'
+  echo "fix:  read the evidence above; by hand, run script/lookup-watch.rb as script/run-tests.sh starts it"
   exit 2
 fi
 CONTROL="lookup-control-$$.41chan.net"

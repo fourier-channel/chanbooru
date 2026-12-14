@@ -60,7 +60,10 @@ ENV PATH=$GEM_HOME/bin:$PATH
 
 RUN <<EOS
   userdel ubuntu
-  useradd --user-group danbooru --create-home --shell /bin/bash
+  # 0755, not login.defs' 0750: the test runner's lookup watcher runs as root
+  # with every capability dropped, and the daemon's own builder (the cloud
+  # runner's) keeps the 0750, which hides every gem from it.
+  useradd --user-group danbooru --create-home --shell /bin/bash --key HOME_MODE=0755
 
   cat > /etc/apt/apt.conf.d/local <<EOF
     Dpkg::Options {
