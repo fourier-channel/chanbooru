@@ -23,6 +23,24 @@
     <% if absent %>
       <p class="view-as-absent"><%= view_as.who.upcase_first %> cannot open this post: <%= absent %>.</p>
     <% end %>
+    <%# THE CANARY'S SELF-TEST (CreatorCanaryAlert; #1800 condition 2), for
+        the post's creator only (ViewAs decides): what their data handed the
+        stand-in, and a real alert sent to them in Matrix. %>
+    <% canary_gallery = view_as.test_alert_gallery(@post) %>
+    <% if canary_gallery %>
+      <% returned = view_as.creator_data_returned(@post) %>
+      <p class="view-as-asked">Asked as them for this post's creator-only data (its generation data and its private tags): <%= returned.empty? ? "nothing came back." : "#{returned.to_sentence} came back. That must never happen: tell the site owner." %></p>
+      <%= form_tag creator_gallery_path(canary_gallery), method: :put, class: "view-as-canary-form" do %>
+        <%= hidden_field_tag :canary_test, "1", id: nil %>
+        <%= hidden_field_tag :post_id, @post.id, id: nil %>
+        <%= hidden_field_tag :view_as, view_as.mode, id: nil %>
+        <%= submit_tag "Send me a test alert", class: "mod-link", name: nil %>
+      <% end %>
+      <% last_test = view_as.last_test_alert(canary_gallery) %>
+      <% if last_test %>
+        <p class="view-as-canary">Your test alert, asked at <%= last_test.created_at.utc.strftime("%H:%M UTC") %>: <%= last_test.standing %></p>
+      <% end %>
+    <% end %>
     <%= link_to "Back to your own view", post_path(@post, q: params[:q].presence), class: "view-as-return", data: { act: "view-as-return" } %>
   </aside>
   <% unless absent %>

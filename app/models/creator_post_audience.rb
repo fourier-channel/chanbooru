@@ -39,7 +39,7 @@ class CreatorPostAudience < ApplicationRecord
       row.update!(audience: audience, updated_by: by)
       names = CreatorAudienceGroup.replace!(gallery, post, audience, group_ids)
       ModAction.log("set the audience of post ##{post.id} to #{audience} for creator #{gallery.handle}#{" (groups: #{names.join(", ")})" if names.any?}",
-                    :creator_audience_update, subject: post, user: by)
+                    :creator_audience_update, subject: post, user: by, canary: "set the audience of your post ##{post.id} to #{(audience == "inherit") ? "your default" : CreatorGallery.audience_words(audience, names)}")
       row
     end
   end

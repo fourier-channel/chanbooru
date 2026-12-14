@@ -84,6 +84,10 @@ class CreatorGalleriesController < ApplicationController
     "refuse_request" => "creator-panel-requests",
   }.freeze
 
+  # The page fields an update can change, as the canary says them
+  # (CreatorCanaryAlert); page_private is said on its own.
+  PAGE_FIELD_WORDS = { "title" => "its title", "bio" => "its bio", "matrix_contact" => "its contact", "show_contact" => "whether it shows its contact" }.freeze
+
   # A panel write refused before it reached a model, with the words to show.
   class Refused < StandardError; end
 
@@ -162,12 +166,12 @@ class CreatorGalleriesController < ApplicationController
   # With view=identity, the creator's Identity dashboard instead (identity).
   def edit
     skip_authorization
+    log_editor_open unless request.format.json?
     return identity if params[:view] == "identity" && !request.format.json?
 
     @layout = CreatorGalleryLayout.new(@gallery)
     return render(json: as_curator { |viewer| @layout.candidates(params[:tags].to_s.split, viewer) }) if request.format.json?
 
-    log_build_as if @gallery.held?
     @viewer, @draw, @palette, @avatar = as_curator do |viewer|
       [viewer, @layout.draw(viewer, manager: true, fill: false), @layout.palette(viewer), @layout.avatar(viewer)]
     end
@@ -209,6 +213,7 @@ class CreatorGalleriesController < ApplicationController
     # (join_request?, 2026-10-09), so nothing below may run for it.
     return file_join_request if join_request?
     return redeem_claim_code if claim_redemption?
+    return send_test_alert if params[:canary_test].present?
     return issue_claim_code if params[:issue_claim_code].present?
     return look_preset_write if params[:look_preset].present?
     return link_account if params[:link_account].present?
@@ -223,7 +228,14 @@ class CreatorGalleriesController < ApplicationController
     return timed_link_write if params[:timed_link].present?
     return save_layout if params[:layout].present?
 
-    return redirect_to(creator_gallery_path(@gallery)) if @gallery.update(gallery_params)
+    if @gallery.update(gallery_params)
+      changed = @gallery.saved_changes.keys
+      fields = changed.filter_map { |field| PAGE_FIELD_WORDS[field] }
+      privacy = @gallery.page_private ? "made it private" : "opened it to everyone"
+      words = [("changed #{fields.to_sentence}" if fields.any?), (privacy if changed.include?("page_private"))].compact
+      log_change(words.join(" and ")) if words.any?
+      return redirect_to(creator_gallery_path(@gallery))
+    end
 
     # The page fields alone (an API client; the editor saves them with the
     # layout): the problems, each naming itself, on the edit page or as JSON.
@@ -242,7 +254,10 @@ class CreatorGalleriesController < ApplicationController
       post = Post.find_visible!(params.expect(:post_id))
       CreatorGalleryLayout.new(@gallery).add(post, params[:band].presence || "hero", viewer)
     end
-    return respond_change if problem.nil?
+    if problem.nil?
+      log_change("added post ##{params[:post_id].to_i} to it")
+      return respond_change
+    end
 
     respond_to do |format|
       format.html { redirect_to edit_creator_gallery_path(@gallery), notice: problem }
@@ -255,20 +270,21 @@ class CreatorGalleriesController < ApplicationController
     skip_authorization
     rows = @gallery.creator_gallery_posts.where(post_id: params[:post_id])
     rows = rows.where(band: params[:band]) if params[:band].present?
-    rows.destroy_all
+    log_change("removed post ##{params[:post_id].to_i} from it") if rows.destroy_all.any?
     respond_change
   end
 
   # --- blog messages ---
   def create_message
     skip_authorization
-    @gallery.creator_gallery_messages.create(body: params.expect(creator_gallery_message: [:body])[:body])
+    message = @gallery.creator_gallery_messages.create(body: params.expect(creator_gallery_message: [:body])[:body])
+    log_change("posted a message on it") if message.persisted?
     respond_change
   end
 
   def destroy_message
     skip_authorization
-    @gallery.creator_gallery_messages.where(id: params[:message_id]).destroy_all
+    log_change("deleted a message from it") if @gallery.creator_gallery_messages.where(id: params[:message_id]).destroy_all.any?
     respond_change
   end
 
@@ -367,7 +383,7 @@ class CreatorGalleriesController < ApplicationController
       else
         @gallery.update!(user_id: nil)
         ModAction.log("unlinked the creator page #{@gallery.handle} from the booru account \"#{linked.name}\":#{Routes.user_path(linked)}",
-                      :creator_gallery_unlink, subject: linked, user: CurrentUser.user)
+                      :creator_gallery_unlink, subject: @gallery, user: CurrentUser.user)
         "Unlinked from #{linked.name}. The page's owner can now link their own account here."
       end
     end
@@ -520,6 +536,7 @@ class CreatorGalleriesController < ApplicationController
                                                                   views: [%i[place post_id flip_h flip_v x y scale stretch]] }])
     problems = as_curator { |viewer| CreatorGalleryLayout.new(@gallery).save(page: gallery_params.to_h, look: look.to_h, viewer: viewer) }
     if problems.empty?
+      log_change("saved the editor's layout, its bands and its page")
       render json: { ok: true, harmonic_ids: @gallery.creator_gallery_harmonics.reload.ids }
     else
       render json: { ok: false, problems: problems }, status: 422
@@ -726,6 +743,7 @@ class CreatorGalleriesController < ApplicationController
     require_panel_writer!
     links = CreatorTimedLinks.new(@gallery)
     notice = (act == "create") ? timed_link_create(links) : timed_link_end(links)
+    log_change((act == "create") ? "made a timed link to some of your posts" : "ended one of your timed links")
     redirect_to edit_creator_gallery_path(@gallery, anchor: TIMED_LINKS_ANCHOR), notice: notice
   rescue Refused, CreatorTimedLinks::Refused => e
     redirect_to edit_creator_gallery_path(@gallery, anchor: TIMED_LINKS_ANCHOR), notice: e.message
@@ -1002,13 +1020,46 @@ class CreatorGalleriesController < ApplicationController
     viewer.as_current { yield viewer }
   end
 
-  # Once per held gallery per session, where only admins read.
-  def log_build_as
-    logged = session[:build_as_logged] = Array(session[:build_as_logged])
+  # The creator at work on their own gallery: its verified identity, or its
+  # linked account.
+  def owner_acting? = owner_identity? || (@gallery.user_id.present? && CurrentUser.id == @gallery.user_id)
+
+  # Someone not its creator opened this gallery's editor or Identity
+  # dashboard: logged once per gallery per session, where only admins read,
+  # and so told to the creator (CreatorCanaryAlert). A held gallery's is
+  # build-as, which its creator hears of when they claim it.
+  def log_editor_open
+    return if owner_acting?
+
+    logged = session[:editor_open_logged] = Array(session[:editor_open_logged])
     return if logged.include?(@gallery.id)
 
-    ModAction.log("opened held gallery #{@gallery.slug} to build it as its creator will see it", :creator_gallery_build_as, subject: nil, user: CurrentUser.user)
+    if @gallery.held?
+      ModAction.log("opened held gallery #{@gallery.slug} to build it as its creator will see it", :creator_gallery_build_as, subject: @gallery, user: CurrentUser.user)
+    else
+      ModAction.log("opened the editor of creator page #{@gallery.handle}", :creator_gallery_editor_open, subject: @gallery, user: CurrentUser.user)
+    end
     logged << @gallery.id
+  end
+
+  # A change by someone not its creator, through a door no model logs:
+  # logged where only admins read, and so told to the creator
+  # (CreatorCanaryAlert). `what` finishes "they ...", and names no address.
+  def log_change(what)
+    return if owner_acting?
+
+    ModAction.log("changed the creator page #{@gallery.handle}: #{what}", :creator_gallery_change, subject: @gallery, user: CurrentUser.user, canary: what)
+  end
+
+  # "Send me a test alert" (the View-as banner; #1800 condition 2): the
+  # creator's own, never an admin's, through the same spool and sender as
+  # every alert. Back to the post page it was asked from.
+  def send_test_alert
+    raise User::PrivilegeError, "Only this gallery's creator can send themselves a test alert: sign in with Matrix as #{@gallery.handle}." unless owner_identity?
+
+    CreatorCanaryAlert.self_test!(@gallery)
+    redirect_to post_path(params.expect(:post_id).to_i, view_as: params.expect(:view_as).presence_in(ViewAs::MODES)),
+                notice: "Test alert asked for. It reaches you in Matrix within a minute or two, from Fourier-chan; this banner says when it was sent."
   end
 
   # A held gallery for the creator tag `held_tag`: private, no Matrix ID, and

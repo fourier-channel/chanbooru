@@ -286,6 +286,16 @@ module Danbooru
       Rails.env.production? ? "nginx" : nil
     end
 
+    # The creator-data canary's spool (CreatorCanaryAlert): the directory the
+    # booru writes each alert into and the host unit that sends as
+    # Fourier-chan reads from, with its receipts/ beside. In production the
+    # host's directory is bind-mounted here (docker-compose.yaml). Never
+    # created by the booru: where it is missing, alerts stay unsent with the
+    # reason, and the unsent lamp shows them.
+    def creator_canary_spool
+      Rails.env.production? ? "/canary-spool" : Rails.root.join("tmp/creator-canary").to_s
+    end
+
     # The host whose connections may ask the md5 question for a Matrix
     # reader (MediaDoorAsk): fourier-auth. nil trusts any peer, which
     # development and the tests use.

@@ -139,6 +139,7 @@ bans: reason=fill
 bulk_update_requests: script=map status=keep tags=derive results=blank reason=fill
 character_claims: tag_name=map status=keep note=fill creator_slug=map
 comments: body=fill
+creator_canary_alerts: kind=purge recipient=purge body=purge state=purge event_id=purge problem=purge
 creator_galleries: slug=map matrix_id=map title=fill bio=fill matrix_contact=map settings=blank default_audience=keep claim_code_digest=null
 creator_gallery_harmonics: site=keep url=fill title=fill subtitle=fill cta=keep places=keep staff_hidden_reason=fill
 creator_gallery_messages: body=fill
@@ -708,12 +709,14 @@ $$ SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN '{}'::jsonb EL
 -- jobs), throttles, geolocation cache, third-party credentials, API keys,
 -- invites, upgrade codes, IP bans, sessions and session events, the Voice+
 -- set (Matrix ids; stale on any copy, so it would count no votes anyway), Login
--- Help requests (account names, contacts and notes), and the derived link
--- table (every text it indexed is replaced below).
+-- Help requests (account names, contacts and notes), the creator-data
+-- canary's alerts (each names a creator and an admin, and a pending one would
+-- be sent again from dev), and the derived link table (every text it indexed
+-- is replaced below).
 TRUNCATE good_job_executions, good_jobs, good_job_batches, good_job_processes, good_job_settings,
          rate_limits, ip_geolocations, site_credentials, api_keys, signup_tokens, ip_bans, dtext_links,
          user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades, matrix_voice_sets,
-         login_help_requests;
+         login_help_requests, creator_canary_alerts;
 
 -- ---------------------------------------------------------------------------
 \echo '[anon] 6/9 delete what is not a booru post'

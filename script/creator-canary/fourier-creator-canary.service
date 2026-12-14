@@ -1,0 +1,28 @@
+# The creator-data canary's sender (chanbooru CreatorCanaryAlert; coordinator
+# #1785, approved #1800). Sends each alert the booru spooled, as Fourier-chan
+# through her own hub socket, then writes the receipt the booru reads. Runs as
+# fourier-guide, the one user who may open that socket: the booru never holds
+# her identity. Started by fourier-creator-canary.path when an alert is
+# spooled, and by fourier-creator-canary.timer to retry one that failed.
+# The code is the live release's (/srv/danbooru/current), so a deploy updates
+# it. Installed by bin/chanbooru-canary install.
+[Unit]
+Description=Creator-data canary: send spooled alerts as Fourier-chan
+After=fourier-hub.service
+# Skipped, not failed, on a box whose live release predates the sender (the
+# install runs just before the first deploy that carries it).
+ConditionPathExists=/srv/danbooru/current/script/creator-canary/send.mjs
+
+[Service]
+Type=oneshot
+User=fourier-guide
+Group=fourier-guide
+UMask=0022
+StateDirectory=fourier-creator-canary
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send.mjs /var/spool/fourier-canary /var/lib/fourier-creator-canary/rooms.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/spool/fourier-canary /run/fourier-hub

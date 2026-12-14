@@ -349,6 +349,15 @@ step "checking image storage"
 [[ -x bin/chanbooru-storage ]] || die "bin/chanbooru-storage is missing from this checkout, so the image directory cannot be checked."
 bin/chanbooru-storage check || die "the image directory is not the installed one (see FAIL and fix above). Nothing was built or restarted."
 
+# --- 1b-2. the canary's spool and units ---------------------------------
+# The creator-data canary (bin/chanbooru-canary): its spool is mounted into
+# the containers with create_host_path: false, and its sender's units are the
+# checkout's. A box it was never installed on, or a unit file changed and not
+# installed, refuses here in seconds, naming the install.
+step "checking the canary spool"
+[[ -x bin/chanbooru-canary ]] || die "bin/chanbooru-canary is missing from this checkout, so the canary spool cannot be checked."
+bin/chanbooru-canary check || die "the canary spool or its units are not the installed ones (see FAIL and fix above). Nothing was built or restarted."
+
 # --- 1c. promoted images ------------------------------------------------
 # The chanbooru-* images compose names (archives, elasticmq) are built on the
 # workstation from docker/<name> and loaded here by bin/chanbooru-image; compose

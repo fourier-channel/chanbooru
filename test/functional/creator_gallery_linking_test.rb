@@ -158,8 +158,9 @@ class CreatorGalleryLinkingTest < ActionDispatch::IntegrationTest
       assert_redirected_to edit_creator_gallery_path(@gallery, view: "identity", anchor: "creator-account")
       assert_nil(@gallery.reload.user_id)
 
-      action = ModAction.sole
-      assert_equal(["creator_gallery_unlink", @admin], [action.category, action.creator])
+      # The admin opened the editor first, which is logged too (the canary).
+      action = ModAction.find_by!(category: "creator_gallery_unlink")
+      assert_equal([@admin, @gallery], [action.creator, action.subject])
       assert_includes(action.description, "@dave:41chan.net")
       assert_not_includes(ModAction.visible(create(:moderator_user)), action)
 

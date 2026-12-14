@@ -41,6 +41,10 @@ class CreatorVisibilityLogTest < ActionDispatch::IntegrationTest
     harmonic = @gallery.creator_gallery_harmonics.create!(site: "civitai", url: "https://civitai.com/user/maple", title: "Maple", places: CreatorGalleryHarmonic::CONFIG["presets"].first.last)
     put_auth creator_gallery_path(@gallery), @admin, params: { harmonic_hide: harmonic.id, reason: "impersonation" }
     put_auth creator_gallery_path(@gallery), @admin, params: { harmonic_unhide: harmonic.id }
+    # The creator-data canary (#1785): an admin opening the editor, and
+    # changing the page through a door no model logs.
+    get_auth edit_creator_gallery_path(@gallery), @admin
+    put_auth creator_gallery_path(@gallery), @admin, params: { creator_gallery: { title: "Maple's" }}
     UserPerk.grant!(@maple, :creator_harmonic_cap, value: 8, by: @admin)
     UserPerk.revoke!(@maple, :creator_harmonic_cap, by: @admin)
     # The restricted-posts flag, set and cleared on the user's admin page.

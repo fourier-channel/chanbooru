@@ -750,6 +750,26 @@ CREATE TABLE public.creator_audience_groups (
 
 
 --
+-- Name: creator_canary_alerts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.creator_canary_alerts (
+    id bigint NOT NULL,
+    creator_gallery_id bigint NOT NULL,
+    mod_action_id bigint,
+    kind character varying NOT NULL,
+    recipient character varying,
+    body text NOT NULL,
+    state character varying NOT NULL,
+    event_id character varying,
+    sent_at timestamp(6) without time zone,
+    problem character varying,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: creator_audience_groups_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -762,10 +782,29 @@ CREATE SEQUENCE public.creator_audience_groups_id_seq
 
 
 --
+-- Name: creator_canary_alerts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.creator_canary_alerts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
 -- Name: creator_audience_groups_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
 ALTER SEQUENCE public.creator_audience_groups_id_seq OWNED BY public.creator_audience_groups.id;
+
+
+--
+-- Name: creator_canary_alerts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.creator_canary_alerts_id_seq OWNED BY public.creator_canary_alerts.id;
 
 
 --
@@ -4328,6 +4367,13 @@ ALTER TABLE ONLY public.creator_audience_groups ALTER COLUMN id SET DEFAULT next
 
 
 --
+-- Name: creator_canary_alerts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_canary_alerts ALTER COLUMN id SET DEFAULT nextval('public.creator_canary_alerts_id_seq'::regclass);
+
+
+--
 -- Name: creator_claim_requests id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5036,6 +5082,14 @@ ALTER TABLE ONLY public.comments
 
 ALTER TABLE ONLY public.creator_audience_groups
     ADD CONSTRAINT creator_audience_groups_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: creator_canary_alerts creator_canary_alerts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_canary_alerts
+    ADD CONSTRAINT creator_canary_alerts_pkey PRIMARY KEY (id);
 
 
 --
@@ -6334,6 +6388,27 @@ CREATE UNIQUE INDEX index_creator_audience_groups_one_per_default ON public.crea
 --
 
 CREATE UNIQUE INDEX index_creator_audience_groups_one_per_post ON public.creator_audience_groups USING btree (creator_group_id, post_id) WHERE (post_id IS NOT NULL);
+
+
+--
+-- Name: index_creator_canary_alerts_on_creator_gallery_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_creator_canary_alerts_on_creator_gallery_id ON public.creator_canary_alerts USING btree (creator_gallery_id);
+
+
+--
+-- Name: index_creator_canary_alerts_on_mod_action_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_creator_canary_alerts_on_mod_action_id ON public.creator_canary_alerts USING btree (mod_action_id);
+
+
+--
+-- Name: index_creator_canary_alerts_on_state_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_creator_canary_alerts_on_state_and_created_at ON public.creator_canary_alerts USING btree (state, created_at);
 
 
 --
@@ -10228,6 +10303,22 @@ ALTER TABLE ONLY public.artist_versions
 
 
 --
+-- Name: creator_canary_alerts fk_rails_305ed455a4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_canary_alerts
+    ADD CONSTRAINT fk_rails_305ed455a4 FOREIGN KEY (mod_action_id) REFERENCES public.mod_actions(id);
+
+
+--
+-- Name: creator_canary_alerts fk_rails_bc6f00c53c; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.creator_canary_alerts
+    ADD CONSTRAINT fk_rails_bc6f00c53c FOREIGN KEY (creator_gallery_id) REFERENCES public.creator_galleries(id);
+
+
+--
 -- Name: post_votes fk_rails_f3edc07390; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10306,6 +10397,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000001'),
 ('20261213000004'),
 ('20261213000003'),
 ('20261213000002'),

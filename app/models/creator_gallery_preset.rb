@@ -85,7 +85,7 @@ class CreatorGalleryPreset < ApplicationRecord
 
     transaction do
       apply_to(gallery).save!
-      ModAction.log("applied gallery preset \"#{name}\" to #{gallery.handle}; its empty bands now show its newest fitting posts", :creator_gallery_preset, subject: nil, user: by)
+      ModAction.log("applied gallery preset \"#{name}\" to #{gallery.handle}; its empty bands now show its newest fitting posts", :creator_gallery_preset, subject: gallery, user: by)
     end
   end
 end

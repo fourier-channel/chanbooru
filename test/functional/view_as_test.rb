@@ -141,4 +141,40 @@ class ViewAsTest < ActionDispatch::IntegrationTest
     assert_not_nil payload["generation"]
     assert_select ".view-as-banner", 0
   end
+
+  # THE CANARY'S SELF-TEST (coordinator #1785; #1800 condition 2): beside
+  # "Send me a test alert", the banner shows what asking for the creator's own
+  # data as the stand-in handed back -- nothing -- so the creator watches the
+  # refusal on screen and the alert arrive in Matrix.
+  context "the canary's self-test" do
+    setup do
+      @gallery = CreatorGallery.create!(slug: "alice", matrix_id: CREATOR)
+      FourierTagSource.create!(post: @post, tag: "secret_tag", source: FourierTagSource::CREATOR, status: FourierTagSource::APPROVED, public: false, created_at: Time.current)
+    end
+
+    should "offer the creator a test alert, beside what their data answered the stand-in" do
+      get post_path(@post, preset: "modulation", view_as: "member"), headers: AS_CREATOR
+      assert_response :success
+      assert_select ".view-as-banner form[action='#{creator_gallery_path(@gallery)}'] input[name=canary_test]", 1
+      assert_select ".view-as-banner form input[name=post_id][value='#{@post.id}']", 1
+      assert_select ".view-as-banner .view-as-asked", text: "Asked as them for this post's creator-only data (its generation data and its private tags): nothing came back."
+    end
+
+    should "say where the last test alert is" do
+      alert = CreatorCanaryAlert.self_test!(@gallery)
+      get post_path(@post, preset: "modulation", view_as: "visitor"), headers: AS_CREATOR
+      assert_select ".view-as-banner .view-as-canary", text: /Your test alert, asked at \d\d:\d\d UTC: not sent yet/
+
+      alert.update!(state: "sent", event_id: "$e", sent_at: Time.zone.now)
+      get post_path(@post, preset: "modulation", view_as: "visitor"), headers: AS_CREATOR
+      assert_select ".view-as-banner .view-as-canary", text: /Your test alert, asked at \d\d:\d\d UTC: sent to you in Matrix at \d\d:\d\d UTC\./
+    end
+
+    should "offer no test alert to a viewer who is not the creator" do
+      get_auth post_path(@post, preset: "modulation", view_as: "member"), create(:user)
+      assert_response :success
+      assert_select ".view-as-banner", 1
+      assert_select ".view-as-banner input[name=canary_test]", 0
+    end
+  end
 end

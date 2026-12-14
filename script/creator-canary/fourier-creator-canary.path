@@ -1,0 +1,12 @@
+# Starts the canary's sender as soon as the booru spools an alert: the booru
+# writes <id>.json whole under a dot name and renames it into place, which
+# this sees. Installed by bin/chanbooru-canary install.
+[Unit]
+Description=Creator-data canary: send when the booru spools an alert
+
+[Path]
+PathChanged=/var/spool/fourier-canary
+Unit=fourier-creator-canary.service
+
+[Install]
+WantedBy=multi-user.target

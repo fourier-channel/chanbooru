@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# The creator-data canary's host side (CreatorCanaryAlert; coordinator #1785,
+# approved #1800): the spool the booru writes alerts into, the systemd units
+# that send them as Fourier-chan, and the count the unsent lamp reads.
+#
+# Usage, on the serving box, in the deploy checkout (/opt/danbooru):
+#   sudo bin/chanbooru-canary install   # once, and after a unit file changes
+#   bin/chanbooru-canary check          # bin/chanbooru-deploy runs this
+#   bin/chanbooru-canary unsent         # the lamp: alerts unsent past 15 minutes
+#
+# THE ROUTE. The booru cannot speak as Fourier-chan: her hub socket is 0600
+# fourier-guide, and the socket is her identity. So the booru writes each
+# alert to SPOOL_DIR (bind-mounted into its containers, docker-compose.yaml)
+# and fourier-creator-canary.service, running as fourier-guide, sends it,
+# writes receipts/<id>.json and deletes the text. The booru reads the receipt.
+#
+# WHOSE. SPOOL_DIR and its receipts/ are owned by the containers' user (uid
+# 1000: it writes alerts and deletes receipts), group fourier-guide (she reads
+# alerts, deletes them and writes receipts), mode 2770: setgid, so every file
+# made there is group fourier-guide, and nobody else can enter. The constants
+# below are the one statement of where and whose; the compose file names the
+# same path and test/unit/chanbooru_canary_script_test.rb holds them together.
+set -uo pipefail
+
+SPOOL_DIR="/var/spool/fourier-canary"
+SPOOL_UID=1000
+SPOOL_GROUP="fourier-guide"
+SPOOL_MODE=2770
+UNITS=(fourier-creator-canary.service fourier-creator-canary.path fourier-creator-canary.timer)
+UNIT_SRC="script/creator-canary"
+UNIT_DIR="/etc/systemd/system"
+# An alert older than this and unsent is what the lamp counts (CreatorCanaryAlert::LATE).
+LATE_MINUTES=15
+
+fail() { echo "FAIL: $1" >&2; echo "fix:  $2" >&2; return 1; }
+
+# check_dir DIR UID GROUP MODE -- 0 when DIR is as the install leaves it.
+check_dir() {
+  local dir=$1 uid=$2 group=$3 mode=$4 got
+  local install="sudo bin/chanbooru-canary install   (in the deploy checkout, /opt/danbooru)"
+
+  if [[ -L "$dir" ]]; then
+    fail "$dir is a symlink (to $(readlink "$dir")). The install makes a real directory." "remove the link, then: $install"
+    return 1
+  fi
+  if [[ ! -d "$dir" ]]; then
+    fail "$dir is missing or not a directory. Compose will refuse to mount it (create_host_path: false), and no alert can be spooled." "$install"
+    return 1
+  fi
+  got="$(stat -c '%u %G %a' "$dir")"
+  if [[ "$got" != "$uid $group $mode" ]]; then
+    fail "$dir is uid, group and mode '$got', not '$uid $group $mode': the booru writes there as uid $uid and Fourier-chan's sender reads as $group." "$install"
+    return 1
+  fi
+  return 0
+}
+
+check_spool() {
+  local dir=$1 uid=$2 group=$3 mode=$4
+  check_dir "$dir" "$uid" "$group" "$mode" && check_dir "$dir/receipts" "$uid" "$group" "$mode"
+}
+
+# install_spool DIR UID GROUP MODE -- makes DIR and DIR/receipts, sets owner,
+# group and mode, then runs the check the deploy runs.
+install_spool() {
+  local dir=$1 uid=$2 group=$3 mode=$4 d
+  getent group "$group" >/dev/null || { fail "there is no group $group on this box." "install fourier-guide first (fourier-basis ops/hetzner/guide), then run this again"; return 1; }
+  for d in "$dir" "$dir/receipts"; do
+    if [[ -L "$d" ]]; then
+      fail "$d is a symlink; install will not adopt a location it did not make." "remove the link and run this again"
+      return 1
+    fi
+    mkdir -p "$d" || { fail "could not create $d." "run as root: sudo bin/chanbooru-canary install"; return 1; }
+    chown "$uid:$group" "$d" && chmod "$mode" "$d" || { fail "could not set the owner or mode of $d." "run as root: sudo bin/chanbooru-canary install"; return 1; }
+  done
+  check_spool "$dir" "$uid" "$group" "$mode" || return 1
+  echo "installed $dir and $dir/receipts  owner $uid:$group  mode $mode"
+}
+
+# check_units SRC DST -- 0 when every unit in DST is the checkout's copy in
+# SRC: a unit file changed in a commit is a refused deploy until installed.
+check_units() {
+  local src=$1 dst=$2 unit
+  for unit in "${UNITS[@]}"; do
+    if ! cmp -s "$src/$unit" "$dst/$unit"; then
+      fail "$dst/$unit is missing or is not this checkout's $src/$unit." "sudo bin/chanbooru-canary install   (in the deploy checkout, /opt/danbooru)"
+      return 1
+    fi
+  done
+  return 0
+}
+
+install_units() {
+  local unit
+  for unit in "${UNITS[@]}"; do
+    install -m 644 "$UNIT_SRC/$unit" "$UNIT_DIR/$unit" || { fail "could not install $UNIT_DIR/$unit." "run as root, in the deploy checkout: sudo bin/chanbooru-canary install"; return 1; }
+  done
+  systemctl daemon-reload || { fail "systemctl daemon-reload failed." "read: systemctl status"; return 1; }
+  systemctl enable --now fourier-creator-canary.path fourier-creator-canary.timer ||
+    { fail "could not enable the canary's path and timer units." "read: systemctl status fourier-creator-canary.path fourier-creator-canary.timer"; return 1; }
+  echo "installed and started: ${UNITS[*]}"
+}
+
+# The lamp's count: alert rows still pending past LATE_MINUTES, and spool
+# files that old (#1800 condition 1). Exit 0 when both are zero, 1 when not,
+# 2 when either could not be read.
+unsent() {
+  local rows files
+  rows="$(docker compose exec -T postgres psql -U danbooru -d danbooru -qAt -v ON_ERROR_STOP=1 \
+            -c "SET statement_timeout = '10s'" \
+            -c "SELECT count(*) FROM creator_canary_alerts WHERE state = 'pending' AND created_at < now() - interval '$LATE_MINUTES minutes'" 2>&1 | tail -n 1)"
+  if ! [[ "$rows" =~ ^[0-9]+$ ]]; then
+    fail "could not count unsent alerts: $rows" "run in the deploy checkout (/opt/danbooru) with the booru up; check: docker compose ps postgres"
+    return 2
+  fi
+  if ! files="$(find "$SPOOL_DIR" -maxdepth 1 -name '*.json' -mmin +"$LATE_MINUTES" 2>&1 | wc -l)" || [[ ! -d "$SPOOL_DIR" ]]; then
+    fail "could not read $SPOOL_DIR." "run as root, or install it: sudo bin/chanbooru-canary install"
+    return 2
+  fi
+  echo "unsent past $LATE_MINUTES minutes: $rows alerts, $files spool files"
+  if (( rows > 0 || files > 0 )); then
+    echo "fix:  read why: journalctl -u fourier-creator-canary.service --since -1h; each alert's reason is its problem column"
+    return 1
+  fi
+  return 0
+}
+
+main() {
+  case "${1:-}" in
+    install)
+      install_spool "$SPOOL_DIR" "$SPOOL_UID" "$SPOOL_GROUP" "$SPOOL_MODE" && install_units ;;
+    check)
+      check_spool "$SPOOL_DIR" "$SPOOL_UID" "$SPOOL_GROUP" "$SPOOL_MODE" || return 1
+      check_units "$UNIT_SRC" "$UNIT_DIR" || return 1
+      echo "   canary  $SPOOL_DIR  owner $SPOOL_UID:$SPOOL_GROUP  mode $SPOOL_MODE; units as in $UNIT_SRC" ;;
+    unsent)
+      unsent ;;
+    *)
+      fail "usage: bin/chanbooru-canary install|check|unsent" "install once with sudo; check is what the deploy runs; unsent is the lamp's count"
+      return 2 ;;
+  esac
+}
+
+# Sourced by the test suite for the functions; run, it is the CLI.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+  exit $?
+fi

@@ -40,6 +40,8 @@ class ViewAs
 
   def initialize(mode, viewer:, request:, safe_mode:)
     @mode = mode
+    @asker = viewer
+    @asker_request = request
     @safe_mode = visitor? || safe_mode
     @request = visitor? ? without_identity(request) : request
     @viewer = visitor? ? User.anonymous : User.new(name: "Member", level: [viewer.level, User::Levels::MEMBER].min, created_at: viewer.created_at || Time.zone.now, age_check_pending: false)
@@ -77,6 +79,35 @@ class ViewAs
         "signed-out visitors open a post only from a page that showed it to them (the newest posts, the front page, a featured creator's page), and none shows this one now"
       end
     end
+  end
+
+  # What the stand-in is handed of `post`'s creator-only data, asked of the
+  # same readers the page and the generation-data route ask: the kinds that
+  # came back, [] when nothing did -- which FourierCreatorPrivacy always
+  # answers. Shown beside the canary's self-test (#1800 condition 2), so the
+  # creator watches the refusal on screen as the alert reaches them.
+  def creator_data_returned(post)
+    run do
+      [
+        ("its generation data" if FourierGenerationMetadata.for_post(post) && FourierCreatorPrivacy.visible_to?(post, viewer, @request)),
+        ("its private tags" if FourierTagSource.exists?(post: post, public: false) && FourierTagSource.private_visible_to?(post, viewer, request: @request)),
+      ].compact
+    end
+  end
+
+  # The gallery a test alert would go to, when the viewer asking is `post`'s
+  # creator and has a gallery with a Matrix account; nil for anyone else.
+  def test_alert_gallery(post)
+    return nil unless FourierCreatorPrivacy.visible_to?(post, @asker, @asker_request)
+
+    mxid = FourierIdentity.current(@asker_request)
+    CreatorGallery.find_by(matrix_id: mxid) if mxid.present?
+  end
+
+  # The creator's latest test alert, its receipt read first; nil before one.
+  def last_test_alert(gallery)
+    CreatorCanaryAlert.collect_receipts
+    gallery.creator_canary_alerts.where(kind: "self_test").order(:id).last
   end
 
   private

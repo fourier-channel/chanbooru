@@ -652,7 +652,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['api_keys', 'good_jobs', 'good_job_executions', 'good_job_batches', 'good_job_processes', 'good_job_settings',
                            'ip_bans', 'ip_geolocations', 'login_sessions', 'rate_limits', 'signup_tokens', 'site_credentials',
                            'upgrade_codes', 'user_events', 'user_sessions', 'user_upgrades', 'dtext_links', 'matrix_voice_sets',
-                           'login_help_requests'] LOOP
+                           'login_help_requests', 'creator_canary_alerts'] LOOP
     EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n;
     IF n > 0 THEN RAISE EXCEPTION '%: % rows survived the purge', t, n; END IF;
   END LOOP;

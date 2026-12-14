@@ -203,6 +203,21 @@
 
     p { margin: 0; }
     .view-as-return { color: var(--mod-accent); }
+
+    .view-as-canary-form {
+      display: inline;
+      margin: 0;
+    }
+
+    .view-as-canary-form input[type="submit"] {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--mod-accent);
+      font: inherit;
+      text-decoration: underline;
+      cursor: pointer;
+    }
   }
 
   .fourier-box-close {

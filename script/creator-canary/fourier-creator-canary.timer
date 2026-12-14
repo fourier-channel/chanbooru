@@ -1,0 +1,13 @@
+# Retries the canary's sender every two minutes: an alert whose send failed
+# stays in the spool, and the path unit only fires on a change. Installed by
+# bin/chanbooru-canary install.
+[Unit]
+Description=Creator-data canary: retry unsent alerts
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=fourier-creator-canary.service
+
+[Install]
+WantedBy=timers.target

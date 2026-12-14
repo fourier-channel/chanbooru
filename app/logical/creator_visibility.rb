@@ -489,6 +489,20 @@ module CreatorVisibility
     ModAction.log("viewed post ##{post.id}, which its creator hid", :creator_hidden_post_view, subject: post, user: viewer)
   end
 
+  # The galleries whose own answer hides `post` from `viewer`, deciding for an
+  # admin as for anyone else: who to tell that an admin opened it
+  # (CreatorCanaryAlert), and not a co-controlling gallery that let them in.
+  #
+  # @return [Array<Integer>] gallery ids
+  def hiding_gallery_ids(post, viewer)
+    controllers = CreatorControl.controller_gallery_ids([post])
+    galleries = controllers.fetch(post.id, [])
+    return [] if galleries.empty?
+
+    snap = snapshot([post], controllers, viewer, Time.zone.now)
+    galleries.select { |gallery| gallery_verdict(post, post.tag_array, gallery, snap) == HIDDEN }
+  end
+
   def forget! = Memo.reset
 
   # Forget one kind of memo, for every viewer: its source was just written in

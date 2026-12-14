@@ -197,6 +197,16 @@ x-base-template: &base-template
       read_only: true
       bind:
         create_host_path: true
+    # The creator-data canary's spool (CreatorCanaryAlert): the booru writes
+    # each alert here, and a host unit running as fourier-guide sends it as
+    # Fourier-chan and writes the receipt beside it. Made and checked by
+    # bin/chanbooru-canary, never by compose: a missing spool is a refused
+    # `compose up` and a refused deploy, naming the install.
+    - type: bind
+      source: /var/spool/fourier-canary
+      target: /canary-spool
+      bind:
+        create_host_path: false
 
   configs:
     - source: danbooru_local_config

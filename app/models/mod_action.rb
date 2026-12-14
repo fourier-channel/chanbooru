@@ -53,6 +53,8 @@ class ModAction < ApplicationRecord
     creator_gallery_gift
     creator_gallery_claim
     creator_gallery_preset
+    creator_gallery_editor_open
+    creator_gallery_change
     tag_flag
     tag_flag_release
     tag_banish
@@ -71,6 +73,19 @@ class ModAction < ApplicationRecord
 
   # A deletion, undeletion, jailing or unjailing moves Post.untagged_jailed_ids.
   after_commit :announce_jail_state_change, on: :create, if: -> { category.to_s.in?(Post::JAIL_LOG_CATEGORIES) }
+  # THE CREATOR-DATA CANARY's one chokepoint (CreatorCanaryAlert, #1785): an
+  # act on a creator's own things, by anyone but the creator, tells them in
+  # Matrix. A FourierCreatorPrivacy REFUSAL never comes through here, and must
+  # not: it answers no to everyone but the creator, admins included, and hands
+  # out nothing, so there is nothing to report -- logging it would message a
+  # creator every time an admin loaded any of their posts (#1800 condition 3).
+  after_commit :tell_the_creator, on: :create, if: -> { category.to_s.in?(CreatorCanaryAlert::CATEGORIES) }
+
+  # What the canary says was done, in words that finish "they ..." when the
+  # category's own (CreatorCanaryAlert::CHANGES) would be too vague. Never
+  # stored: the log keeps its description.
+  attr_accessor :canary
+
   belongs_to :subject, polymorphic: true, optional: true
 
   # ####DIVISIONS#####
@@ -232,6 +247,14 @@ class ModAction < ApplicationRecord
     # The Owner saved a gallery preset, made one the default, or applied one
     # to a gallery (CreatorGalleryPreset).
     creator_gallery_preset: 1136,
+    # Someone not its creator opened a creator's gallery editor or Identity
+    # dashboard, once per gallery per session (CreatorGalleriesController#edit;
+    # the creator-data canary, #1785). A held gallery's is build_as.
+    creator_gallery_editor_open: 1137,
+    # Someone not its creator changed a creator's gallery through a door no
+    # other category logs: its page fields, the editor's layout, a band's
+    # posts, a blog message (CreatorGalleriesController; #1785).
+    creator_gallery_change: 1138,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }
@@ -323,8 +346,12 @@ class ModAction < ApplicationRecord
     Post.jail_state_changed!
   end
 
-  def self.log(description, category, subject:, user:)
-    create!(description: description, category: category, subject: subject, creator: user)
+  def tell_the_creator
+    CreatorCanaryAlert.record(self)
+  end
+
+  def self.log(description, category, subject:, user:, canary: nil)
+    create!(description: description, category: category, subject: subject, creator: user, canary: canary)
   end
 
   def self.available_includes

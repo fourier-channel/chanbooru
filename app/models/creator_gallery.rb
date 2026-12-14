@@ -27,6 +27,8 @@ class CreatorGallery < ApplicationRecord
   # database cascades these away with the gallery; nothing else depends on
   # them.
   has_many :creator_groups, dependent: nil
+  # Who was told what about this gallery (the creator-data canary).
+  has_many :creator_canary_alerts, dependent: :delete_all
 
   # Who sees this creator's posts when a post says nothing of its own: public
   # (whoever the site already lets see it), groups (members of the groups in
@@ -181,6 +183,7 @@ class CreatorGallery < ApplicationRecord
       update!(matrix_id: matrix_id, user: user, held_since: nil, claim_code_digest: nil, claim_code_expires_at: nil)
       ModAction.log("claimed the held gallery #{slug} with its claim code: it is #{matrix_id}'s now, with its claim on #{artist_claims.approved.pluck(:tag_name).join(", ")}",
                     :creator_gallery_claim, subject: user, user: user)
+      CreatorCanaryAlert.handover!(self)
       nil
     end
   end
@@ -250,7 +253,7 @@ class CreatorGallery < ApplicationRecord
       update!(default_audience: audience)
       names = CreatorAudienceGroup.replace!(self, nil, audience, group_ids)
       ModAction.log("set the default audience of creator #{handle} to #{audience}#{" (groups: #{names.join(", ")})" if names.any?}",
-                    :creator_audience_update, subject: self, user: by)
+                    :creator_audience_update, subject: self, user: by, canary: "set your default audience to #{CreatorGallery.audience_words(audience, names)}")
       names
     end
   end
