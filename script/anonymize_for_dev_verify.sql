@@ -75,6 +75,17 @@ $$ SELECT c.table_name::text, c.column_name::text,
 -- And not at all in tags.words: that column is tags.name split into words
 -- (death_(puss_in_boots) stores "death" whole), and tags.name itself is
 -- scanned for banished names in full.
+-- The anonymizer pads every value it redacts to its original length with " x"
+-- (genfields: up to 100000 characters), so a filled document is mostly filler,
+-- and scanning it whole cost 1748 s on fourier_generation_metadata.fields
+-- (drill, 2026-12-14). A run of filler is squashed to two units before any
+-- rule reads the value. That keeps every rule's verdict: no rule matches across
+-- a space, and the text on both sides of a run is unchanged, so every token
+-- the ledger splits out is still there. Values then group by their squashed
+-- text, so padded copies of one value are scanned once.
+CREATE FUNCTION pg_temp.anon_squash(v text) RETURNS text LANGUAGE sql IMMUTABLE AS
+$$ SELECT CASE WHEN strpos(v, ' x x x') > 0 THEN regexp_replace(v, '( x){2,}', ' x x', 'g') ELSE v END $$;
+
 CREATE FUNCTION pg_temp.anon_scan(use_ledger boolean, tokens text[])
 RETURNS TABLE (tbl text, col text, rule text, n bigint, sample text) LANGUAGE plpgsql AS
 $fn$
@@ -84,6 +95,7 @@ DECLARE
   i int := 0;
   total int;
   t0 timestamptz;
+  src text;
   cnt bigint[];
   smp text[];
   rules text[] := ARRAY['canary', 'email', 'mxid', 'ipv4', 'ipv6', 'bcrypt', 'creator_tag'];
@@ -102,6 +114,23 @@ BEGIN
   FOR c IN SELECT * FROM pg_temp.anon_scan_cols() LOOP
     i := i + 1;
     t0 := clock_timestamp();
+    -- The values a column is scanned over, each with the first row holding it.
+    -- A list column is scanned element by element: an array's elements, and the
+    -- tag strings of posts and post_versions split on spaces. No rule matches
+    -- across a list separator, so the verdicts are those of the whole value,
+    -- and a few hundred thousand distinct tags replace millions of distinct
+    -- tag strings (posts.tag_string took 876 s whole, post_versions.added_tags
+    -- 946 s; drill, 2026-12-14).
+    src := CASE
+      WHEN c.is_array THEN format(
+        'SELECT min(x.ctid::text) AS loc, pg_temp.anon_squash(e::text) AS v FROM public.%I x CROSS JOIN LATERAL unnest(x.%I) e WHERE e IS NOT NULL GROUP BY 2',
+        c.tbl, c.col)
+      WHEN (c.tbl, c.col) IN (('posts', 'tag_string'), ('post_versions', 'tags')) THEN format(
+        'SELECT min(x.ctid::text) AS loc, e AS v FROM public.%I x CROSS JOIN LATERAL unnest(string_to_array(x.%I, '' '')) e WHERE e <> '''' GROUP BY 2',
+        c.tbl, c.col)
+      ELSE format(
+        'SELECT min(x.ctid::text) AS loc, pg_temp.anon_squash(x.%I::text) AS v FROM public.%I x WHERE x.%I IS NOT NULL GROUP BY 2',
+        c.col, c.tbl, c.col) END;
     IF c.kind = 'inet' THEN
       -- The anonymizer empties every address column, so any value is a finding.
       EXECUTE format('SELECT count(*), min(ctid::text) FROM public.%I WHERE %I IS NOT NULL%s', c.tbl, c.col,
@@ -126,8 +155,8 @@ BEGIN
                         AND EXISTS (SELECT 1 FROM regexp_matches(v, $8, 'gi') m
                                      CROSS JOIN LATERAL (SELECT regexp_replace(rtrim(lower(m[3]), '._=/-'), '_(tier|group)_[0-9]+$', '') AS s) z
                                      WHERE NOT (z.s ~ $9 OR z.s = ANY ($2) OR m[3] LIKE '*%%'))) AS f7
-                  FROM (SELECT min(x.ctid::text) AS loc, x.%I::text AS v FROM public.%I x WHERE x.%I IS NOT NULL GROUP BY x.%I::text) s0) s1 $q$,
-        NOT (c.tbl = 'users' AND c.col = 'bcrypt_password_hash'), c.col, c.tbl, c.col, c.col)
+                  FROM (%s) s0) s1 $q$,
+        NOT (c.tbl = 'users' AND c.col = 'bcrypt_password_hash'), src)
       INTO cnt, smp USING canary_re, keep, email_re, mxid_re, ipv4_re, ipv6_re, bcrypt_re, ctag_re, ok_re;
       FOR k IN 1 .. 7 LOOP
         IF cnt[k] > 0 THEN tbl := c.tbl; col := c.col; rule := rules[k]; n := cnt[k]; sample := smp[k]; RETURN NEXT; END IF;
@@ -135,14 +164,14 @@ BEGIN
       IF use_ledger THEN
         FOR lr IN EXECUTE format($q$
           SELECT l.kind, count(DISTINCT s.loc) AS n, min(s.loc) AS sample
-            FROM (SELECT min(x.ctid::text) AS loc, lower(x.%I::text) AS v FROM public.%I x WHERE x.%I IS NOT NULL GROUP BY lower(x.%I::text)) s
+            FROM (SELECT loc, lower(v) AS v FROM (%s) s00) s
            CROSS JOIN LATERAL (
                   SELECT btrim(w, '-~.:!?/=+\') AS tok, true AS whole FROM regexp_split_to_table(s.v, '[][(){}<>|,;"''[:space:]]+') w
                   UNION
                   SELECT w, false FROM regexp_split_to_table(s.v, '[^a-z0-9]+') w) t
             JOIN anon_snapshot.ledger_scan l ON l.value = t.tok AND (t.whole OR l.kind <> 'banished')
                                              AND NOT (%L AND l.kind = 'banished')
-           GROUP BY l.kind $q$, c.col, c.tbl, c.col, c.col, (c.tbl = 'tags' AND c.col = 'words'))
+           GROUP BY l.kind $q$, src, (c.tbl = 'tags' AND c.col = 'words'))
         LOOP
           tbl := c.tbl; col := c.col; rule := 'ledger:' || lr.kind; n := lr.n; sample := lr.sample; RETURN NEXT;
         END LOOP;
