@@ -14,6 +14,9 @@
 # @see SessionLoader#load
 class CurrentUser < ActiveSupport::CurrentAttributes
   attribute :user, :safe_mode, :save_data, :request
+  # The mode a page is drawn in when its viewer asked to see it as others do
+  # (ViewAs): "member", "visitor", or nil.
+  attribute :view_as
 
   alias_method :safe_mode?, :safe_mode
   delegate :id, to: :user, allow_nil: true

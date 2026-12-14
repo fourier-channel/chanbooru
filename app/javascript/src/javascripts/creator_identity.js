@@ -12,12 +12,13 @@
 //   - THE SEARCH, in place: the Claim Pool grows by the rows the search
 //     finds (fragment=pool), keeping the ticks already made.
 //   - FOURIER'S TOURS (creator_identity_model.js, drawn by the shared
-//     fourier_tour.js): the first tour never ended is offered on load, and
-//     either can be replayed from its button. How each ended is the viewer's
-//     ModulationSetting "tours".
+//     fourier_tour.js): the first tour never ended is offered on load. A
+//     tour's button lights what that tour covers on its first press and
+//     plays it on its second (coordinator #1727). How each ended is the
+//     viewer's ModulationSetting "tours".
 //
-// Nothing here pushes the page about: the tour is a dock fixed over the
-// page, a lit step is an outline, and the only thing that hides the page's
+// Nothing here pushes the page about: the tour is a dim and a box fixed over
+// the page, a lit step is a hole in the dim, and the only thing that hides the page's
 // sections is the viewer's own Pop out.
 import Notice from "./notice";
 import { fourierTour, saveTour } from "./fourier_tour";
@@ -187,6 +188,11 @@ function tours(root) {
     stepAttr: "data-identity-step",
     litAttr: "data-identity-lit",
     dockClass: "creator-identity-tour",
+    triggers: () => [...buttons],
+    overview: [
+      "Everything this tour covers is lit up. Pick any of it and I'll explain.",
+      "Press the tour's button again for the whole tour, step by step. Click anywhere else, or press Escape, to leave.",
+    ],
   });
   root.addEventListener("identity:popped", () => { if (tour.current()) { tour.finish(null); } });
 
@@ -203,7 +209,7 @@ function tours(root) {
 
   buttons.forEach((button) => {
     button.hidden = false;
-    button.addEventListener("click", () => tour.start(button.dataset.identityTour, false));
+    button.addEventListener("click", () => tour.press(button.dataset.identityTour));
   });
   const offered = tourToOffer(ended, ctx);
   if (offered) { tour.start(offered, true); }

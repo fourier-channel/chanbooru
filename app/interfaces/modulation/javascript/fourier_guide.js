@@ -6,9 +6,13 @@
 //
 //   - Never seen: offered once, by itself, with her offer first. Showing the
 //     offer saves the tour at step 0, so it is not offered by itself again.
+//   - The button's first press lights every part the guide covers; its
+//     second starts the tour (coordinator #1727; fourier_tour.js has the
+//     modes).
 //   - Every step shown is saved, so a reload or another page never loses the
-//     place; the close button or Escape pauses there, and the button reads
-//     "Resume the guide (step N of M)".
+//     place; leaving (the close button, Escape, a click on nothing the guide
+//     covers) pauses there, and the button reads "Resume the guide (step N
+//     of M)".
 //   - "Don't show this again" is skipped; finishing the last step is done.
 //     The button plays either again from the start.
 //
@@ -16,7 +20,7 @@
 // under its preset. The post page redraws its regions client-side, so the lit
 // part is found again whenever it does.
 import { fourierTour, saveTour } from "../../../javascript/src/javascripts/fourier_tour";
-import { TARGETS, guideSteps, guideToOffer, savedAt, resumeAt, guideLabel } from "./fourier_guide_model";
+import { GUIDE_OVERVIEW, TARGETS, guideSteps, guideToOffer, savedAt, resumeAt, guideLabel } from "./fourier_guide_model";
 
 function initGuide(button) {
   const tourName = button.dataset.guideTour;
@@ -40,6 +44,8 @@ function initGuide(button) {
     locate: (target) => (TARGETS[target] ? document.querySelector(TARGETS[target]) : null),
     pausable: true,
     dockClass: "fourier-guide",
+    triggers: () => [button],
+    overview: GUIDE_OVERVIEW,
     onStep: (name, at) => {
       entry = { at: savedAt(at, offered) };
       relabel();
@@ -59,7 +65,7 @@ function initGuide(button) {
   relabel();
   button.addEventListener("click", () => {
     offered = false;
-    tour.start(tourName, false, resumeAt(entry, total));
+    tour.press(tourName, resumeAt(entry, total));
   });
 
   const root = document.getElementById("modulation-root");

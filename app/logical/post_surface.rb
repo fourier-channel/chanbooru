@@ -418,6 +418,12 @@ class PostSurface
     {
       id: post.id,
       url: post_url_for(post, query.presence),
+      # The "View as others" toggle (ViewAs): for the post's creator only, and
+      # never on a page already drawn as others see it.
+      view_as_offered: FourierCreatorPrivacy.visible_to?(post, viewer, identity_request),
+      # The mode the page is drawn in (ViewAs), so the client's steps keep it;
+      # absent on a page drawn as itself.
+      **{ view_as: CurrentUser.view_as }.compact,
       media: media_payload,
       meta: meta_payload,
       gated: media_gated?,
@@ -832,7 +838,8 @@ class PostSurface
   end
 
   # Route helper that works outside a render context (used by the JSON endpoint).
+  # A page drawn as others see it (ViewAs) keeps its mode in every step.
   def post_url_for(target, search)
-    Rails.application.routes.url_helpers.post_path(target, q: search.presence)
+    Rails.application.routes.url_helpers.post_path(target, q: search.presence, view_as: CurrentUser.view_as)
   end
 end

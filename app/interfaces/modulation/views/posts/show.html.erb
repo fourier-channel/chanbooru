@@ -8,6 +8,32 @@
 <%# Modulation's post page: the single cell over PostSurface, which decides
     what it offers the viewer. Upstream's page (app/views/posts/show) is
     classic's. The head tags above are the ones both pages set. %>
+<% view_as = ViewAs.for(params[:view_as], viewer: CurrentUser.user, request: request, safe_mode: CurrentUser.safe_mode?) %>
+<% if view_as %>
+  <%# VIEW AS OTHERS (ViewAs, which decides it): the page as a member or a
+      signed-out visitor sees it, drawn for a stand-in that has less than
+      this viewer. The banner and its way back are this viewer's own; the
+      post, its neighbours and its relatives are the stand-in's. A post the
+      stand-in cannot open is not drawn: the banner says why. Nothing is
+      edited as a stand-in, so there is no edit form. %>
+  <% absent = view_as.absent_reason(@post) %>
+  <% settings = ModulationSetting.for_viewer(CurrentUser.user, session) %>
+  <aside class="view-as-banner" role="status">
+    <p>You are seeing this page as others see it: <%= view_as.who %>.</p>
+    <% if absent %>
+      <p class="view-as-absent"><%= view_as.who.upcase_first %> cannot open this post: <%= absent %>.</p>
+    <% end %>
+    <%= link_to "Back to your own view", post_path(@post, q: params[:q].presence), class: "view-as-return", data: { act: "view-as-return" } %>
+  </aside>
+  <% unless absent %>
+    <% view_as.run do %>
+      <% surface = PostSurface.new(post: @post, viewer: CurrentUser.user, query: params[:q], settings: settings, session: session, request: CurrentUser.request) %>
+      <%= render ModulationPostComponent.new(surface: surface) %>
+      <% relatives = @post.relatives_shown_to(CurrentUser.user) %>
+      <%= render ModulationPostFamilyComponent.new(post: @post, viewer: CurrentUser.user, relatives: { parent: relatives[:parent], siblings: relatives[:siblings], children: relatives[:children] }) %>
+    <% end %>
+  <% end %>
+<% else %>
   <%# One PostSurface decides the view and the edit form below, so the two
       cannot disagree about whether this viewer may edit. %>
   <% surface = PostSurface.new(post: @post, viewer: CurrentUser.user, query: params[:q], settings: ModulationSetting.for_viewer(CurrentUser.user, session), session: session, request: request) %>
@@ -39,3 +65,4 @@
       <%= render "posts/partials/show/edit", :post => @post %>
     </section>
   <% end %>
+<% end %>

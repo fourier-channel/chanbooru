@@ -69,6 +69,8 @@ module FourierCreatorPrivacy
   def readable_post_ids(posts, user, request)
     posts = Array(posts).compact.select(&:id)
     return Set.new if posts.empty?
+    # A page drawn as others see it (ViewAs) has no creator in it.
+    return Set.new if CurrentUser.view_as.present?
 
     creators = FourierPostCreator.where(post_id: posts.map(&:id)).pluck(:post_id, :mxid).to_h
     viewer_id = signed_in_id(user)

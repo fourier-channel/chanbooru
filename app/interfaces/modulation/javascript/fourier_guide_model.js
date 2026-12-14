@@ -13,9 +13,18 @@
 //   - "done" or "skipped": finished, or declined with "Don't show this
 //     again". The button plays it again from the start.
 //
-// A step: { target, lines, next, record } as in creator_identity_model.js.
-// target is a key of TARGETS (null: none); record true on the last step, so
-// finishing it ends the tour "done".
+// A step: { target, lines, partLines, next, record } as in
+// creator_identity_model.js. target is a key of TARGETS (null: none); record
+// true on the last step, so finishing it ends the tour "done". partLines is
+// what a last step says when picked in highlight mode, without the tour's
+// closing words.
+
+// What her box says on entering highlight mode, the Guide button's first
+// press (coordinator #1727).
+export const GUIDE_OVERVIEW = [
+  "Everything I can tell you about on this page is lit up. Pick any of it and I'll explain.",
+  "Press Guide again for the whole tour, step by step. Click anywhere else, or press Escape, to leave.",
+];
 
 export const GUIDE_TOURS = ["posts_index", "post_view"];
 
@@ -36,6 +45,7 @@ export const TARGETS = {
   tags: "[data-region='tags']",
   wheel: "[data-act='stage-wheel']",
   flanks: "[data-region='stage']",
+  viewas: "[data-act='view-as']",
 };
 
 const POSTS_OFFER = {
@@ -98,6 +108,7 @@ const POSTS_REST = [
       "Last one: your blocklist. Anything it matches is hidden on every page, and the number beside it counts what it hid here.",
       "That's the tour! The Guide button up there plays it again whenever you like.",
     ],
+    partLines: ["Your blocklist. Anything it matches is hidden on every page, and the number beside it counts what it hid here."],
     next: "Done",
     record: true,
   },
@@ -132,6 +143,13 @@ const POST_STEPS = [
     ],
   },
   {
+    target: "viewas",
+    lines: [
+      "Some posts carry their creator's own metadata: the prompt, and the private tags made from it. Only the creator sees it, signed in. Nobody else does, staff included.",
+      "If this post is yours, View as others shows you the page the way everyone else sees it.",
+    ],
+  },
+  {
     target: "wheel",
     lines: ["This switch lets the mouse wheel walk from post to post over the picture. Off, the wheel scrolls the page."],
   },
@@ -141,6 +159,7 @@ const POST_STEPS = [
       "The posts either side of this one peek in at the edges. Press one, or use the left and right arrow keys, to move along.",
       "That's the tour! The Guide button at the top plays it again whenever you like.",
     ],
+    partLines: ["The posts either side of this one peek in at the edges. Press one, or use the left and right arrow keys, to move along."],
     next: "Done",
     record: true,
   },

@@ -5,9 +5,9 @@ explore_popular 200 a9486cefff197b31d4498b8d
 gallery 200 e3966a34db5393bc919079f3
 gallery_identity 200 30b711412117e5e6d2a84add
 home 200 046a93c76c1945d46685f98d
-json_art 200 076880fb7f390b0fe7b31cdc
-json_art_opened 200 076880fb7f390b0fe7b31cdc
-json_art_prefetch 200 207b22d7545f6fbb9a0608e1
+json_art 200 f6d5a353756c22ce51278fc5
+json_art_opened 200 f6d5a353756c22ce51278fc5
+json_art_prefetch 200 bd6acdadc94019ab91e4ce19
 json_art_visit 200 c9b912cdf638a060a5a2a518
 json_closed_opened 404 20c063afe1a3aff9f6dbd741
 json_creator_activity 200 3fd522af5eb90f8d0a952b4e
@@ -18,9 +18,9 @@ json_session_tokens 200 d0e43bac23a79bac20e475b4
 landing_slides 200 e043979b87f8435fd817830f
 login 403 1442049aee0f6ac8ebe22685
 not_found 404 bf89392299d637d44a8c7fe4
-post_art 200 efb270e59b21eafbc4584188
-post_banned_artist 200 be48b22e3d52dab9f0b585d6
-post_child 200 89a209754586a8b117b1e250
+post_art 200 36d79616574cacae2e554b0a
+post_banned_artist 200 ecd2de8f719fc0c8725c56da
+post_child 200 25913197aaa9b7c7946fb5b9
 post_closed 404 a908b93eeb13f22d9e65107e
 post_closed_tooltip 404 ba7004996e4e1fa3bec31e4f
 post_deleted 404 6e0b02b65a1a4de83caa94ce

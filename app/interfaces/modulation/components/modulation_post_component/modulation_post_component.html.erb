@@ -6,7 +6,8 @@
     stays server-side -- the client only displays what it is handed. %>
 <article class="modulation" id="modulation-root"
   data-payload="<%= payload.to_json %>"
-  data-endpoint-base="/posts">
+  data-endpoint-base="/posts"
+  data-view-as="<%= payload[:view_as] %>">
 
   <%# The blocklist control and its engine live in the header
       (BlocklistComponent), one per page; the stage below carries the marks. %>
@@ -28,6 +29,13 @@
       <%# Fourier's guide button (#1142): outside every region, so a step to
           another post never replaces it. %>
       <%= render "modulation/guide_button", tour: "post_view", state: surface.settings["tours"].to_h["post_view"], searchable: true %>
+      <%# "View as others" (ViewAs): offered to the post's creator only, so
+          the script shows or hides it for each post from its payload. %>
+      <span class="mod-view-as" data-act="view-as" <%= "hidden" unless payload[:view_as_offered] %>>
+        <span class="mod-view-as-label">View as others:</span>
+        <a class="mod-link" href="<%= view_as_href("member") %>" title="This page as a signed-in member who is not its creator sees it">a member</a>
+        <a class="mod-link" href="<%= view_as_href("visitor") %>" title="This page as a signed-out visitor sees it">a visitor</a>
+      </span>
     </div>
   </header>
 
@@ -139,6 +147,9 @@
       // sitting there disabled.
       const sortEl = root.querySelector(".mod-sort-switch");
       if (sortEl) sortEl.hidden = !(cur.presets && cur.presets.length);
+      // "View as others": for the post's creator only (ViewAs).
+      const viewAsEl = root.querySelector("[data-act='view-as']");
+      if (viewAsEl) viewAsEl.hidden = !cur.view_as_offered;
 
       const fields = region("meta");
       fields.innerHTML = (cur.meta || []).map(f =>
@@ -1190,7 +1201,19 @@
     // prefetch: the payload fetched AHEAD of the viewer, as a neighbour
     // (?prefetch=1) -- no comments, random read and never written, because it
     // is not a visit. The full read follows once the viewer lands.
-    const endpointFor = (id, search, prefetch) => BASE + "/" + id + "/modulation.json?q=" + encodeURIComponent(search || "") + (prefetch ? "&prefetch=1" : "");
+    // A page drawn as others see it (?view_as=, ViewAs) fetches its steps in
+    // the same mode.
+    const viewAs = root.dataset.viewAs ? "&view_as=" + encodeURIComponent(root.dataset.viewAs) : "";
+    const endpointFor = (id, search, prefetch) => BASE + "/" + id + "/modulation.json?q=" + encodeURIComponent(search || "") + (prefetch ? "&prefetch=1" : "") + viewAs;
+    // The banner's way back leaves the mode on the post the viewer is on now,
+    // not the one the page was loaded on.
+    const viewAsReturn = document.querySelector("[data-act='view-as-return']");
+    if (viewAsReturn) viewAsReturn.addEventListener("click", e => {
+      const back = new URL(location.href);
+      back.searchParams.delete("view_as");
+      e.preventDefault();
+      location.href = back.toString();
+    });
     // Every payload fetched, by endpoint, with a request in flight shared
     // (modulation_payloads.js says when it is not).
     const loadJSON = url => fetch(url, { headers: { Accept: "application/json" } })

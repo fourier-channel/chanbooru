@@ -5,9 +5,9 @@ explore_popular 200 a594696d4bcd3457d8ce89ba
 gallery 200 b71f1e755c46ea20aa31ea37
 gallery_identity 200 6bd40a53ce7f750b26969d72
 home 200 675d7dbbc058e37221829eff
-json_art 200 eee2a709fbec97ddf2b8683b
-json_art_opened 200 eee2a709fbec97ddf2b8683b
-json_art_prefetch 200 4dc304ead4168a28a5ffcd47
+json_art 200 62ff8210b5c294006574e1f7
+json_art_opened 200 62ff8210b5c294006574e1f7
+json_art_prefetch 200 23b78ef491d61f84586d6745
 json_art_visit 200 c5cb263e1adfb57ae618434c
 json_closed_opened 404 5b81329e28fc6690a6a1cf15
 json_creator_activity 200 3fd522af5eb90f8d0a952b4e

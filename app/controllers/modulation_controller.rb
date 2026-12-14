@@ -37,10 +37,19 @@ class ModulationController < ApplicationController
     # that lacked -- random's preset, built as a visit, and the comments --
     # not the whole payload again (PostSurface#visit_payload).
     read = %i[visit prefetch].find { params[it].present? } || :full
-    surface = PostSurface.new(post: post, viewer: CurrentUser.user, query: params[:q], settings: ModulationSetting.for_viewer(CurrentUser.user, session), session: session, request: request, read: read)
-    body = (read == :visit) ? surface.visit_payload : surface.payload
-    body = body.merge(comments_html: comments_html(post)) unless read == :prefetch
-    render json: body, status: 200
+    # ?view_as=: the page drawn as others see it (ViewAs), its steps fetched
+    # here in the same mode. A post the stand-in cannot open answers as one
+    # that is not there; the client then loads the page, whose banner says why.
+    view_as = ViewAs.for(params[:view_as], viewer: CurrentUser.user, request: request, safe_mode: CurrentUser.safe_mode?)
+    raise ActiveRecord::RecordNotFound if view_as&.absent_reason(post)
+
+    settings = ModulationSetting.for_viewer(CurrentUser.user, session)
+    build = proc do
+      surface = PostSurface.new(post: post, viewer: CurrentUser.user, query: params[:q], settings: settings, session: session, request: CurrentUser.request, read: read)
+      body = (read == :visit) ? surface.visit_payload : surface.payload
+      (read == :prefetch) ? body : body.merge(comments_html: comments_html(post))
+    end
+    render json: view_as ? view_as.run(&build) : build.call, status: 200
   end
 
   # "Clear 'Random' History": forget the trail for this search, so the next

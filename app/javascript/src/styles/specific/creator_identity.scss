@@ -2,7 +2,8 @@
 // Fourier's tours over it (creator_identity.js). Her bubbles are the sign-in
 // pages' own (synapse-deploy mas/templates/components/fourier.css.html), so
 // she looks the same on every surface she guides. Nothing here moves the page
-// about: the tour is a dock fixed over it, and a lit step is an outline.
+// about: the tour is a dim and a box fixed over it, and a lit step is a hole
+// in the dim. The dim and box rules below are every tour's (fourier_tour.js).
 
 // The script shows what it drives by clearing [hidden]; a class that sets a
 // display must not show it first.
@@ -189,18 +190,14 @@
   gap: 0.5rem;
 }
 
-// --- the tour: Fourier in a dock over the page's corner ---
+// --- the tour: Fourier's box, floating beside the part it is about ---
 
 .creator-identity-tour {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 100;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  width: min(420px, calc(100vw - 32px));
   padding: 14px;
+  padding-top: 30px;
   border: 1px solid var(--mod-line-strong);
   border-radius: var(--mod-radius);
   background: var(--mod-surface);
@@ -211,6 +208,77 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+// --- every tour's dim and box (fourier_tour.js; coordinator #1727) ---
+// The dim is an SVG over the screen with a hole cut for each lit part; it
+// takes no clicks. The clear layer above it takes them, less its own holes.
+// Her box floats over both. Fixed, all three: nothing moves the page. The
+// dim fades in once, from the frame it is shown, and never runs at rest.
+
+.fourier-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+
+  &[data-on] {
+    opacity: 1;
+    transition: opacity 180ms ease-out;
+  }
+}
+
+.fourier-dim-fill { fill: rgb(0 0 0 / 62%); }
+
+.fourier-dim-catch {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+
+  &[hidden] { display: none; }
+}
+
+.fourier-box {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9001;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+
+  &[hidden] { display: none; }
+}
+
+.fourier-box-close {
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  right: 6px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font-size: 1.2rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.fourier-box-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+
+  [hidden] { display: none; }
+}
+
+html[data-fourier-animations="off"] .fourier-dim[data-on] { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fourier-dim[data-on] { transition: none; }
 }
 
 // Her bubbles, the sign-in pages' fc-* rules.
