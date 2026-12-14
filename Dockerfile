@@ -162,7 +162,12 @@ ARG MOZJPEG_VERSION
 ARG MOZJPEG_BUILD_DEPS="cmake nasm libpng-dev zlib1g-dev"
 RUN <<EOS
   apt-get install -y --no-install-recommends $MOZJPEG_BUILD_DEPS
-  curl -L "https://github.com/mozilla/mozjpeg/archive/refs/tags/v${MOZJPEG_VERSION}.tar.gz" | tar --strip-components=1 -xzvf -
+  # FORK CHANGE: every source archive comes from codeload, never github.com,
+  # which on https also carries git clone and push; the cloud gate's builder
+  # proxy allows codeload only (coordinator #1819). libvips builds from its
+  # tagged source archive (meson) rather than the release tarball, which only
+  # github.com's redirect reaches.
+  curl -L "https://codeload.github.com/mozilla/mozjpeg/tar.gz/refs/tags/v${MOZJPEG_VERSION}" | tar --strip-components=1 -xzvf -
 
   cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX=/usr/local -DENABLE_STATIC=0 -DWITH_ARITH_ENC=1 -DWITH_ARITH_DEC=1 .
   make -j$JOBS install/strip
@@ -180,7 +185,7 @@ ARG VIPS_VERSION
 ARG VIPS_BUILD_DEPS="meson libgirepository1.0-dev libfftw3-dev libwebp-dev liborc-dev liblcms2-dev libpng-dev libexpat1-dev libglib2.0-dev libgif-dev libexif-dev libheif-dev"
 RUN <<EOS
   apt-get install -y --no-install-recommends $VIPS_BUILD_DEPS
-  curl -L "https://github.com/libvips/libvips/releases/download/v${VIPS_VERSION}/vips-${VIPS_VERSION}.tar.xz" | tar --strip-components=1 -xJvf -
+  curl -L "https://codeload.github.com/libvips/libvips/tar.gz/refs/tags/v${VIPS_VERSION}" | tar --strip-components=1 -xzvf -
 
   meson setup build --prefix /usr/local --buildtype release --strip -Dcplusplus=false
   meson compile -C build
@@ -226,7 +231,7 @@ ARG FFMPEG_BUILD_OPTIONS="\
 
 RUN <<EOS
   apt-get install -y --no-install-recommends $FFMPEG_BUILD_DEPS
-  curl -L "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${FFMPEG_VERSION}.tar.gz" | tar --strip-components=1 -xzvf -
+  curl -L "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n${FFMPEG_VERSION}" | tar --strip-components=1 -xzvf -
 
   ./configure $FFMPEG_BUILD_OPTIONS
   make -j$JOBS install
@@ -247,7 +252,7 @@ ARG EXIFTOOL_VERSION
 ARG EXIFTOOL_BUILD_DEPS="perl perl-modules-5.40 libarchive-zip-perl"
 RUN <<EOS
   apt-get install -y --no-install-recommends $EXIFTOOL_BUILD_DEPS
-  curl -L "https://github.com/exiftool/exiftool/archive/refs/tags/${EXIFTOOL_VERSION}.tar.gz" | tar --strip-components=1 -xzvf -
+  curl -L "https://codeload.github.com/exiftool/exiftool/tar.gz/refs/tags/${EXIFTOOL_VERSION}" | tar --strip-components=1 -xzvf -
 
   perl Makefile.PL
   make -j$JOBS install

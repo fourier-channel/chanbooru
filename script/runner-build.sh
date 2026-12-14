@@ -48,6 +48,13 @@ for name in elasticmq archives; do
     echo "fix:  set the service's image to chanbooru-$name:$tag in docker-compose.dev.yaml and commit it with docker/$name."
     exit 2
   fi
+  # Promoted, not built where it runs (bin/chanbooru-image): coherence's
+  # runner_load puts the promoted image on the builder, and that is the one
+  # the tests use (coordinator #1823, #1825). Built here only when absent.
+  if docker image inspect "chanbooru-$name:$tag" >/dev/null 2>&1; then
+    echo "== chanbooru-$name:$tag is loaded (promoted); not built"
+    continue
+  fi
   echo "== chanbooru-$name:$tag"
   git archive "HEAD:docker/$name" | docker build - --tag "chanbooru-$name:$tag" \
     --label "org.opencontainers.image.revision=$REV" "${PROXY_ARGS[@]}"

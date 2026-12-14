@@ -38,6 +38,43 @@ class ChanbooruRunnerScriptsTest < ActiveSupport::TestCase
     assert_match(/fix:/, out)
   end
 
+  # elasticmq and archives are promoted (bin/chanbooru-image), never built
+  # where they run, so the runner loads the promoted image onto the builder
+  # and the build must use it, not cold-build its Dockerfile (coordinator
+  # #1823, #1825). A fake docker on PATH answers `image inspect` as told and
+  # records what it was asked to build.
+  def run_build_with_fake_docker(loaded:)
+    Dir.mktmpdir do |dir|
+      log = File.join(dir, "calls")
+      File.write(File.join(dir, "docker"), <<~SH)
+        #!/usr/bin/env bash
+        echo "$*" >> #{log}
+        if [[ "$1 $2" == "image inspect" ]]; then exit #{loaded ? 0 : 1}; fi
+        if [[ "$1" == "build" ]]; then cat > /dev/null; fi
+        exit 0
+      SH
+      File.chmod(0o755, File.join(dir, "docker"))
+      out, err, st = Open3.capture3({ "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "DOCKER_IMAGE_REVISION" => nil }, "bash", Rails.root.join("script/runner-build.sh").to_s, chdir: Rails.root.to_s)
+      assert_equal 0, st.exitstatus, out + err
+      File.readlines(log).grep(/\Abuild /).map { |call| call[/--tag (\S+)/, 1] }
+    end
+  end
+
+  should "use a promoted image already loaded instead of building it" do
+    assert_equal %w[danbooru:development], run_build_with_fake_docker(loaded: true)
+    built = run_build_with_fake_docker(loaded: false)
+    assert_equal 3, built.size, "control: with nothing loaded, all three are built"
+  end
+
+  # The builder's proxy does not allow github.com, which on https would also
+  # carry git clone and push; codeload serves tarballs only (coordinator
+  # #1819).
+  should "fetch nothing for the image from github.com" do
+    fetches = Rails.root.join("Dockerfile").readlines.grep_v(/\A\s*#/).join.scan(%r{https://[^/"\s]+})
+    assert_includes fetches, "https://codeload.github.com", "control: the source archives come from codeload"
+    assert_not_includes fetches, "https://github.com"
+  end
+
   # A fresh checkout has no .env (it is gitignored), and compose used to fall
   # back to upstream's development image without a word (coordinator #1717).
   should "refuse, in compose and in the test runner, a dev image nobody named" do
