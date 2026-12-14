@@ -53,9 +53,13 @@ module Clockwork
   # The creator-data canary's receipts (CreatorCanaryAlert): the host unit
   # writes one per alert it sent, and this marks the alert sent. Reading a
   # directory, every minute, so the unsent lamp and the creator's banner are
-  # never more than a minute behind the sender.
+  # never more than a minute behind the sender. Then the late count the lamp
+  # reads (#1979); its write also starts the sender, so the reading is fresh.
   every(1.minute, "creator-canary-receipts") do
-    Rails.application.reloader.wrap { CreatorCanaryAlert.collect_receipts }
+    Rails.application.reloader.wrap do
+      CreatorCanaryAlert.collect_receipts
+      CreatorCanaryAlert.write_count
+    end
   end
 
   every(1.day, "daily", at: "00:00") do

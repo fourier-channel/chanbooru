@@ -27,7 +27,9 @@
 # <id>.json, and a host unit running as fourier-guide sends it
 # (script/creator-canary/send.mjs), writes receipts/<id>.json with the event
 # id, and deletes the text. `collect_receipts` marks the row sent. A row not
-# sent within LATE is what the unsent lamp counts.
+# sent within LATE is what the unsent lamp counts: `write_count` puts that
+# count in the spool, and the sender writes the lamp's reading beside its
+# state (#1979), so the lamp needs neither the database nor docker.
 #
 # A HELD GALLERY (gallery gift) has no Matrix account to tell: its events are
 # logged here as `held` and sent nowhere, and when its creator claims it they
@@ -120,6 +122,18 @@ class CreatorCanaryAlert < ApplicationRecord
     rescue JSON::ParserError => e
       Rails.logger.error("creator canary: receipt #{File.basename(path)} is not JSON (#{e.message}); left for the sender to rewrite")
     end
+  end
+
+  # The unsent lamp's half from the database: how many alerts are late, as
+  # count.json in the spool, written whole then renamed. The sender folds it
+  # into the reading the lamp reads, and says so when it is missing or old.
+  def self.write_count(now: Time.zone.now)
+    dir = Danbooru.config.creator_canary_spool
+    partial = File.join(dir, ".count.json.tmp")
+    File.write(partial, { counted_at: now.to_i, late_alerts: unsent_late.count }.to_json)
+    File.rename(partial, File.join(dir, "count.json"))
+  rescue SystemCallError => e
+    Rails.logger.error("creator canary: count not written: #{e.message}; the unsent lamp reads unread until it is")
   end
 
   # Where this alert stands, in the creator's words.

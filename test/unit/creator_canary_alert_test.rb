@@ -195,6 +195,25 @@ class CreatorCanaryAlertTest < ActiveSupport::TestCase
     assert_equal([late.id], CreatorCanaryAlert.unsent_late.ids)
   end
 
+  # The lamp is read off the box without the database (#1979): the booru
+  # writes its count into the spool every minute, and the sender, which cannot
+  # reach the database, folds it into the status file the lamp reads.
+  should "write the count of late alerts where the sender reads it, and nothing else" do
+    late = travel_to(16.minutes.ago) { CreatorCanaryAlert.self_test!(@gallery) }
+    File.delete(File.join(@spool, "#{late.id}.json"))
+    CreatorCanaryAlert.write_count(now: AT)
+
+    assert_equal({ "counted_at" => AT.to_i, "late_alerts" => 1 }, JSON.parse(File.read(File.join(@spool, "count.json"))))
+    assert_equal(["count.json", "receipts"], Dir.children(@spool).sort, "written whole, then renamed into place")
+  end
+
+  should "log, not raise, when the count cannot be written" do
+    Danbooru.config.stubs(:creator_canary_spool).returns(File.join(@spool, "missing"))
+    Rails.logger.expects(:error).with(regexp_matches(/count not written/))
+
+    assert_nothing_raised { CreatorCanaryAlert.write_count }
+  end
+
   # Fail loudly, never drop: a spool the booru cannot write leaves the alert
   # unsent, saying why, and the admin's own act still goes through.
   should "keep the alert unsent, with the reason, when the spool cannot be written" do

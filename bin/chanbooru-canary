@@ -6,7 +6,11 @@
 # Usage, on the serving box, in the deploy checkout (/opt/danbooru):
 #   sudo bin/chanbooru-canary install   # once, and after a unit file changes
 #   bin/chanbooru-canary check          # bin/chanbooru-deploy runs this
-#   bin/chanbooru-canary unsent         # the lamp: alerts unsent past 15 minutes
+#   bin/chanbooru-canary unsent         # by hand: alerts unsent past 15 minutes
+#
+# The coherence lamp does not run `unsent` (it would need the docker group):
+# it reads /var/lib/fourier-creator-canary/unsent.json, which the sender
+# writes on every run from the booru's count and its own (#1979).
 #
 # THE ROUTE. The booru cannot speak as Fourier-chan: her hub socket is 0600
 # fourier-guide, and the socket is her identity. So the booru writes each

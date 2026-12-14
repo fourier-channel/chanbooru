@@ -3,7 +3,11 @@
 # through her own hub socket, then writes the receipt the booru reads. Runs as
 # fourier-guide, the one user who may open that socket: the booru never holds
 # her identity. Started by fourier-creator-canary.path when an alert is
-# spooled, and by fourier-creator-canary.timer to retry one that failed.
+# spooled (and by the booru's count.json each minute), and by
+# fourier-creator-canary.timer to retry one that failed. Each run writes the
+# unsent lamp's reading, /var/lib/fourier-creator-canary/unsent.json, mode
+# 0644 in a 0755 directory so the coherence agent can read it; rooms.json
+# beside it, which names creators, is 0600.
 # The code is the live release's (/srv/danbooru/current), so a deploy updates
 # it. Installed by bin/chanbooru-canary install.
 [Unit]
@@ -19,7 +23,7 @@ User=fourier-guide
 Group=fourier-guide
 UMask=0022
 StateDirectory=fourier-creator-canary
-StateDirectoryMode=0700
+StateDirectoryMode=0755
 ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send.mjs /var/spool/fourier-canary /var/lib/fourier-creator-canary/rooms.json
 NoNewPrivileges=yes
 ProtectSystem=strict

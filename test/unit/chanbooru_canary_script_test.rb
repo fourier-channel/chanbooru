@@ -57,6 +57,7 @@ class ChanbooruCanaryScriptTest < ActiveSupport::TestCase
     assert_match(/^User=fourier-guide$/, service)
     assert_match(%r{^ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send\.mjs #{Regexp.escape(spool)} }, service)
     assert_match(/^ReadWritePaths=#{Regexp.escape(spool)} /, service)
+    assert_match(/^StateDirectoryMode=0755$/, service, "the lamp's reading, unsent.json, is read from the state directory by the coherence agent")
     assert_match(/^PathChanged=#{Regexp.escape(spool)}$/, unit("fourier-creator-canary.path"))
     assert_equal("fourier-guide", script_constant("SPOOL_GROUP"))
   end

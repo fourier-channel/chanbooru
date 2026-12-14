@@ -13,6 +13,13 @@
 // lamp counts the alert once it is 15 minutes old. Nothing is queued here and
 // nothing is dropped.
 //
+// THE LAMP'S READING (#1979). After every run, sent or not, it writes
+// unsent.json beside STATE_FILE, mode 0644, counts only: the booru's count of
+// alerts unsent past 15 minutes (count.json, which the booru writes into the
+// spool every minute: this user cannot reach the database) and its own count
+// of spool files that old. The coherence lamp reads that file, so the observer
+// holds neither the docker group nor this user's socket.
+//
 // Usage: node send.mjs SPOOL_DIR STATE_FILE [HUB_CLIENT_JS] [SOCKET]
 /* global process, console */
 import fs from "node:fs";
@@ -23,11 +30,16 @@ import { fileURLToPath } from "node:url";
 const MXID = /^@[a-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]+)?$/;
 const ALERT_FILE = /^([1-9][0-9]*)\.json$/;
 const DM_NAME = "Alerts about your posts and gallery";
+// CreatorCanaryAlert::LATE; and how old the booru's count may be (it writes
+// one a minute) before the reading says it cannot vouch for the rows.
+const LATE_MS = 15 * 60_000;
+const COUNT_FRESH_MS = 5 * 60_000;
 
 // Written whole under a dot name, then renamed into place.
-function writeAtomically(file, data) {
+function writeAtomically(file, data, mode = 0o644) {
   const partial = path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
-  fs.writeFileSync(partial, data, { mode: 0o644 });
+  fs.rmSync(partial, { force: true });
+  fs.writeFileSync(partial, data, { mode });
   fs.renameSync(partial, file);
 }
 
@@ -55,7 +67,7 @@ async function roomFor(hub, rooms, statePath, mxid) {
     if (count >= 2) {
       if (!known.joined) {
         known.joined = true;
-        writeAtomically(statePath, JSON.stringify(rooms));
+        writeAtomically(statePath, JSON.stringify(rooms), 0o600);
       }
       return known.room;
     }
@@ -65,7 +77,7 @@ async function roomFor(hub, rooms, statePath, mxid) {
   const made = await hub.createRoom({ invite: [mxid], is_direct: true, preset: "trusted_private_chat", name: DM_NAME });
   if (!made?.room_id) throw new Error("the hub made no room: its answer carried no room_id");
   rooms[mxid] = { room: made.room_id, joined: false };
-  writeAtomically(statePath, JSON.stringify(rooms));
+  writeAtomically(statePath, JSON.stringify(rooms), 0o600);
   return made.room_id;
 }
 
@@ -112,6 +124,36 @@ export async function sendSpool({ spool, state, hub, log = (line) => console.err
   }
 }
 
+/**
+ * Write the unsent lamp's reading to `status`: exit 0 nothing late, 1 some
+ * alert or spool file late, 2 the rows cannot be vouched for.
+ * @param {{spool: string, status: string, now?: number}} opts
+ */
+export function writeStatus({ spool, status, now = Date.now() }) {
+  let files = null;
+  let problem = null;
+  try {
+    files = fs.readdirSync(spool).filter((name) => ALERT_FILE.test(name) && fs.statSync(path.join(spool, name)).mtimeMs <= now - LATE_MS).length;
+  } catch (err) {
+    problem = `the spool cannot be read (${err.message})`;
+  }
+  let alerts = null;
+  if (!problem) {
+    try {
+      const count = JSON.parse(fs.readFileSync(path.join(spool, "count.json"), "utf8"));
+      const age = now - count.counted_at * 1000;
+      if (!Number.isInteger(count.late_alerts)) problem = "the booru's count.json holds no late_alerts";
+      else if (age > COUNT_FRESH_MS) problem = `the booru last counted ${Math.floor(age / 60_000)} minutes ago; its clockwork counts every minute`;
+      else alerts = count.late_alerts;
+    } catch (err) {
+      problem = `no count from the booru (${err.code ?? err.message}); its clockwork writes count.json every minute`;
+    }
+  }
+  const exit = problem ? 2 : alerts + files > 0 ? 1 : 0;
+  const line = problem ? `unread: ${problem}` : `unsent past 15 minutes: ${alerts} alerts, ${files} spool files`;
+  writeAtomically(status, JSON.stringify({ checked_at: Math.floor(now / 1000), exit, alerts, spool_files: files, line }), 0o644);
+}
+
 // Run as a program by the unit; imported by the tests.
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   const [spool, state, clientJs = "/opt/fourier/hub/client.js", socket = "/run/fourier-hub/guide.sock"] = process.argv.slice(2);
@@ -125,5 +167,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     await sendSpool({ spool, state, hub });
   } finally {
     hub.close();
+    writeStatus({ spool, status: path.join(path.dirname(state), "unsent.json") });
   }
 }

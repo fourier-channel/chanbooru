@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sendSpool } from "../../script/creator-canary/send.mjs";
+import { sendSpool, writeStatus } from "../../script/creator-canary/send.mjs";
 
 let dir;
 let spool;
@@ -121,4 +121,59 @@ test("leaves alone a file it did not get whole, and one that is not an alert", a
   assert.equal(fs.existsSync(path.join(spool, ".8.json.tmp")), true);
   assert.deepEqual(receipt(9), { id: 9, error: "9.json is not an alert the booru wrote: its to is not a Matrix ID" });
   assert.match(logged.join("\n"), /9\.json/);
+});
+
+// The unsent lamp's reading (#1979): the booru's count of late rows and the
+// sender's own count of late spool files, in one file anyone on the box may
+// read, holding counts only.
+const NOW = Date.UTC(2026, 11, 14, 5, 0, 0);
+const minutesAgo = (n) => new Date(NOW - n * 60_000);
+
+function writeCount(lateAlerts, countedAt = NOW) {
+  fs.writeFileSync(path.join(spool, "count.json"), JSON.stringify({ counted_at: Math.floor(countedAt / 1000), late_alerts: lateAlerts }));
+}
+
+function status() {
+  const file = path.join(dir, "unsent.json");
+  return { ...JSON.parse(fs.readFileSync(file, "utf8")), mode: fs.statSync(file).mode & 0o777 };
+}
+
+test("status: nothing late is exit 0, readable by anyone, counts only", () => {
+  writeCount(0);
+  spoolAlert(1); // fresh: not late
+  writeStatus({ spool, status: path.join(dir, "unsent.json"), now: NOW });
+
+  assert.deepEqual(status(), { checked_at: NOW / 1000, exit: 0, alerts: 0, spool_files: 0, line: "unsent past 15 minutes: 0 alerts, 0 spool files", mode: 0o644 });
+});
+
+test("status: a late row or a late spool file is exit 1, naming both counts", () => {
+  writeCount(2);
+  spoolAlert(1);
+  fs.utimesSync(path.join(spool, "1.json"), minutesAgo(16), minutesAgo(16));
+  spoolAlert(2);
+  writeStatus({ spool, status: path.join(dir, "unsent.json"), now: NOW });
+
+  const got = status();
+  assert.equal(got.exit, 1);
+  assert.deepEqual([got.alerts, got.spool_files], [2, 1]);
+  assert.equal(got.line, "unsent past 15 minutes: 2 alerts, 1 spool files");
+});
+
+test("status: no count from the booru, or an old one, is exit 2 saying which", () => {
+  const file = path.join(dir, "unsent.json");
+  writeStatus({ spool, status: file, now: NOW });
+  assert.equal(status().exit, 2);
+  assert.match(status().line, /no count from the booru/);
+
+  writeCount(0, NOW - 6 * 60_000);
+  writeStatus({ spool, status: file, now: NOW });
+  assert.equal(status().exit, 2);
+  assert.match(status().line, /the booru last counted 6 minutes ago/);
+  assert.equal(status().alerts, null);
+});
+
+test("status: the room map stays readable by the sender alone", async () => {
+  spoolAlert(1);
+  await sendSpool({ spool, state, hub: fakeHub() });
+  assert.equal(fs.statSync(state).mode & 0o777, 0o600);
 });
