@@ -296,23 +296,27 @@
   // One copy for the gallery and every strip: modulation/_cards.scss.
   @include modulation-cards(".modgal-grid");
 
-  // THE BOX FITS THE ROOM LEFT (Developer, 2026-12-02): from 640px up the
-  // grid is as wide as lets its whole box -- 20 square cards, 4 rows of 5 or
-  // 5 rows of 4 -- sit in the posts panel with the pager under it, capped at
-  // the column. A short window gets smaller thumbnails, never a box cut off
-  // at the bottom. The grid's box (.modgal-gridbox) takes the height the
-  // tags, the pager and the status leave, whatever theirs is: 100cqh is that
-  // height and 100cqw its width. It keeps a floor, so a tag list taller than
-  // the window leaves cards to see and the panel scrolls only then. Below
-  // 640px (two columns, a phone) the box is ten rows and the panel scrolls
-  // through them.
+  // THE BOX FITS THE ROOM LEFT (Developer, 2026-12-02 and #1736): from 640px
+  // up the 20 square cards sit whole in the posts panel with the pager under
+  // it, never a box cut off at the bottom. The grid's box (.modgal-gridbox)
+  // takes the height the tags, the pager and the status leave, whatever
+  // theirs is: 100cqh is that height and 100cqw its width. Its SHAPE picks
+  // the arrangement, so a short wide window drops rows and gains columns
+  // instead of shrinking the cards: 5 rows of 4 in a tall box, 4 of 5 past
+  // square, 2 of 10 past 5:2 (the crossings where the next arrangement's
+  // cards are the larger). 20 divides evenly by all three, so a page is
+  // still 20 posts and a resize keeps the first post where it was. The grid
+  // is then as wide as lets that arrangement fit the box. The box keeps a
+  // floor, so a tag list taller than the window leaves cards to see and the
+  // panel scrolls only then. Below 640px (two columns, a phone) the box is
+  // ten rows and the panel scrolls through them.
   @media (width >= 640px) {
     .modgal-gridbox {
       flex: 1 1 0;
       min-height: 12rem;
       display: flex;
       justify-content: center;
-      container-type: size;
+      container: modgal-box / size;
     }
 
     .modgal-grid {
@@ -320,13 +324,18 @@
       --modgal-cols: 4;
       --modgal-gap: 0.6rem;
 
+      grid-template-columns: repeat(var(--modgal-cols), minmax(0, 1fr));
       width: min(100cqw, calc((100cqh - (var(--modgal-rows) - 1) * var(--modgal-gap)) / var(--modgal-rows) * var(--modgal-cols) + (var(--modgal-cols) - 1) * var(--modgal-gap)));
       align-self: start;
     }
   }
 
-  @media (width >= 1024px) {
+  @container modgal-box (aspect-ratio > 1) {
     .modgal-grid { --modgal-rows: 4; --modgal-cols: 5; }
+  }
+
+  @container modgal-box (aspect-ratio > 5 / 2) {
+    .modgal-grid { --modgal-rows: 2; --modgal-cols: 10; }
   }
 
   // THE ROW GLIDE: while a wheel step's cards slide into place
