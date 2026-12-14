@@ -1,7 +1,8 @@
 require "test_helper"
 
 # Fork: the wire contract the Technetium BUR card uses from
-# https://tc.41chan.net and https://build.tc.41chan.net, pinned with forgery
+# Technetium's two origins (example origins here: the origin check is off,
+# so any origin answers the same), pinned with forgery
 # protection ON (the test env turns it off). An admin's browser session
 # approves and rejects cross-origin: credentialed CORS is Caddy's (an Origin
 # matcher echoing those two origins; Rails stamps only `*`), and every write
@@ -10,8 +11,8 @@ require "test_helper"
 # over Basic auth, which skips the token. Production runs with the forum
 # retired, so the forum is switched off here too.
 class BulkUpdateRequestCrossOriginTest < ActionDispatch::IntegrationTest
-  TC = "https://tc.41chan.net"
-  BUILD_TC = "https://build.tc.41chan.net"
+  TC = "https://client.example"
+  BUILD_TC = "https://build.client.example"
 
   setup do
     Danbooru.config.stubs(:retired_sections).returns(%w[forum_topics forum_posts forum_post_votes forum_topic_visits])

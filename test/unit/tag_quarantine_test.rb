@@ -239,12 +239,11 @@ class TagQuarantineTest < ActiveSupport::TestCase
     end
 
 
-    # media_asset_file_url lives in the vesper local config (untracked;
-    # production's copy is fourier-basis ops/hetzner/danbooru/
-    # danbooru_local_config.rb). Skipped where that file is not the Fourier one.
+    # The media door is tracked code (coordinator #2009), so this runs on
+    # every box; where the homeserver is, the test supplies.
     should "be the Matrix door for every reader, an admin included" do
-      skip "needs the Fourier danbooru_local_config.rb" unless defined?(Danbooru::CustomConfiguration) && Danbooru::CustomConfiguration.method_defined?(:fourier_gate_path)
       Rails.env.stubs(:local?).returns(false)
+      Danbooru.config.stubs(:fourier_media_origin).returns("https://chat.example")
       variant = @asset.variant(:"360x360")
 
       admin_url = CurrentUser.scoped(@admin) { Danbooru.config.media_asset_file_url(variant, "") }

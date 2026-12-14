@@ -11,6 +11,23 @@ require "test_helper"
 class GatedPostsTest < ActionDispatch::IntegrationTest
   GATED_TAG = "child".freeze
 
+  # The list ships with the code. It lived only in the untracked
+  # danbooru_local_config.rb, so a clean checkout gated nothing: the cloud
+  # gate runner drew a gated post signed out (coordinator #2007). A checkout
+  # without the local file has to fail closed, and a local file may add to
+  # the list but never drop from it.
+  context "The gated tag list" do
+    should "gate in a clean checkout, with no local config" do
+      assert_includes Danbooru::Configuration.new.restricted_tags, GATED_TAG
+    end
+
+    should "keep every tag the shipped list gates, whatever config is loaded" do
+      shipped = Danbooru::Configuration.new.restricted_tags
+      assert_operator shipped.size, :>=, 10, "control: the shipped list is the whole list, not one tag"
+      assert_empty shipped - Danbooru.config.restricted_tags
+    end
+  end
+
   context "A gated post" do
     setup do
       @uploader = travel_to(1.month.ago) { create(:user) }

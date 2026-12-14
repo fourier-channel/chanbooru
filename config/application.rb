@@ -34,7 +34,11 @@ Bundler.require(*Rails.groups)
 # and the custom config from config/danbooru_local_config.rb.
 begin
   require_relative "danbooru_default_config"
-  require_relative ENV.fetch("DANBOORU_CONFIG_FILE", "danbooru_local_config")
+  # Fork: never under test (coordinator #2009). The local config is untracked
+  # and differs by box, so a suite that read it tested the code plus one
+  # box's file: a clean checkout gated nothing, and the media door's test
+  # skipped. Every box now tests the tracked code alone; tests supply values.
+  require_relative ENV.fetch("DANBOORU_CONFIG_FILE", "danbooru_local_config") unless Rails.env.test?
 rescue LoadError
 end
 

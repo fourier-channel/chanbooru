@@ -46,8 +46,12 @@ module Danbooru
 
     # The name of this Danbooru.
     # Origins allowed to frame this site besides itself (CSP frame-ancestors).
+    # Closed by default: the deployment names its client's origins in its
+    # local config. The test env names an example origin, so the header test
+    # proves a configured origin reaches the header instead of passing over an
+    # empty list (coordinator #2009).
     def frame_ancestor_origins
-      []
+      Rails.env.test? ? ["https://client.example"] : []
     end
 
     # The landing carousel's "new" row. Upstream behaviour: the newest posts,
@@ -512,7 +516,51 @@ module Danbooru
     # rewrites to work (see below), so it's ignored by default.
     #
     # The URL is relative to the `base_url` option in the storage manager (see the `storage_manager` option below).
+    #
+    # Fork: THE MEDIA DOOR. Deployed, media the booru does not hold is served
+    # from R2 through the fourier-auth gate, two kinds by two routes, because
+    # they are authorised differently:
+    #
+    #   mxc://...  -> the homeserver's own media URL   room membership
+    #   everything -> <gate>/booru/<md5>.<ext>         the fourier session
+    #
+    # A Matrix post goes to the CANONICAL Matrix media URL, the one every
+    # client requests, byte for byte (operator ruling 2026-08-15: "the entire
+    # site is supposed to be multiple surfaces into the same exact data"): the
+    # booru shows the image if and only if the viewer is in the room it was
+    # posted to. An <img> cannot send a Bearer token, so the browser presents
+    # the fourier_session cookie, which rides along on the same site. Any other
+    # post has no room to ask about, so the gate's booru route serves it on the
+    # fourier session; its object is in R2 under media/<md5>.<ext>
+    # (StorageManager::FourierR2).
+    #
+    # Tracked since coordinator #2009; it lived in the untracked local config,
+    # out of every gate's reach. WHERE the door and the homeserver are is the
+    # deployment's (fourier_gate_path, fourier_media_origin), never written in
+    # this public repo; a deployment without them refuses, naming the fix.
+    # Development and test have neither, but they have the image volume, so
+    # upstream's path, at the end, serves them.
     def media_asset_file_url(variant, custom_filename)
+      unless Rails.env.local?
+        # Danbooru variant type -> the thumbnail size asked for. original and
+        # full are absent on purpose: they get the full-size download.
+        size = { "180x180": [180, 180], "360x360": [360, 360], "720x720": [720, 720], "sample": [850, 850] }[variant.type]
+        mxc = %r{\Amxc://(?<server>[A-Za-z0-9.:-]+)/(?<id>[A-Za-z0-9_-]+)\z}.match(variant.media_asset.post&.source.to_s)
+        if mxc
+          origin = Danbooru.config.fourier_media_origin.presence or raise "fourier_media_origin is not set, so a Matrix post's image has no door. fix: define fourier_media_origin in config/danbooru_local_config.rb (canon: fourier-basis ops/hetzner/danbooru), then recreate the booru's containers."
+          base = "#{origin}/_matrix/client/v1/media"
+          return size ? "#{base}/thumbnail/#{mxc[:server]}/#{mxc[:id]}?width=#{size[0]}&height=#{size[1]}&method=scale" : "#{base}/download/#{mxc[:server]}/#{mxc[:id]}"
+        end
+
+        asset = variant.media_asset
+        if asset.md5.present? && asset.file_ext.present?
+          gate = Danbooru.config.fourier_gate_path.presence or raise "fourier_gate_path is not set, so a post's image has no door. fix: define fourier_gate_path in config/danbooru_local_config.rb (canon: fourier-basis ops/hetzner/danbooru), then recreate the booru's containers."
+          # The same ?w=/?h= shape as the Matrix route; the gate snaps it to a
+          # rendition fourier-sampling actually uploaded.
+          return size ? "#{gate}/booru/#{asset.md5}.#{asset.file_ext}?w=#{size[0]}&h=#{size[1]}" : "#{gate}/booru/#{asset.md5}.#{asset.file_ext}"
+        end
+      end
+
       media_asset_file_path(variant)
 
       # To serve files in this format:
@@ -537,7 +585,19 @@ module Danbooru
     end
 
     # The method to use for storing uploaded files.
+    #
+    # Fork: deployed, R2 (StorageManager::FourierR2), named by R2_BUCKET, which
+    # has no default on purpose: a wrong-but-plausible fallback would write
+    # media into whichever bucket happened to be named, and the name is the
+    # deployment's, not this public repo's. Development and test have no R2
+    # credentials and no reason to want them; the dev stack's image volume and
+    # upstream's local store serve them.
     def storage_manager
+      unless Rails.env.local?
+        bucket = ENV["R2_BUCKET"].presence or raise "R2_BUCKET is not set, so the booru has nowhere to store media. fix: set R2_BUCKET in the booru's environment (.env.local), then recreate its containers."
+        return @storage_manager ||= StorageManager::FourierR2.new(bucket: bucket, base_url: "#{Danbooru.config.canonical_url}/data")
+      end
+
       # Store files on the local filesystem.
       # base_dir - where to store files (default: under public/data)
       # base_url - where to serve files from (default: #{canonical_url}/data)
@@ -613,9 +673,32 @@ module Danbooru
       nil
     end
 
-    # Tags that are only visible to Gold+ users.
+    # GATED TAGS. A post carrying one exists only for viewers with the
+    # sees_restricted_posts account flag (Post#hidden_as_gated?); for everyone
+    # else the post, its image and the tag names are not there at all.
+    #
+    # HERE, not only in the untracked danbooru_local_config.rb: a checkout
+    # without that file gated nothing, so the cloud gate runner drew a gated
+    # post to a signed-out visitor (coordinator #2007). A rule that withholds
+    # content fails closed, so it ships with the code. A local config may add
+    # to this list and never drop from it (test/functional/gated_posts_test.rb).
+    #
+    # NOTE: %w[] takes NO comments; a comment inside the literal becomes data.
+    # A tag that does not exist yet is inert -- the match is against
+    # tag_string -- so listing ones the tagger has not emitted yet costs nothing.
     def restricted_tags
-      []
+      %w[
+        loli
+        shota
+        toddlercon
+        child
+        toddler
+        baby
+        infant
+        young
+        aged_down
+        age_regression
+      ]
     end
 
     # Tag searches with less than this many results will be considered "small
@@ -1135,11 +1218,22 @@ module Danbooru
       "http://fourier-tunnel:8011"
     end
 
+    # The same-origin path the reverse proxy sends to the fourier-auth gate,
+    # e.g. "/gate": the media door (#media_asset_file_url) serves every image
+    # that is not a Matrix post through it. The deployment's value, set in
+    # its local config. nil: a deployed booru refuses to draw such an image,
+    # naming this setting.
+    def fourier_gate_path
+      nil
+    end
+
     # The public origin Matrix media and profiles are read through (the
     # homeserver's client API behind fourier-auth), e.g.
-    # "https://matrix.example.net". The creator gallery reads its creator's
-    # Matrix avatar and name from here (CreatorGalleryLayout#avatar). nil: not
-    # set, and the gallery draws a monogram and tells its owner to set it.
+    # "https://matrix.example.net". The media door sends a Matrix post's image
+    # here, and the creator gallery reads its creator's Matrix avatar and name
+    # from here (CreatorGalleryLayout#avatar). nil: not set; a deployed booru
+    # refuses to draw a Matrix post's image, and the gallery draws a monogram
+    # and tells its owner to set it.
     def fourier_media_origin
       nil
     end
