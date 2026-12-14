@@ -866,12 +866,39 @@ UPDATE artist_urls SET url = 'https://source.invalid/artist/' || artist_id || '/
 UPDATE wiki_pages SET title = pg_temp.tm(title), body = pg_temp.fill(body, 'Wiki page ' || id), other_names = '{}';
 UPDATE wiki_page_versions SET title = pg_temp.tm(title), body = pg_temp.fill(body, 'Wiki page ' || wiki_page_id), other_names = '{}';
 
+-- posts and post_versions are rewritten whole, and no row update is HOT, so
+-- every secondary index takes a new entry per row. With 20 indexes on posts
+-- (1.4 GB of it GIN on tag_string and source) that ran 4 hours, disk-bound on
+-- evicted index pages and their full-page WAL images (drill, 2026-12-14).
+-- Indexes that back no constraint are dropped first and rebuilt from their
+-- saved definitions after; one transaction, so a failure leaves them as they
+-- were. Constraint indexes (primary keys, unique keys a foreign key uses)
+-- stay. The rebuild is checked against the saved set before going on.
+CREATE TEMP TABLE anon_rebuild ON COMMIT DROP AS
+  SELECT i.indexrelid::regclass::text AS idx, pg_get_indexdef(i.indexrelid) AS def
+    FROM pg_index i
+   WHERE i.indrelid IN ('public.posts'::regclass, 'public.post_versions'::regclass)
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid);
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT idx FROM anon_rebuild LOOP EXECUTE 'DROP INDEX ' || r.idx; END LOOP;
+END $$;
+
 UPDATE posts SET tag_string = pg_temp.tm_tagstr(tag_string), source = pg_temp.url(source);
 UPDATE post_versions pv
    SET tags = pg_temp.tm_tagstr(pv.tags, (SELECT a.tags FROM anon_private a WHERE a.post_id = pv.post_id)),
        added_tags = pg_temp.tm_arr(pv.added_tags, (SELECT a.tags FROM anon_private a WHERE a.post_id = pv.post_id)),
        removed_tags = pg_temp.tm_arr(pv.removed_tags, (SELECT a.tags FROM anon_private a WHERE a.post_id = pv.post_id)),
        source = pg_temp.url(pv.source);
+
+SET LOCAL maintenance_work_mem = '1GB';
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT def FROM anon_rebuild LOOP EXECUTE r.def; END LOOP;
+  IF EXISTS (SELECT def FROM anon_rebuild
+             EXCEPT SELECT pg_get_indexdef(indexrelid) FROM pg_index
+                     WHERE indrelid IN ('public.posts'::regclass, 'public.post_versions'::regclass)) THEN
+    RAISE EXCEPTION 'post-condition: an index of posts or post_versions was not rebuilt as it was';
+  END IF;
+END $$;
 UPDATE post_replacements SET original_url = pg_temp.url(original_url), replacement_url = pg_temp.url(replacement_url);
 UPDATE uploads SET source = pg_temp.url(source), referer_url = pg_temp.url(referer_url), error = NULL;
 UPDATE upload_media_assets SET source_url = pg_temp.url(source_url), page_url = pg_temp.url(page_url), error = NULL;
