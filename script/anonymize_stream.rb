@@ -9,8 +9,16 @@
 # and compares every table.
 #
 #   ruby script/anonymize_stream.rb --cfg cfg.json --expected-head <version> \
-#     [--canary <token>] [--shape out.json] \
+#     --canary canary.copy --report report.json \
 #     3< <(pg_restore --section=data -f - dump) < <(pg_restore --section=data -f - dump) | psql ...
+#
+# --canary: COPY data (pg_dump --data-only) of the rows verify phase=canaries
+#   planted in an empty copy of the schema. Read in both passes like
+#   production rows, each table's after its production rows; refused if a
+#   canary id is not above that table's largest production id.
+# --report: JSON, names and counts only: the canary rows the output holds
+#   (table, key column, key), shape(input) and shape(output) as
+#   script/anonymize_stream_shape.rb counts them. verify phase=stream reads it.
 #
 # Two passes over the same data, one process, so the maps stay in memory and
 # never touch a disk (they hold real names):
@@ -33,6 +41,7 @@ require "openssl"
 require "digest"
 require "optparse"
 require "bcrypt"
+require_relative "anonymize_stream_shape"
 
 module AnonStream
   module_function
@@ -176,12 +185,11 @@ module AnonStream
   class Run # rubocop:disable Metrics/ClassLength
     include AnonStream
 
-    attr_reader :log
+    attr_reader :log, :shape_input, :shape_output, :canary_keys
 
     def initialize(cfg:, expected_head:, canary: nil, test_key: nil, log: $stderr)
       @cfg = cfg
       @expected_head = expected_head
-      @canary = canary
       @log = log
       @rules = AnonStream.load_rulebook
       @structure = AnonStream.load_structure
@@ -194,6 +202,22 @@ module AnonStream
       end
       @devpw = [OpenSSL::Random.random_bytes(15)].pack("m0").tr("+/=", "xyz")
       check_rulebook
+      @shape_tables = Shape.sql_contract
+      @canary = canary ? load_canaries(canary) : {}
+    end
+
+    # The canary file's COPY blocks: table => [columns, lines].
+    def load_canaries(path)
+      blocks = {}
+      File.open(path) { |io| each_block(io) { |t, cols, lines| blocks[t] = [cols, lines.to_a] } }
+      refuse("the canary file #{path} holds no rows", "dump the tables verify phase=canaries printed (pg_dump --data-only)") if blocks.values.sum { it[1].size }.zero?
+      blocks
+    end
+
+    def new_shape
+      Shape.new(row_tables: @shape_tables, server: @server, jail: Array(@cfg["jail_names"]).map { it.to_s.downcase },
+                jail_tag: @cfg["jail_tag"].to_s, pseudonymized: @prefixes.select { it["action"] == "pseudonymize" }.map { it["prefix"] },
+                matrix_prefixes: @matrix_prefixes)
     end
 
     def check_cfg
@@ -471,18 +495,37 @@ module AnonStream
       @live_rooms_posts = {}
       @max_id = Hash.new(0)
       @in_count = Hash.new(0)
+      @shape_in = new_shape
       each_block(io) do |table, cols, lines|
         idx = cols.each_with_index.to_h
         lines.each do |line|
-          @in_count[table] += 1
           if cols.first == "id" && (i = line.index("\t") || line.length)
             id = line[0, i].to_i
             @max_id[table] = id if id > @max_id[table]
           end
-          harvest_row(table, idx, line)
+          take_row(table, idx, line)
+        end
+      end
+      @canary.each do |table, (cols, lines)|
+        idx = cols.each_with_index.to_h
+        lines.each do |line|
+          if idx.key?("id") && (id = line.split("\t", -1)[idx["id"]]).match?(/\A[0-9]+\z/) && id.to_i <= @max_id[table]
+            refuse("a canary row in #{table} has id #{id}, not above production's largest (#{@max_id[table]})",
+                   "plant the canaries with verify phase=canaries, which starts every sequence at 2,000,000,000")
+          end
+          take_row(table, idx, line)
         end
       end
       build_maps
+      @shape_input = @shape_in.metrics
+      @shape_in = nil
+    end
+
+    def take_row(table, idx, line)
+      @in_count[table] += 1
+      @shape_in.count(table)
+      @shape_in.feed(table, idx, line.split("\t", -1)) if @shape_in.need?(table)
+      harvest_row(table, idx, line)
     end
 
     def harvest_row(table, idx, line)
@@ -490,6 +533,7 @@ module AnonStream
       when "fourier_tag_sources"
         f = line.split("\t", -1)
         tag = dec(f[idx["tag"]])
+        @shape_in.fts(f[idx["public"]] == "t")
         if f[idx["public"]] == "f"
           @fts_private[tag] = true
           @private[f[idx["post_id"]].to_i] << -tag
@@ -1001,44 +1045,85 @@ module AnonStream
       @now = Time.now.utc.strftime("%Y-%m-%d %H:%M:%S.%6N")
       @out_count = Hash.new(0)
       @devlogins = []
+      @shape_out = new_shape
+      @canary_keys = []
+      seen = {}
       each_block(io, out) do |table, cols, lines|
         t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        seen[table] = true
         idx = cols.each_with_index.to_h
         missing = REWRITES.fetch(table, []).reject { idx.key?(it) }
         refuse("#{table} has no column #{missing.join(", ")} in the copy", "the copy is not at this checkout's schema") if missing.any?
         n_in = 0
-        purge = @purge.include?(table)
-        rule = ROW_RULES.include?(table)
-        pub_last = idx["public"] == cols.size - 1
+        kind = block_kind(table, idx, cols)
         lines.each do |line|
           n_in += 1
-          next if purge
-
-          if table == "fourier_tag_sources"
-            next if pub_last ? line.end_with?("\tf") : line.split("\t", -1)[idx["public"]] == "f"
+          emit_row(table, kind, idx, line, out)
+        end
+        if (canary = @canary[table])
+          ccols, clines = canary
+          order = cols.map { ccols.index(it) }
+          key = idx.key?("id") ? "id" : cols.first
+          clines.each do |line|
+            n_in += 1
             f = line.split("\t", -1)
-            tag = dec(f[idx["tag"]])
-            if (fake = @tagmap[tag])
-              f[idx["tag"]] = enc(fake)
-              line = f.join("\t")
-            end
-          elsif rule
-            row = Row.new(idx, line.split("\t", -1))
-            next if rewrite(table, row) == :drop
+            emitted = emit_row(table, kind, idx, order.map { f[it] }.join("\t"), out) or next
 
-            line = row.line
+            @canary_keys << { "tbl" => table, "keycol" => key, "val" => dec(emitted.split("\t", -1)[idx[key]]) }
           end
-          out << line << "\n"
-          @out_count[table] += 1
         end
         if table == "ar_internal_metadata"
-          out << ["anonymized_for_dev", Time.now.utc.strftime("%Y-%m-%dT%H:%M:%SZ"), @now, @now].join("\t") << "\n"
+          line = ["anonymized_for_dev", Time.now.utc.strftime("%Y-%m-%dT%H:%M:%SZ"), @now, @now].join("\t")
+          out << line << "\n"
           @out_count[table] += 1
+          @shape_out.count(table)
         end
         log.puts format("[stream] %s in=%d out=%d %.1fs", table, n_in, @out_count[table], Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0)
       end
+      unseen = @canary.keys - seen.keys
+      refuse("the dump has no block for canary table(s) #{unseen.join(", ")}", "pass 2 reads the whole dump; canaries for a table the dump lacks cannot be checked") if unseen.any?
+      @shape_output = @shape_out.metrics
       @devlogins.sort_by { |_, level, id| [-level, id] }.each { |n, l, _| log.puts "[anon] dev login: #{n} (level #{l})" }
       log.puts "[anon] dev password for those logins (stored nowhere in the database): #{@devpw}"
+    end
+
+    # How pass 2 treats every row of a table, decided once per block.
+    def block_kind(table, idx, cols)
+      return :purge if @purge.include?(table)
+      return ((idx["public"] == cols.size - 1) ? :fts_last : :fts) if table == "fourier_tag_sources"
+
+      ROW_RULES.include?(table) ? :rule : :plain
+    end
+
+    # One row of pass 2, production or canary: rewritten or dropped, then
+    # written and counted for shape(output). Returns the line written, or nil.
+    def emit_row(table, kind, idx, line, out)
+      case kind
+      when :purge then return
+      when :fts_last, :fts
+        return unless (kind == :fts_last) ? line.end_with?("\tt") : (line.split("\t", -1)[idx["public"]] == "t")
+
+        f = line.split("\t", -1)
+        if (fake = @tagmap[dec(f[idx["tag"]])])
+          f[idx["tag"]] = enc(fake)
+          line = f.join("\t")
+        end
+        @shape_out.fts(true)
+      when :rule
+        row = Row.new(idx, line.split("\t", -1))
+        return if rewrite(table, row) == :drop
+
+        line = row.line
+      end
+      out << line << "\n"
+      @out_count[table] += 1
+      @shape_out.count(table)
+      @shape_out.feed(table, idx, line.split("\t", -1)) if @shape_out.need?(table)
+      line
+    end
+
+    def report
+      { "canary_rows" => @canary_keys, "shape_input" => @shape_input, "shape_output" => @shape_output }
     end
 
     ROW_RULES = (REWRITES.keys + %w[matrix_placement_cursors media_assets ai_tags post_room_links]).freeze
@@ -1074,10 +1159,12 @@ module AnonStream
 
   def main(argv)
     opts = {}
+    report = nil
     OptionParser.new do |o|
       o.on("--cfg FILE") { opts[:cfg] = JSON.parse(File.read(it)) }
       o.on("--expected-head V") { opts[:expected_head] = it }
-      o.on("--canary TOKEN") { opts[:canary] = it }
+      o.on("--canary FILE") { opts[:canary] = it }
+      o.on("--report FILE") { report = it }
       o.on("--test-key HEX") { opts[:test_key] = it }
     end.parse!(argv)
     refuse("--cfg and --expected-head are required", "see the header of #{__FILE__}") unless opts[:cfg] && opts[:expected_head]
@@ -1088,6 +1175,7 @@ module AnonStream
     out.sync = false
     run.pass2($stdin, out)
     out.flush
+    File.write(report, "#{JSON.pretty_generate(run.report)}\n") if report
     0
   rescue Refusal => e
     warn "[stream] refused: #{e.message}"

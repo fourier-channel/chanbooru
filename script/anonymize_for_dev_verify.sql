@@ -30,11 +30,13 @@
 
 \set ON_ERROR_STOP on
 \timing on
-SELECT :'phase' IN ('before', 'after', 'final') AS phase_ok,
-       :'phase' = 'before' AS is_before, :'phase' = 'after' AS is_after, :'phase' = 'final' AS is_final \gset
+SELECT :'phase' IN ('before', 'after', 'final', 'canaries', 'stream') AS phase_ok,
+       :'phase' = 'before' AS is_before, :'phase' = 'after' AS is_after, :'phase' = 'final' AS is_final,
+       :'phase' = 'canaries' AS is_canaries, :'phase' = 'stream' AS is_stream,
+       :'phase' IN ('before', 'canaries') AS plants \gset
 \if :phase_ok
 \else
-  DO $$ BEGIN RAISE EXCEPTION 'set -v phase=before, after or final'; END $$;
+  DO $$ BEGIN RAISE EXCEPTION 'set -v phase=before, after, final, canaries or stream'; END $$;
 \endif
 
 -- For the whole session, every phase and transaction (SET LOCAL would end at
@@ -53,7 +55,244 @@ CREATE TEMP TABLE anon_v_re ON COMMIT DROP AS
     FROM anon_v_input, jsonb_array_elements(cfg -> 'prefixes') e WHERE e ->> 'action' = 'pseudonymize';
 
 -- ===========================================================================
--- THE SCAN, shared by 'after' and 'final'
+-- SHAPE, shared by 'before', 'after' and 'stream'
+-- ===========================================================================
+-- Numbers that anonymizing must not change (computed with the same code
+-- before and after; counts only, no values). script/anonymize_stream.rb
+-- computes the same metrics in Ruby over its input and its output and reads
+-- this function's metric names and row-count tables to stay in step; 'stream'
+-- checks the two against each other on the loaded database.
+CREATE FUNCTION pg_temp.anon_shape() RETURNS TABLE (metric text, val text) LANGUAGE plpgsql AS
+$fn$
+DECLARE
+  cfg jsonb := (SELECT cfg FROM anon_v_input);
+  srv text := lower(cfg ->> 'matrix_server');
+  jail text[] := ARRAY(SELECT lower(x) FROM jsonb_array_elements_text(cfg -> 'jail_names') x);
+  jtag text := cfg ->> 'jail_tag';
+  pse text := (SELECT '^(' || string_agg(e ->> 'prefix', '|' ORDER BY length(e ->> 'prefix') DESC) || ')'
+                 FROM jsonb_array_elements(cfg -> 'prefixes') e WHERE e ->> 'action' = 'pseudonymize');
+  mst text[] := ARRAY(SELECT e ->> 'prefix' FROM jsonb_array_elements(cfg -> 'prefixes') e WHERE lower(e ->> 'provenance') = 'matrix');
+  tname text;
+BEGIN
+  FOREACH tname IN ARRAY ARRAY['posts', 'post_versions', 'tags', 'tag_versions', 'tag_aliases', 'tag_implications', 'artists',
+                           'artist_versions', 'artist_urls', 'wiki_pages', 'wiki_page_versions', 'users', 'user_name_change_requests',
+                           'email_addresses', 'dmails', 'comments', 'comment_votes', 'forum_topics', 'forum_posts', 'forum_post_votes',
+                           'forum_topic_visits', 'pools', 'pool_versions', 'favorite_groups', 'favorites', 'post_votes', 'post_flags',
+                           'post_appeals', 'post_approvals', 'post_disapprovals', 'post_replacements', 'notes', 'note_versions',
+                           'mod_actions', 'bans', 'user_feedback', 'saved_searches', 'creator_galleries', 'creator_groups',
+                           'creator_group_memberships', 'creator_gallery_posts', 'creator_post_audiences', 'creator_user_rules',
+                           'creator_join_requests', 'creator_claim_requests', 'creator_audience_groups', 'creator_gallery_messages', 'creator_tag_releases',
+                           'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'creator_gallery_presets', 'user_perks',
+                           'artist_claims', 'character_claims', 'tag_grants', 'tag_quarantines', 'landing_categories', 'landing_settings',
+                           'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'post_clip_references', 'artist_commentaries', 'artist_commentary_versions',
+                           'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors', 'stock_submissions'] LOOP
+    metric := 'rows:' || tname;
+    EXECUTE format('SELECT count(*)::text FROM public.%I', tname) INTO val;
+    RETURN NEXT;
+  END LOOP;
+
+  -- Reduced tables: the rows the anonymizer's rule keeps.
+  CREATE TEMP TABLE IF NOT EXISTS anon_v_pinned AS
+    SELECT media_asset_id AS id FROM post_replacements WHERE media_asset_id IS NOT NULL
+    UNION SELECT old_media_asset_id FROM post_replacements WHERE old_media_asset_id IS NOT NULL;
+  ANALYZE anon_v_pinned;
+  CREATE TEMP TABLE IF NOT EXISTS anon_v_kept_assets AS
+    SELECT ma.id FROM media_assets ma WHERE EXISTS (SELECT 1 FROM posts p WHERE p.md5 = ma.md5) OR ma.id IN (SELECT id FROM anon_v_pinned);
+  -- A temp table never gets statistics on its own: unanalyzed, the planner
+  -- took 200 ids for 1.2M and ran kept:ai_tags as a nested loop -- an hour.
+  CREATE UNIQUE INDEX IF NOT EXISTS anon_v_kept_assets_id ON anon_v_kept_assets (id);
+  ANALYZE anon_v_kept_assets;
+  metric := 'kept:media_assets'; SELECT count(*)::text INTO val FROM anon_v_kept_assets; RETURN NEXT;
+  metric := 'kept:media_metadata'; SELECT count(*)::text INTO val FROM media_metadata WHERE media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
+  metric := 'kept:upload_media_assets'; SELECT count(*)::text INTO val FROM upload_media_assets WHERE media_asset_id IS NULL OR media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
+  metric := 'kept:ai_tags'; SELECT count(*)::text INTO val FROM ai_tags WHERE media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
+  metric := 'kept:uploads'; SELECT count(*)::text INTO val FROM uploads u
+    WHERE NOT EXISTS (SELECT 1 FROM upload_media_assets x WHERE x.upload_id = u.id)
+       OR EXISTS (SELECT 1 FROM upload_media_assets x WHERE x.upload_id = u.id
+                   AND (x.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM anon_v_kept_assets k WHERE k.id = x.media_asset_id))); RETURN NEXT;
+  -- An indexed lookup, not IN (subquery): inside the correlated EXISTS an IN
+  -- is a subplan whose cost depends on work_mem; the index makes it one probe.
+  metric := 'kept:matrix_media'; SELECT count(*)::text INTO val FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc); RETURN NEXT;
+  metric := 'kept:matrix_rooms'; SELECT count(*)::text INTO val FROM matrix_rooms WHERE id IN (
+      SELECT unnest(room_ids) FROM posts UNION SELECT unnest(mm.room_ids) FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)); RETURN NEXT;
+  metric := 'kept:post_room_links'; SELECT count(*)::text INTO val FROM post_room_links WHERE matrix_room_id IN (
+      SELECT unnest(room_ids) FROM posts UNION SELECT unnest(mm.room_ids) FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)); RETURN NEXT;
+  metric := 'kept:fourier_generation_metadata'; SELECT count(*)::text INTO val FROM fourier_generation_metadata g
+    WHERE EXISTS (SELECT 1 FROM posts p WHERE p.md5 = g.md5) OR EXISTS (SELECT 1 FROM posts p WHERE p.md5 = g.raw_md5); RETURN NEXT;
+  metric := 'kept:fourier_tag_sources'; SELECT count(*)::text INTO val FROM fourier_tag_sources WHERE public; RETURN NEXT;
+  DROP TABLE anon_v_kept_assets;
+  DROP TABLE anon_v_pinned;
+
+  -- Tags keep their counts; creator tags keep their size distribution.
+  metric := 'tags:post_count_sum'; SELECT sum(post_count)::text INTO val FROM tags; RETURN NEXT;
+  metric := 'tags:by_category'; SELECT string_agg(category || '=' || n, ',' ORDER BY category) INTO val FROM (SELECT category, count(*) AS n FROM tags GROUP BY category) s; RETURN NEXT;
+  metric := 'tags:creator_tag_sizes'; SELECT md5(coalesce(string_agg(post_count::text, ',' ORDER BY post_count), '')) INTO val FROM tags
+    WHERE lower(name) ~ pse AND id NOT IN (SELECT tag_id FROM tag_quarantines WHERE state = 'banished'); RETURN NEXT;
+  metric := 'posts:tag_counts'; SELECT sum(tag_count) || '/' || sum(tag_count_artist) || '/' || sum(tag_count_character) INTO val FROM posts; RETURN NEXT;
+
+  -- The jail (Post.jail_deletions, legal_hold?, post_jail rows, the jail tag).
+  metric := 'jail:deletions'; SELECT count(*)::text INTO val FROM mod_actions ma
+    WHERE ma.category = 42 AND ma.subject_type = 'Post'
+      AND ma.description LIKE ('deleted post #' || ma.subject_id || ', reason: troll jail: %')
+      AND (lower(coalesce((SELECT r.original_name FROM user_name_change_requests r WHERE r.user_id = ma.creator_id AND r.created_at > ma.created_at ORDER BY r.created_at, r.id LIMIT 1),
+                          (SELECT u.name FROM users u WHERE u.id = ma.creator_id))) = ANY (jail)
+           OR (SELECT lower(u.name) FROM users u WHERE u.id = ma.creator_id) = ANY (jail)); RETURN NEXT;
+  metric := 'jail:legal_holds'; SELECT count(*)::text INTO val FROM mod_actions ma
+    WHERE ma.category = 42 AND ma.subject_type = 'Post'
+      AND ma.description LIKE ('deleted post #' || ma.subject_id || ', reason: troll jail: radioactive%')
+      AND (lower(coalesce((SELECT r.original_name FROM user_name_change_requests r WHERE r.user_id = ma.creator_id AND r.created_at > ma.created_at ORDER BY r.created_at, r.id LIMIT 1),
+                          (SELECT u.name FROM users u WHERE u.id = ma.creator_id))) = ANY (jail)
+           OR (SELECT lower(u.name) FROM users u WHERE u.id = ma.creator_id) = ANY (jail)); RETURN NEXT;
+  metric := 'jail:post_jail_rows'; SELECT count(*)::text INTO val FROM mod_actions WHERE category = 1114 AND description LIKE 'jailed post #%, reason: troll jail%'; RETURN NEXT;
+  metric := 'jail:deleted_with_tag'; SELECT count(*)::text INTO val FROM posts WHERE is_deleted AND string_to_array(tag_string, ' ') @> ARRAY[jtag]; RETURN NEXT;
+  metric := 'flags:categories'; SELECT count(*) FILTER (WHERE reason = 'Unapproved in three days') || '/'
+                                     || count(*) FILTER (WHERE reason LIKE 'Unapproved in three days after returning to moderation queue%') || '/'
+                                     || count(*) FILTER (WHERE reason LIKE 'troll jail%') INTO val FROM post_flags; RETURN NEXT;
+
+  -- Cross-kind equalities the code relies on.
+  metric := 'claims:artist_standing'; SELECT count(*)::text INTO val FROM artist_claims c JOIN creator_galleries g ON g.id = c.creator_gallery_id
+    WHERE c.status = 'approved' AND lower(c.tag_name) ~ pse
+      AND NOT EXISTS (SELECT 1 FROM tags t JOIN tag_quarantines q ON q.tag_id = t.id WHERE t.name = c.tag_name AND q.state = 'banished')
+      AND (EXISTS (SELECT 1 FROM unnest(mst) p WHERE starts_with(lower(c.tag_name), p))
+           OR regexp_replace(lower(c.tag_name), pse, '') = lower(substring(g.matrix_id FROM '^@([^:]+):'))); RETURN NEXT;
+  metric := 'claims:character_qualifier'; SELECT count(*)::text INTO val FROM character_claims c LEFT JOIN creator_galleries g ON g.id = c.creator_gallery_id
+    WHERE lower(substring(c.tag_name FROM '_\(([^()]+)\)$')) = lower(coalesce(g.slug, c.creator_slug))
+      AND NOT EXISTS (SELECT 1 FROM tags t JOIN tag_quarantines q ON q.tag_id = t.id WHERE t.name = c.tag_name AND q.state = 'banished'); RETURN NEXT;
+  metric := 'groups:named_for_creator'; SELECT count(*)::text INTO val FROM creator_groups cg JOIN creator_galleries g ON g.id = cg.creator_gallery_id
+    WHERE lower(substring(g.matrix_id FROM '^@[^:]+:(.+)$')) = srv
+      AND EXISTS (SELECT 1 FROM unnest(mst) p WHERE starts_with(cg.name, p || lower(substring(g.matrix_id FROM '^@([^:]+):')) || '_')); RETURN NEXT;
+  metric := 'creators:recorded_with_gallery'; SELECT count(*)::text INTO val FROM fourier_post_creators f WHERE lower(f.mxid) IN (SELECT lower(matrix_id) FROM creator_galleries); RETURN NEXT;
+  metric := 'creators:gallery_has_master_tag'; SELECT count(*)::text INTO val FROM creator_galleries g
+    WHERE lower(substring(g.matrix_id FROM '^@[^:]+:(.+)$')) = srv
+      AND EXISTS (SELECT 1 FROM tags t WHERE t.name = ANY (ARRAY(SELECT p || lower(substring(g.matrix_id FROM '^@([^:]+):')) FROM unnest(mst) p))
+                     AND NOT EXISTS (SELECT 1 FROM tag_quarantines q WHERE q.tag_id = t.id AND q.state = 'banished')); RETURN NEXT;
+  metric := 'creators:account_named_as_master_tag'; SELECT count(*)::text INTO val FROM users u
+    WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = ANY (ARRAY(SELECT p || lower(u.name) FROM unnest(mst) p))
+                    AND NOT EXISTS (SELECT 1 FROM tag_quarantines q WHERE q.tag_id = t.id AND q.state = 'banished')); RETURN NEXT;
+  metric := 'creators:generation_owned_by_creator'; SELECT count(*)::text INTO val FROM fourier_generation_metadata g
+    JOIN posts p ON p.md5 = g.md5 JOIN fourier_post_creators f ON f.post_id = p.id WHERE lower(f.mxid) = lower(g.poster); RETURN NEXT;
+  metric := 'mxc:post_source_matches'; SELECT count(*)::text INTO val FROM post_mxcs pm JOIN posts p ON p.id = pm.post_id
+    WHERE pm.source = 'post_source' AND pm.mxc = p.source; RETURN NEXT;
+  metric := 'joins:alias_consequent_exists'; SELECT count(*)::text INTO val FROM tag_aliases a WHERE a.status = 'active' AND EXISTS (SELECT 1 FROM tags t WHERE t.name = a.consequent_name); RETURN NEXT;
+  metric := 'joins:wiki_title_is_tag'; SELECT count(*)::text INTO val FROM wiki_pages w WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = w.title); RETURN NEXT;
+  metric := 'joins:artist_name_is_tag'; SELECT count(*)::text INTO val FROM artists a WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = a.name); RETURN NEXT;
+END
+$fn$;
+
+-- ===========================================================================
+-- THE CANARY SCAN, shared by 'after' and 'stream': plant fresh canaries, scan
+-- everything once, roll them back. It must find exactly the fresh canaries:
+-- the copy is clean AND the scan is not blind. toka is the token of the
+-- canaries planted before anonymizing, which must be gone.
+-- ===========================================================================
+CREATE FUNCTION pg_temp.anon_canary_scan(use_ledger boolean, toka text) RETURNS void LANGUAGE plpgsql AS
+$scan$
+DECLARE
+  tokp text := 'cnry' || encode(gen_random_bytes(5), 'hex');
+  uid int := (SELECT min(id) FROM users);
+  p1 text := (SELECT e ->> 'prefix' FROM jsonb_array_elements((SELECT cfg FROM anon_v_input) -> 'prefixes') e
+               WHERE e ->> 'action' = 'pseudonymize' ORDER BY (lower(e ->> 'provenance') = 'matrix') DESC, e ->> 'prefix' LIMIT 1);
+  hits jsonb;
+  missing text;
+  extra text;
+  n bigint;
+BEGIN
+  BEGIN
+    INSERT INTO news_updates (message, creator_id, updater_id, created_at, updated_at)
+    VALUES (format('post canary %s @canary_%s:example.invalid canary_%s@mail-canary.test 192.0.2.99 3fff::99 $2a$10$%s canary_%s @canary_%s:example.invalid',
+                   tokp, tokp, tokp, repeat('C', 53), toka, toka), uid, uid, now(), now());
+    INSERT INTO tags (name, post_count, category, created_at, updated_at, words) VALUES (p1 || 'canarypost_' || tokp, 0, 1, now(), now(), '{}');
+    UPDATE post_versions SET added_tags = added_tags || (p1 || 'canarypost2_' || tokp) WHERE id = (SELECT min(id) FROM post_versions);
+    UPDATE media_metadata SET metadata = metadata || jsonb_build_object('Canary', 'canary ' || tokp) WHERE id = (SELECT min(id) FROM media_metadata);
+    UPDATE users SET last_ip_addr = '192.0.2.98' WHERE id = uid;
+    SELECT coalesce(jsonb_agg(to_jsonb(f)), '[]'::jsonb) INTO hits FROM pg_temp.anon_scan(use_ledger, ARRAY[toka, tokp]) f;
+    RAISE EXCEPTION 'anon_rollback_sentinel';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'anon_rollback_sentinel' THEN RAISE; END IF;
+  END;
+
+  WITH f AS (SELECT x ->> 'tbl' AS tbl, x ->> 'col' AS col, x ->> 'rule' AS rule, (x ->> 'n')::bigint AS n FROM jsonb_array_elements(hits) x),
+       want_ledger(tbl, col, rule) AS (VALUES ('news_updates', 'message', 'ledger:mxid'), ('news_updates', 'message', 'ledger:name')),
+       want_rules(tbl, col, rule) AS (VALUES
+         ('news_updates', 'message', 'canary'), ('news_updates', 'message', 'email'), ('news_updates', 'message', 'mxid'),
+         ('news_updates', 'message', 'ipv4'), ('news_updates', 'message', 'ipv6'), ('news_updates', 'message', 'bcrypt'),
+         ('tags', 'name', 'canary'), ('tags', 'name', 'creator_tag'),
+         ('post_versions', 'added_tags', 'canary'), ('post_versions', 'added_tags', 'creator_tag'),
+         ('media_metadata', 'metadata', 'canary'), ('users', 'last_ip_addr', 'inet_value')),
+       want AS (SELECT * FROM want_rules UNION ALL SELECT * FROM want_ledger WHERE use_ledger)
+  SELECT (SELECT string_agg(w.tbl || '.' || w.col || ' ' || w.rule, '; ') FROM want w
+           WHERE NOT EXISTS (SELECT 1 FROM f WHERE f.tbl = w.tbl AND f.col = w.col AND f.rule = w.rule)),
+         (SELECT string_agg(f.tbl || '.' || f.col || ' ' || f.rule || ' x' || f.n || ' (first at ctid ' || coalesce(fx.sample, '?') || ')', '; ')
+            FROM f LEFT JOIN LATERAL (SELECT x ->> 'sample' AS sample FROM jsonb_array_elements(hits) x
+                                       WHERE x ->> 'tbl' = f.tbl AND x ->> 'col' = f.col AND x ->> 'rule' = f.rule LIMIT 1) fx ON true
+           WHERE f.n <> 1
+              OR NOT (EXISTS (SELECT 1 FROM want w WHERE w.tbl = f.tbl AND w.col = f.col AND w.rule = f.rule)
+                      OR (f.tbl = 'news_updates' AND f.col = 'message' AND f.rule LIKE 'ledger:%')))
+    INTO missing, extra;
+  IF extra IS NOT NULL THEN
+    RAISE EXCEPTION 'LEAK: the scan found real data (or more than the planted canary): %', extra
+      USING HINT = 'Inspect each table.column at the ctid given, in this throwaway database only. Fix script/anonymize_for_dev.sql, restore a fresh copy and run all phases again. Do not dump this copy.';
+  END IF;
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION 'BLIND SCAN: canaries planted after anonymizing were not found: %', missing
+      USING HINT = 'The scan cannot see that rule or that column type, so its clean result proves nothing. Fix pg_temp.anon_scan.';
+  END IF;
+
+  SELECT (SELECT count(*) FROM news_updates WHERE message LIKE '%' || tokp || '%') + (SELECT count(*) FROM tags WHERE name LIKE '%' || tokp || '%')
+       + (SELECT count(*) FROM post_versions WHERE array_to_string(added_tags, ' ') LIKE '%' || tokp || '%')
+       + (SELECT count(*) FROM media_metadata WHERE metadata::text LIKE '%' || tokp || '%')
+       + (SELECT count(*) FROM users WHERE last_ip_addr IS NOT NULL) INTO n;
+  IF n > 0 THEN RAISE EXCEPTION 'the after-canaries were not rolled back (% rows)', n; END IF;
+  RAISE NOTICE '[verify] scan clean; it found each of the % planted canary findings and nothing else. After-canary token (fake): %', jsonb_array_length(hits), tokp;
+END
+$scan$;
+
+-- ===========================================================================
+-- COLUMN-LEVEL CHECKS, shared by 'after' and 'stream' (the two that need the
+-- ledger stay in 'after'; in 'stream' the filter asserts them on its rows)
+-- ===========================================================================
+CREATE FUNCTION pg_temp.anon_hard_checks() RETURNS void LANGUAGE plpgsql AS
+$hard$
+DECLARE
+  n bigint;
+  t text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM users WHERE totp_secret IS NOT NULL OR backup_codes IS NOT NULL OR last_ip_addr IS NOT NULL OR custom_style IS NOT NULL) THEN
+    RAISE EXCEPTION 'users: a 2FA secret, address or custom style survived';
+  END IF;
+  IF EXISTS (SELECT 1 FROM email_addresses WHERE address !~ '^u[0-9]+@example\.invalid$' OR normalized_address <> address OR is_deliverable) THEN
+    RAISE EXCEPTION 'email_addresses: an address is not u<id>@example.invalid, or is deliverable';
+  END IF;
+  FOREACH t IN ARRAY ARRAY['api_keys', 'good_jobs', 'good_job_executions', 'good_job_batches', 'good_job_processes', 'good_job_settings',
+                           'ip_bans', 'ip_geolocations', 'login_sessions', 'rate_limits', 'signup_tokens', 'site_credentials',
+                           'upgrade_codes', 'user_events', 'user_sessions', 'user_upgrades', 'dtext_links', 'matrix_voice_sets',
+                           'login_help_requests', 'creator_canary_alerts'] LOOP
+    EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n;
+    IF n > 0 THEN RAISE EXCEPTION '%: % rows survived the purge', t, n; END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM fourier_tag_sources WHERE NOT public) THEN RAISE EXCEPTION 'fourier_tag_sources: a private row survived'; END IF;
+  IF EXISTS (SELECT 1 FROM bulk_update_requests WHERE results <> '[]'::jsonb) THEN RAISE EXCEPTION 'bulk_update_requests: a run record (results) survived'; END IF;
+  IF EXISTS (SELECT 1 FROM creator_galleries WHERE claim_code_digest IS NOT NULL OR claim_code_expires_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'creator_galleries: a claim code survived';
+  END IF;
+  IF EXISTS (SELECT 1 FROM media_assets ma WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.md5 = ma.md5)
+                AND NOT EXISTS (SELECT 1 FROM post_replacements r WHERE r.media_asset_id = ma.id)
+                AND NOT EXISTS (SELECT 1 FROM post_replacements r WHERE r.old_media_asset_id = ma.id)) THEN
+    RAISE EXCEPTION 'media_assets: an unposted asset survived';
+  END IF;
+  IF EXISTS (SELECT 1 FROM matrix_media mm WHERE NOT EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)) THEN RAISE EXCEPTION 'matrix_media: a row no post carries survived'; END IF;
+  IF EXISTS (SELECT 1 FROM post_room_links l
+              WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE l.matrix_room_id = ANY (p.room_ids))
+                AND NOT EXISTS (SELECT 1 FROM matrix_media mm WHERE l.matrix_room_id = ANY (mm.room_ids))) THEN
+    RAISE EXCEPTION 'post_room_links: a link to a room no post or kept medium is in survived';
+  END IF;
+  IF EXISTS (SELECT 1 FROM ai_tags a WHERE NOT EXISTS (SELECT 1 FROM media_assets ma WHERE ma.id = a.media_asset_id)) THEN RAISE EXCEPTION 'ai_tags: orphan rows survived'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'environment' AND value = 'development') THEN RAISE EXCEPTION 'ar_internal_metadata: environment is not development'; END IF;
+END
+$hard$;
+
+-- ===========================================================================
+-- THE SCAN, shared by 'after', 'final' and 'stream'
 -- ===========================================================================
 CREATE FUNCTION pg_temp.anon_scan_cols() RETURNS TABLE (tbl text, col text, kind text, is_array boolean) LANGUAGE sql STABLE AS
 $$ SELECT c.table_name::text, c.column_name::text,
@@ -209,129 +448,42 @@ CREATE SCHEMA anon_snapshot;
 CREATE TABLE anon_snapshot.meta (k text PRIMARY KEY, v text NOT NULL);
 INSERT INTO anon_snapshot.meta VALUES ('token', 'cnry' || encode(gen_random_bytes(5), 'hex')), ('cfg', (SELECT cfg::text FROM anon_v_input));
 
--- Shape: numbers that anonymizing must not change (computed with the same
--- code before and after; counts only, no values).
-CREATE FUNCTION anon_snapshot.shape() RETURNS TABLE (metric text, val text) LANGUAGE plpgsql AS
-$fn$
-DECLARE
-  cfg jsonb := (SELECT v::jsonb FROM anon_snapshot.meta WHERE k = 'cfg');
-  srv text := lower(cfg ->> 'matrix_server');
-  jail text[] := ARRAY(SELECT lower(x) FROM jsonb_array_elements_text(cfg -> 'jail_names') x);
-  jtag text := cfg ->> 'jail_tag';
-  pse text := (SELECT '^(' || string_agg(e ->> 'prefix', '|' ORDER BY length(e ->> 'prefix') DESC) || ')'
-                 FROM jsonb_array_elements(cfg -> 'prefixes') e WHERE e ->> 'action' = 'pseudonymize');
-  mst text[] := ARRAY(SELECT e ->> 'prefix' FROM jsonb_array_elements(cfg -> 'prefixes') e WHERE lower(e ->> 'provenance') = 'matrix');
-  tname text;
-BEGIN
-  FOREACH tname IN ARRAY ARRAY['posts', 'post_versions', 'tags', 'tag_versions', 'tag_aliases', 'tag_implications', 'artists',
-                           'artist_versions', 'artist_urls', 'wiki_pages', 'wiki_page_versions', 'users', 'user_name_change_requests',
-                           'email_addresses', 'dmails', 'comments', 'comment_votes', 'forum_topics', 'forum_posts', 'forum_post_votes',
-                           'forum_topic_visits', 'pools', 'pool_versions', 'favorite_groups', 'favorites', 'post_votes', 'post_flags',
-                           'post_appeals', 'post_approvals', 'post_disapprovals', 'post_replacements', 'notes', 'note_versions',
-                           'mod_actions', 'bans', 'user_feedback', 'saved_searches', 'creator_galleries', 'creator_groups',
-                           'creator_group_memberships', 'creator_gallery_posts', 'creator_post_audiences', 'creator_user_rules',
-                           'creator_join_requests', 'creator_claim_requests', 'creator_audience_groups', 'creator_gallery_messages', 'creator_tag_releases',
-                           'creator_gallery_harmonics', 'creator_gallery_post_views', 'creator_harmonic_removals', 'creator_gallery_presets', 'user_perks',
-                           'artist_claims', 'character_claims', 'tag_grants', 'tag_quarantines', 'landing_categories', 'landing_settings',
-                           'modulation_settings', 'fourier_post_creators', 'post_mxcs', 'post_clip_references', 'artist_commentaries', 'artist_commentary_versions',
-                           'bulk_update_requests', 'news_updates', 'moderation_reports', 'reactions', 'matrix_placement_cursors', 'stock_submissions'] LOOP
-    metric := 'rows:' || tname;
-    EXECUTE format('SELECT count(*)::text FROM public.%I', tname) INTO val;
-    RETURN NEXT;
-  END LOOP;
-
-  -- Reduced tables: the rows the anonymizer's rule keeps.
-  CREATE TEMP TABLE IF NOT EXISTS anon_v_pinned AS
-    SELECT media_asset_id AS id FROM post_replacements WHERE media_asset_id IS NOT NULL
-    UNION SELECT old_media_asset_id FROM post_replacements WHERE old_media_asset_id IS NOT NULL;
-  ANALYZE anon_v_pinned;
-  CREATE TEMP TABLE IF NOT EXISTS anon_v_kept_assets AS
-    SELECT ma.id FROM media_assets ma WHERE EXISTS (SELECT 1 FROM posts p WHERE p.md5 = ma.md5) OR ma.id IN (SELECT id FROM anon_v_pinned);
-  -- A temp table never gets statistics on its own: unanalyzed, the planner
-  -- took 200 ids for 1.2M and ran kept:ai_tags as a nested loop -- an hour.
-  CREATE UNIQUE INDEX IF NOT EXISTS anon_v_kept_assets_id ON anon_v_kept_assets (id);
-  ANALYZE anon_v_kept_assets;
-  metric := 'kept:media_assets'; SELECT count(*)::text INTO val FROM anon_v_kept_assets; RETURN NEXT;
-  metric := 'kept:media_metadata'; SELECT count(*)::text INTO val FROM media_metadata WHERE media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
-  metric := 'kept:upload_media_assets'; SELECT count(*)::text INTO val FROM upload_media_assets WHERE media_asset_id IS NULL OR media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
-  metric := 'kept:ai_tags'; SELECT count(*)::text INTO val FROM ai_tags WHERE media_asset_id IN (SELECT id FROM anon_v_kept_assets); RETURN NEXT;
-  metric := 'kept:uploads'; SELECT count(*)::text INTO val FROM uploads u
-    WHERE NOT EXISTS (SELECT 1 FROM upload_media_assets x WHERE x.upload_id = u.id)
-       OR EXISTS (SELECT 1 FROM upload_media_assets x WHERE x.upload_id = u.id
-                   AND (x.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM anon_v_kept_assets k WHERE k.id = x.media_asset_id))); RETURN NEXT;
-  -- An indexed lookup, not IN (subquery): inside the correlated EXISTS an IN
-  -- is a subplan whose cost depends on work_mem; the index makes it one probe.
-  metric := 'kept:matrix_media'; SELECT count(*)::text INTO val FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc); RETURN NEXT;
-  metric := 'kept:matrix_rooms'; SELECT count(*)::text INTO val FROM matrix_rooms WHERE id IN (
-      SELECT unnest(room_ids) FROM posts UNION SELECT unnest(mm.room_ids) FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)); RETURN NEXT;
-  metric := 'kept:post_room_links'; SELECT count(*)::text INTO val FROM post_room_links WHERE matrix_room_id IN (
-      SELECT unnest(room_ids) FROM posts UNION SELECT unnest(mm.room_ids) FROM matrix_media mm WHERE EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)); RETURN NEXT;
-  metric := 'kept:fourier_generation_metadata'; SELECT count(*)::text INTO val FROM fourier_generation_metadata g
-    WHERE EXISTS (SELECT 1 FROM posts p WHERE p.md5 = g.md5) OR EXISTS (SELECT 1 FROM posts p WHERE p.md5 = g.raw_md5); RETURN NEXT;
-  metric := 'kept:fourier_tag_sources'; SELECT count(*)::text INTO val FROM fourier_tag_sources WHERE public; RETURN NEXT;
-  DROP TABLE anon_v_kept_assets;
-  DROP TABLE anon_v_pinned;
-
-  -- Tags keep their counts; creator tags keep their size distribution.
-  metric := 'tags:post_count_sum'; SELECT sum(post_count)::text INTO val FROM tags; RETURN NEXT;
-  metric := 'tags:by_category'; SELECT string_agg(category || '=' || n, ',' ORDER BY category) INTO val FROM (SELECT category, count(*) AS n FROM tags GROUP BY category) s; RETURN NEXT;
-  metric := 'tags:creator_tag_sizes'; SELECT md5(coalesce(string_agg(post_count::text, ',' ORDER BY post_count), '')) INTO val FROM tags
-    WHERE lower(name) ~ pse AND id NOT IN (SELECT tag_id FROM tag_quarantines WHERE state = 'banished'); RETURN NEXT;
-  metric := 'posts:tag_counts'; SELECT sum(tag_count) || '/' || sum(tag_count_artist) || '/' || sum(tag_count_character) INTO val FROM posts; RETURN NEXT;
-
-  -- The jail (Post.jail_deletions, legal_hold?, post_jail rows, the jail tag).
-  metric := 'jail:deletions'; SELECT count(*)::text INTO val FROM mod_actions ma
-    WHERE ma.category = 42 AND ma.subject_type = 'Post'
-      AND ma.description LIKE ('deleted post #' || ma.subject_id || ', reason: troll jail: %')
-      AND (lower(coalesce((SELECT r.original_name FROM user_name_change_requests r WHERE r.user_id = ma.creator_id AND r.created_at > ma.created_at ORDER BY r.created_at, r.id LIMIT 1),
-                          (SELECT u.name FROM users u WHERE u.id = ma.creator_id))) = ANY (jail)
-           OR (SELECT lower(u.name) FROM users u WHERE u.id = ma.creator_id) = ANY (jail)); RETURN NEXT;
-  metric := 'jail:legal_holds'; SELECT count(*)::text INTO val FROM mod_actions ma
-    WHERE ma.category = 42 AND ma.subject_type = 'Post'
-      AND ma.description LIKE ('deleted post #' || ma.subject_id || ', reason: troll jail: radioactive%')
-      AND (lower(coalesce((SELECT r.original_name FROM user_name_change_requests r WHERE r.user_id = ma.creator_id AND r.created_at > ma.created_at ORDER BY r.created_at, r.id LIMIT 1),
-                          (SELECT u.name FROM users u WHERE u.id = ma.creator_id))) = ANY (jail)
-           OR (SELECT lower(u.name) FROM users u WHERE u.id = ma.creator_id) = ANY (jail)); RETURN NEXT;
-  metric := 'jail:post_jail_rows'; SELECT count(*)::text INTO val FROM mod_actions WHERE category = 1114 AND description LIKE 'jailed post #%, reason: troll jail%'; RETURN NEXT;
-  metric := 'jail:deleted_with_tag'; SELECT count(*)::text INTO val FROM posts WHERE is_deleted AND string_to_array(tag_string, ' ') @> ARRAY[jtag]; RETURN NEXT;
-  metric := 'flags:categories'; SELECT count(*) FILTER (WHERE reason = 'Unapproved in three days') || '/'
-                                     || count(*) FILTER (WHERE reason LIKE 'Unapproved in three days after returning to moderation queue%') || '/'
-                                     || count(*) FILTER (WHERE reason LIKE 'troll jail%') INTO val FROM post_flags; RETURN NEXT;
-
-  -- Cross-kind equalities the code relies on.
-  metric := 'claims:artist_standing'; SELECT count(*)::text INTO val FROM artist_claims c JOIN creator_galleries g ON g.id = c.creator_gallery_id
-    WHERE c.status = 'approved' AND lower(c.tag_name) ~ pse
-      AND NOT EXISTS (SELECT 1 FROM tags t JOIN tag_quarantines q ON q.tag_id = t.id WHERE t.name = c.tag_name AND q.state = 'banished')
-      AND (EXISTS (SELECT 1 FROM unnest(mst) p WHERE starts_with(lower(c.tag_name), p))
-           OR regexp_replace(lower(c.tag_name), pse, '') = lower(substring(g.matrix_id FROM '^@([^:]+):'))); RETURN NEXT;
-  metric := 'claims:character_qualifier'; SELECT count(*)::text INTO val FROM character_claims c LEFT JOIN creator_galleries g ON g.id = c.creator_gallery_id
-    WHERE lower(substring(c.tag_name FROM '_\(([^()]+)\)$')) = lower(coalesce(g.slug, c.creator_slug))
-      AND NOT EXISTS (SELECT 1 FROM tags t JOIN tag_quarantines q ON q.tag_id = t.id WHERE t.name = c.tag_name AND q.state = 'banished'); RETURN NEXT;
-  metric := 'groups:named_for_creator'; SELECT count(*)::text INTO val FROM creator_groups cg JOIN creator_galleries g ON g.id = cg.creator_gallery_id
-    WHERE lower(substring(g.matrix_id FROM '^@[^:]+:(.+)$')) = srv
-      AND EXISTS (SELECT 1 FROM unnest(mst) p WHERE starts_with(cg.name, p || lower(substring(g.matrix_id FROM '^@([^:]+):')) || '_')); RETURN NEXT;
-  metric := 'creators:recorded_with_gallery'; SELECT count(*)::text INTO val FROM fourier_post_creators f WHERE lower(f.mxid) IN (SELECT lower(matrix_id) FROM creator_galleries); RETURN NEXT;
-  metric := 'creators:gallery_has_master_tag'; SELECT count(*)::text INTO val FROM creator_galleries g
-    WHERE lower(substring(g.matrix_id FROM '^@[^:]+:(.+)$')) = srv
-      AND EXISTS (SELECT 1 FROM tags t WHERE t.name = ANY (ARRAY(SELECT p || lower(substring(g.matrix_id FROM '^@([^:]+):')) FROM unnest(mst) p))
-                     AND NOT EXISTS (SELECT 1 FROM tag_quarantines q WHERE q.tag_id = t.id AND q.state = 'banished')); RETURN NEXT;
-  metric := 'creators:account_named_as_master_tag'; SELECT count(*)::text INTO val FROM users u
-    WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = ANY (ARRAY(SELECT p || lower(u.name) FROM unnest(mst) p))
-                    AND NOT EXISTS (SELECT 1 FROM tag_quarantines q WHERE q.tag_id = t.id AND q.state = 'banished')); RETURN NEXT;
-  metric := 'creators:generation_owned_by_creator'; SELECT count(*)::text INTO val FROM fourier_generation_metadata g
-    JOIN posts p ON p.md5 = g.md5 JOIN fourier_post_creators f ON f.post_id = p.id WHERE lower(f.mxid) = lower(g.poster); RETURN NEXT;
-  metric := 'mxc:post_source_matches'; SELECT count(*)::text INTO val FROM post_mxcs pm JOIN posts p ON p.id = pm.post_id
-    WHERE pm.source = 'post_source' AND pm.mxc = p.source; RETURN NEXT;
-  metric := 'joins:alias_consequent_exists'; SELECT count(*)::text INTO val FROM tag_aliases a WHERE a.status = 'active' AND EXISTS (SELECT 1 FROM tags t WHERE t.name = a.consequent_name); RETURN NEXT;
-  metric := 'joins:wiki_title_is_tag'; SELECT count(*)::text INTO val FROM wiki_pages w WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = w.title); RETURN NEXT;
-  metric := 'joins:artist_name_is_tag'; SELECT count(*)::text INTO val FROM artists a WHERE EXISTS (SELECT 1 FROM tags t WHERE t.name = a.name); RETURN NEXT;
-END
-$fn$;
-
 \echo '[verify before] shape'
-CREATE TABLE anon_snapshot.shape_before AS SELECT * FROM anon_snapshot.shape();
+CREATE TABLE anon_snapshot.shape_before AS SELECT * FROM pg_temp.anon_shape();
 
-\echo '[verify before] plant canaries'
+\endif
+\if :is_canaries
+-- ===========================================================================
+-- canaries: on an EMPTY copy of the schema (the drill's probe database), plant
+-- the same canary rows 'before' plants, with every id past 2,000,000,000 so
+-- none can meet a production id. The drill dumps the tables printed at the end
+-- (pg_dump --data-only) and hands that file to script/anonymize_stream.rb
+-- --canary, which reads it in both passes like production rows.
+-- ===========================================================================
+\echo '[verify canaries] guards'
+DO $g$
+BEGIN
+  IF EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM posts) THEN
+    RAISE EXCEPTION 'refusing: phase=canaries plants into an EMPTY copy of the schema, and this database has users or posts'
+      USING HINT = 'Create a database from pre-data only (no data), then run this phase there.';
+  END IF;
+  IF to_regnamespace('anon_snapshot') IS NOT NULL THEN RAISE EXCEPTION 'refusing: anon_snapshot already exists' USING HINT = 'Use a fresh empty copy of the schema.'; END IF;
+END
+$g$;
+CREATE SCHEMA anon_snapshot;
+CREATE TABLE anon_snapshot.meta (k text PRIMARY KEY, v text NOT NULL);
+INSERT INTO anon_snapshot.meta VALUES ('token', 'cnry' || encode(gen_random_bytes(5), 'hex')), ('cfg', (SELECT cfg::text FROM anon_v_input));
+DO $seq$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT c.oid::regclass AS seq FROM pg_class c WHERE c.relkind = 'S' AND c.relnamespace = 'public'::regnamespace LOOP
+    PERFORM setval(r.seq, 2000000000, false);
+  END LOOP;
+END
+$seq$;
+\endif
+\if :plants
+\echo '[verify] plant canaries'
 CREATE TABLE anon_snapshot.canary_rows (ord serial PRIMARY KEY, tbl text NOT NULL, keycol text NOT NULL, val text NOT NULL);
 DO $plant$
 DECLARE
@@ -523,7 +675,17 @@ BEGIN
   INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('artist_urls', 'id', xid);
 END
 $plant$;
+\endif
 
+\if :is_canaries
+COMMIT;
+SELECT v AS canary_token FROM anon_snapshot.meta WHERE k = 'token' \gset
+SELECT string_agg(DISTINCT tbl, ' ' ORDER BY tbl) AS canary_tables FROM anon_snapshot.canary_rows \gset
+\echo '[verify canaries] committed. Canary token (fake, safe to note down):' :canary_token
+\echo '[verify canaries] tables:' :canary_tables
+-- ===========================================================================
+\elif :is_before
+-- ===========================================================================
 \echo '[verify before] ledger of original identity strings (stays in this throwaway database)'
 CREATE TABLE anon_snapshot.ledger (kind text NOT NULL, value text NOT NULL, user_id int);
 INSERT INTO anon_snapshot.ledger (kind, value)
@@ -665,111 +827,21 @@ END
 $g$;
 
 \echo '[verify after] column-level checks'
-DO $hard$
+SELECT pg_temp.anon_hard_checks();
+DO $ledgerchecks$
 DECLARE
   n bigint;
-  t text;
 BEGIN
-  IF EXISTS (SELECT 1 FROM users WHERE totp_secret IS NOT NULL OR backup_codes IS NOT NULL OR last_ip_addr IS NOT NULL OR custom_style IS NOT NULL) THEN
-    RAISE EXCEPTION 'users: a 2FA secret, address or custom style survived';
-  END IF;
   SELECT count(*) INTO n FROM users u JOIN anon_snapshot.ledger l ON l.kind = 'bcrypt' AND l.user_id = u.id AND l.value = u.bcrypt_password_hash;
   IF n > 0 THEN RAISE EXCEPTION 'users: % accounts kept their original password hash', n; END IF;
-  IF EXISTS (SELECT 1 FROM email_addresses WHERE address !~ '^u[0-9]+@example\.invalid$' OR normalized_address <> address OR is_deliverable) THEN
-    RAISE EXCEPTION 'email_addresses: an address is not u<id>@example.invalid, or is deliverable';
-  END IF;
-  FOREACH t IN ARRAY ARRAY['api_keys', 'good_jobs', 'good_job_executions', 'good_job_batches', 'good_job_processes', 'good_job_settings',
-                           'ip_bans', 'ip_geolocations', 'login_sessions', 'rate_limits', 'signup_tokens', 'site_credentials',
-                           'upgrade_codes', 'user_events', 'user_sessions', 'user_upgrades', 'dtext_links', 'matrix_voice_sets',
-                           'login_help_requests', 'creator_canary_alerts'] LOOP
-    EXECUTE format('SELECT count(*) FROM public.%I', t) INTO n;
-    IF n > 0 THEN RAISE EXCEPTION '%: % rows survived the purge', t, n; END IF;
-  END LOOP;
-  IF EXISTS (SELECT 1 FROM fourier_tag_sources WHERE NOT public) THEN RAISE EXCEPTION 'fourier_tag_sources: a private row survived'; END IF;
-  IF EXISTS (SELECT 1 FROM bulk_update_requests WHERE results <> '[]'::jsonb) THEN RAISE EXCEPTION 'bulk_update_requests: a run record (results) survived'; END IF;
-  IF EXISTS (SELECT 1 FROM creator_galleries WHERE claim_code_digest IS NOT NULL OR claim_code_expires_at IS NOT NULL) THEN
-    RAISE EXCEPTION 'creator_galleries: a claim code survived';
-  END IF;
   SELECT count(*) INTO n FROM anon_snapshot.private_pairs p JOIN post_versions pv ON pv.post_id = p.post_id
    WHERE p.tag = ANY (string_to_array(pv.tags, ' ')) OR p.tag = ANY (pv.added_tags) OR p.tag = ANY (pv.removed_tags);
   IF n > 0 THEN RAISE EXCEPTION 'post_versions: % versions still carry a creator-private tag of their post', n; END IF;
-  IF EXISTS (SELECT 1 FROM media_assets ma WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.md5 = ma.md5)
-                AND NOT EXISTS (SELECT 1 FROM post_replacements r WHERE r.media_asset_id = ma.id)
-                AND NOT EXISTS (SELECT 1 FROM post_replacements r WHERE r.old_media_asset_id = ma.id)) THEN
-    RAISE EXCEPTION 'media_assets: an unposted asset survived';
-  END IF;
-  IF EXISTS (SELECT 1 FROM matrix_media mm WHERE NOT EXISTS (SELECT 1 FROM post_mxcs pm WHERE pm.mxc = mm.mxc)) THEN RAISE EXCEPTION 'matrix_media: a row no post carries survived'; END IF;
-  IF EXISTS (SELECT 1 FROM post_room_links l
-              WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE l.matrix_room_id = ANY (p.room_ids))
-                AND NOT EXISTS (SELECT 1 FROM matrix_media mm WHERE l.matrix_room_id = ANY (mm.room_ids))) THEN
-    RAISE EXCEPTION 'post_room_links: a link to a room no post or kept medium is in survived';
-  END IF;
-  IF EXISTS (SELECT 1 FROM ai_tags a WHERE NOT EXISTS (SELECT 1 FROM media_assets ma WHERE ma.id = a.media_asset_id)) THEN RAISE EXCEPTION 'ai_tags: orphan rows survived'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'environment' AND value = 'development') THEN RAISE EXCEPTION 'ar_internal_metadata: environment is not development'; END IF;
 END
-$hard$;
+$ledgerchecks$;
 
 \echo '[verify after] the scan: plant fresh canaries, scan everything once, roll the canaries back'
-DO $scan$
-DECLARE
-  toka text := (SELECT v FROM anon_snapshot.meta WHERE k = 'token');
-  tokp text := 'cnry' || encode(gen_random_bytes(5), 'hex');
-  uid int := (SELECT min(id) FROM users);
-  p1 text := (SELECT e ->> 'prefix' FROM jsonb_array_elements((SELECT cfg FROM anon_v_input) -> 'prefixes') e
-               WHERE e ->> 'action' = 'pseudonymize' ORDER BY (lower(e ->> 'provenance') = 'matrix') DESC, e ->> 'prefix' LIMIT 1);
-  hits jsonb;
-  missing text;
-  extra text;
-  n bigint;
-BEGIN
-  BEGIN
-    INSERT INTO news_updates (message, creator_id, updater_id, created_at, updated_at)
-    VALUES (format('post canary %s @canary_%s:example.invalid canary_%s@mail-canary.test 192.0.2.99 3fff::99 $2a$10$%s canary_%s @canary_%s:example.invalid',
-                   tokp, tokp, tokp, repeat('C', 53), toka, toka), uid, uid, now(), now());
-    INSERT INTO tags (name, post_count, category, created_at, updated_at, words) VALUES (p1 || 'canarypost_' || tokp, 0, 1, now(), now(), '{}');
-    UPDATE post_versions SET added_tags = added_tags || (p1 || 'canarypost2_' || tokp) WHERE id = (SELECT min(id) FROM post_versions);
-    UPDATE media_metadata SET metadata = metadata || jsonb_build_object('Canary', 'canary ' || tokp) WHERE id = (SELECT min(id) FROM media_metadata);
-    UPDATE users SET last_ip_addr = '192.0.2.98' WHERE id = uid;
-    SELECT coalesce(jsonb_agg(to_jsonb(f)), '[]'::jsonb) INTO hits FROM pg_temp.anon_scan(true, ARRAY[toka, tokp]) f;
-    RAISE EXCEPTION 'anon_rollback_sentinel';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'anon_rollback_sentinel' THEN RAISE; END IF;
-  END;
-
-  WITH f AS (SELECT x ->> 'tbl' AS tbl, x ->> 'col' AS col, x ->> 'rule' AS rule, (x ->> 'n')::bigint AS n FROM jsonb_array_elements(hits) x),
-       want(tbl, col, rule) AS (VALUES
-         ('news_updates', 'message', 'canary'), ('news_updates', 'message', 'email'), ('news_updates', 'message', 'mxid'),
-         ('news_updates', 'message', 'ipv4'), ('news_updates', 'message', 'ipv6'), ('news_updates', 'message', 'bcrypt'),
-         ('news_updates', 'message', 'ledger:mxid'), ('news_updates', 'message', 'ledger:name'),
-         ('tags', 'name', 'canary'), ('tags', 'name', 'creator_tag'),
-         ('post_versions', 'added_tags', 'canary'), ('post_versions', 'added_tags', 'creator_tag'),
-         ('media_metadata', 'metadata', 'canary'), ('users', 'last_ip_addr', 'inet_value'))
-  SELECT (SELECT string_agg(w.tbl || '.' || w.col || ' ' || w.rule, '; ') FROM want w
-           WHERE NOT EXISTS (SELECT 1 FROM f WHERE f.tbl = w.tbl AND f.col = w.col AND f.rule = w.rule)),
-         (SELECT string_agg(f.tbl || '.' || f.col || ' ' || f.rule || ' x' || f.n || ' (first at ctid ' || coalesce(fx.sample, '?') || ')', '; ')
-            FROM f LEFT JOIN LATERAL (SELECT x ->> 'sample' AS sample FROM jsonb_array_elements(hits) x
-                                       WHERE x ->> 'tbl' = f.tbl AND x ->> 'col' = f.col AND x ->> 'rule' = f.rule LIMIT 1) fx ON true
-           WHERE f.n <> 1
-              OR NOT (EXISTS (SELECT 1 FROM want w WHERE w.tbl = f.tbl AND w.col = f.col AND w.rule = f.rule)
-                      OR (f.tbl = 'news_updates' AND f.col = 'message' AND f.rule LIKE 'ledger:%')))
-    INTO missing, extra;
-  IF extra IS NOT NULL THEN
-    RAISE EXCEPTION 'LEAK: the scan found real data (or more than the planted canary): %', extra
-      USING HINT = 'Inspect each table.column at the ctid given, in this throwaway database only. Fix script/anonymize_for_dev.sql, restore a fresh copy and run all phases again. Do not dump this copy.';
-  END IF;
-  IF missing IS NOT NULL THEN
-    RAISE EXCEPTION 'BLIND SCAN: canaries planted after anonymizing were not found: %', missing
-      USING HINT = 'The scan cannot see that rule or that column type, so its clean result proves nothing. Fix pg_temp.anon_scan.';
-  END IF;
-
-  SELECT (SELECT count(*) FROM news_updates WHERE message LIKE '%' || tokp || '%') + (SELECT count(*) FROM tags WHERE name LIKE '%' || tokp || '%')
-       + (SELECT count(*) FROM post_versions WHERE array_to_string(added_tags, ' ') LIKE '%' || tokp || '%')
-       + (SELECT count(*) FROM media_metadata WHERE metadata::text LIKE '%' || tokp || '%')
-       + (SELECT count(*) FROM users WHERE last_ip_addr IS NOT NULL) INTO n;
-  IF n > 0 THEN RAISE EXCEPTION 'the after-canaries were not rolled back (% rows)', n; END IF;
-  RAISE NOTICE '[verify after] scan clean; it found each of the % planted canary findings and nothing else. After-canary token (fake): %', jsonb_array_length(hits), tokp;
-END
-$scan$;
+SELECT pg_temp.anon_canary_scan(true, (SELECT v FROM anon_snapshot.meta WHERE k = 'token'));
 
 \echo '[verify after] remove the before-canaries'
 DO $clean$
@@ -795,7 +867,7 @@ DECLARE
 BEGIN
   SELECT string_agg(coalesce(b.metric, a.metric) || ' before=' || coalesce(b.val, 'none') || ' after=' || coalesce(a.val, 'none'), '; ')
     INTO diff
-    FROM anon_snapshot.shape_before b FULL JOIN anon_snapshot.shape() a ON a.metric = b.metric
+    FROM anon_snapshot.shape_before b FULL JOIN pg_temp.anon_shape() a ON a.metric = b.metric
    WHERE b.val IS DISTINCT FROM a.val;
   IF diff IS NOT NULL THEN
     RAISE EXCEPTION 'SHAPE: anonymizing changed what the code reads: %', diff
@@ -850,4 +922,102 @@ BEGIN
 END
 $final$;
 COMMIT;
+-- ===========================================================================
+\elif :is_stream
+-- ===========================================================================
+-- stream: on the database script/anonymize_stream.rb loaded, after post-data.
+--   -v token=<the canaries phase's token> -v report=<the filter's --report JSON>
+-- No ledger exists here (dev never holds the real values): the filter checks
+-- its output rows against the ledger in pass 2. This phase runs the column
+-- checks, the canary scan (the canaries must be gone and fresh ones found),
+-- checks SQL shape() against the filter's shape of what it emitted and that
+-- against the filter's shape of its input, then deletes the canary rows.
+\echo '[verify stream] guards'
+\if :{?token}
+\else
+  \set token ''
+\endif
+\if :{?report}
+\else
+  \set report ''
+\endif
+CREATE TEMP TABLE anon_v_report ON COMMIT DROP AS SELECT nullif(:'report', '')::jsonb AS r, nullif(:'token', '') AS token;
+DO $g$
+DECLARE
+  rep jsonb := (SELECT r FROM anon_v_report);
+BEGIN
+  IF (SELECT token FROM anon_v_report) IS NULL OR rep IS NULL OR NOT (rep ? 'shape_input' AND rep ? 'shape_output' AND rep ? 'canary_rows') THEN
+    RAISE EXCEPTION 'refusing: phase=stream needs -v token=<canary token> and -v report=<the JSON script/anonymize_stream.rb --report wrote>';
+  END IF;
+  IF jsonb_array_length(rep -> 'canary_rows') = 0 THEN
+    RAISE EXCEPTION 'refusing: the report names no canary row, so the scan would prove nothing'
+      USING HINT = 'Run the filter with --canary <the file dumped after phase=canaries>.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM ar_internal_metadata WHERE key = 'anonymized_for_dev') THEN
+    RAISE EXCEPTION 'refusing: this database carries no anonymized_for_dev marker' USING HINT = 'phase=stream runs on the database the filter loaded.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname LIKE 'anon\_%') THEN
+    RAISE EXCEPTION 'refusing: an anon_* schema is in this database' USING HINT = 'The filter loads only public tables; this is not its database.';
+  END IF;
+  IF current_setting('listen_addresses') <> '' AND (
+    EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE error IS NOT NULL)
+    OR NOT EXISTS (
+      SELECT 1 FROM (SELECT * FROM pg_hba_file_rules WHERE type <> 'local' ORDER BY rule_number LIMIT 1) AS first_tcp
+      WHERE first_tcp.type = 'host' AND first_tcp.database = ARRAY[current_database()]::text[]
+        AND first_tcp.user_name = '{all}'::text[] AND first_tcp.address = 'all' AND first_tcp.auth_method = 'reject')
+  ) THEN RAISE EXCEPTION 'refusing: the server listens on TCP and its first TCP rule does not reject this database' USING HINT = 'Same guard as phase=before.'; END IF;
+END
+$g$;
+\echo '[verify stream] column-level checks'
+SELECT pg_temp.anon_hard_checks();
+\echo '[verify stream] the scan: plant fresh canaries, scan everything once, roll the canaries back'
+SELECT pg_temp.anon_canary_scan(false, (SELECT token FROM anon_v_report));
+\echo '[verify stream] shape: SQL on the loaded rows = the filter on its output = the filter on its input'
+DO $shape$
+DECLARE
+  rep jsonb := (SELECT r FROM anon_v_report);
+  d1 text;
+  d2 text;
+BEGIN
+  SELECT string_agg(coalesce(a.metric, o.key) || ' sql=' || coalesce(a.val, 'none') || ' filter=' || coalesce(o.value, 'none'), '; ' ORDER BY coalesce(a.metric, o.key))
+    INTO d1
+    FROM pg_temp.anon_shape() a FULL JOIN jsonb_each_text(rep -> 'shape_output') o ON o.key = a.metric
+   WHERE a.val IS DISTINCT FROM o.value;
+  IF d1 IS NOT NULL THEN
+    RAISE EXCEPTION 'SHAPE: the loaded rows differ from what the filter says it emitted: %', d1
+      USING HINT = 'Either the load lost rows or the filter counts a metric differently from pg_temp.anon_shape(). Do not swap this database in.';
+  END IF;
+  SELECT string_agg(coalesce(i.key, o.key) || ' input=' || coalesce(i.value, 'none') || ' output=' || coalesce(o.value, 'none'), '; ' ORDER BY coalesce(i.key, o.key))
+    INTO d2
+    FROM jsonb_each_text(rep -> 'shape_input') i FULL JOIN jsonb_each_text(rep -> 'shape_output') o ON o.key = i.key
+   WHERE i.value IS DISTINCT FROM o.value;
+  IF d2 IS NOT NULL THEN
+    RAISE EXCEPTION 'SHAPE: anonymizing changed what the code reads: %', d2
+      USING HINT = 'Each metric is a count the app depends on (jail, claims, groups, joins). Fix the rule that broke it in both anonymizers.';
+  END IF;
+  RAISE NOTICE '[verify stream] shape equal: % metrics', (SELECT count(*) FROM jsonb_object_keys(rep -> 'shape_output'));
+END
+$shape$;
+\echo '[verify stream] remove the canary rows'
+DO $clean$
+DECLARE
+  c record;
+  n bigint;
+BEGIN
+  -- The report lists them in dump order, not plant order, and they reference
+  -- only each other: skip the foreign-key triggers while they go.
+  SET LOCAL session_replication_role = replica;
+  FOR c IN SELECT x.* FROM anon_v_report, jsonb_to_recordset(r -> 'canary_rows') AS x(tbl text, keycol text, val text) LOOP
+    EXECUTE format('DELETE FROM public.%I WHERE %I::text = $1', c.tbl, c.keycol) USING c.val;
+  END LOOP;
+  SET LOCAL session_replication_role = origin;
+  FOR c IN SELECT x.* FROM anon_v_report, jsonb_to_recordset(r -> 'canary_rows') AS x(tbl text, keycol text, val text) LOOP
+    EXECUTE format('SELECT count(*) FROM public.%I WHERE %I::text = $1', c.tbl, c.keycol) INTO n USING c.val;
+    IF n > 0 THEN RAISE EXCEPTION 'canary row %.%=% was not removed', c.tbl, c.keycol, c.val; END IF;
+  END LOOP;
+  RAISE NOTICE '[verify stream] % canary rows removed', (SELECT jsonb_array_length(r -> 'canary_rows') FROM anon_v_report);
+END
+$clean$;
+COMMIT;
+\echo '[verify stream] committed: clean, shape equal, canaries removed.'
 \endif

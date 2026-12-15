@@ -5,13 +5,13 @@
 # NAMED differences, random by design on both sides and so left out of the
 # row text (each is checked for shape instead, below):
 #   users.bcrypt_password_hash        a fresh bcrypt salt per account and run
-#   ar_internal_metadata value, created_at, updated_at
-#                                     the anonymized_for_dev row records the
-#                                     run's own time; environment's updated_at
+#   ar_internal_metadata created_at, updated_at, and the anonymized_for_dev
+#                                     row's value: the run's own time
 NAMED = {
   "users" => %w[bcrypt_password_hash],
-  "ar_internal_metadata" => %w[value created_at updated_at],
+  "ar_internal_metadata" => %w[created_at updated_at],
 }.freeze
+ROWS_LEFT_OUT = { "ar_internal_metadata" => "key <> 'anonymized_for_dev'" }.freeze
 
 def psql(db, sql)
   out = IO.popen(["psql", "-h", "/var/run/postgresql", "-U", "danbooru", "-d", db, "-X", "-At", "-0", "-v", "ON_ERROR_STOP=1", "-c", sql], &:read)
@@ -28,7 +28,8 @@ results = tables.map do |t|
   skip = (NAMED[t] || []).map { "'#{it}'" }.join(",")
   cols = psql("sqlside", "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) FROM information_schema.columns " \
                          "WHERE table_schema = 'public' AND table_name = '#{t}'#{" AND column_name NOT IN (#{skip})" unless skip.empty?}").strip
-  sql = "SELECT r FROM (SELECT ROW(#{cols})::text AS r FROM public.#{t}) s ORDER BY r COLLATE \"C\""
+  where = ROWS_LEFT_OUT[t] ? " WHERE #{ROWS_LEFT_OUT[t]}" : ""
+  sql = "SELECT r FROM (SELECT ROW(#{cols})::text AS r FROM public.#{t}#{where}) s ORDER BY r COLLATE \"C\""
   a = psql("sqlside", sql).split("\0")
   b = psql("streamside", sql).split("\0")
   next [t, a.size, nil] if a == b
@@ -44,7 +45,9 @@ diffs.each { puts it }
 shape = %w[sqlside streamside].map do |db|
   n = psql(db, "SELECT count(*) FROM users WHERE bcrypt_password_hash !~ '^\\$2a\\$10\\$.{53}$'").strip
   puts "#{db}: users whose hash is not a cost-10 bcrypt: #{n}"
-  n == "0"
+  marker = psql(db, "SELECT count(*) FROM ar_internal_metadata WHERE key = 'anonymized_for_dev' AND value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'").strip
+  puts "#{db}: anonymized_for_dev marker rows: #{marker}"
+  n == "0" && marker == "1"
 end
 
 puts "#{tables.size} tables, #{results.sum { _2 }} rows compared, #{diffs.size} differing"

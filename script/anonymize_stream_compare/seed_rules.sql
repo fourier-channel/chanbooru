@@ -23,13 +23,13 @@ INSERT INTO user_name_change_requests (id, user_id, original_name, desired_name,
 INSERT INTO creator_galleries (id, slug, matrix_id, matrix_contact, title, bio, settings, default_audience, held_since, claim_code_digest, claim_code_expires_at, created_at, updated_at) VALUES
  (71001, 'carol', '@Carol:chat.example', '@carol:chat.example', 'Carol art', E'Bio of carol\twith a tab, \u00e9\u6f22\u5b57', '{"a": 1}', 'public', NULL, NULL, NULL, now(), now()),
  (71002, 'Dave', NULL, 'mail me', '', '', '{}', NULL, now(), 'digest', now(), now(), now()),
- (71003, 'erin', '@erin:far.example', '@other:far.example', 'Erin', 'x', '{}', 'groups', NULL, NULL, NULL, now(), now()),
- (71004, 'gina', '@gina:chat.example', '', 'G', 'y', '{}', 'private', NULL, NULL, NULL, now(), now());
+ (71003, 'erin', '@erin:far.example', '@someone_else:far.example', 'Erin', 'x', '{}', 'groups', NULL, NULL, NULL, now(), now()),
+ (71004, 'gina', '@Gina:chat.example', '', 'G', 'y', '{}', 'private', NULL, NULL, NULL, now(), now());
 
 INSERT INTO creator_groups (id, creator_gallery_id, name, created_at, updated_at) VALUES
  (71101, 71001, '41chan_carol_tier_2', now(), now()), (71102, 71001, '41chan_carol_friends', now(), now()),
  (71103, 71003, '41chan_erin_tier_1', now(), now()), (71104, 71001, 'plain group', now(), now()),
- (71105, 71004, '41chan_GINA_tier_3', now(), now());
+ (71105, 71004, '41chan_gina_tier_3', now(), now());
 
 INSERT INTO character_claims (id, creator_gallery_id, tag_name, status, note, creator_slug, created_at, updated_at) VALUES
  (71201, 71001, 'hero_(carol)', 'pending', 'please', NULL, now(), now()),
@@ -59,21 +59,21 @@ UPDATE posts SET room_ids = '{4}' WHERE id = 1;
 UPDATE posts SET tag_string = '41chan_carol hero_(carol) secret_prompt_tag tag_word_3 banned_word villain_frank_(frank) 41chan_sample', source = 'https://boards.4chan.org/b/thread/1' WHERE id = 1;
 UPDATE posts SET source = 'https://boards.4chan.org/b/x@y' WHERE id = 3;
 UPDATE posts SET source = '   ' WHERE id = 4;
-UPDATE posts SET source = 'mxc://chat.example/zzz' WHERE id = 5;
+UPDATE posts SET source = 'mxc://chat.example/ZqKrWxvLmNbTyPfHgJdScAeQ' WHERE id = 5;
 UPDATE posts SET source = '' WHERE id = 6;
 UPDATE posts SET source = 'HTTPS://I.4CDN.ORG/x' WHERE id = 7;
 UPDATE posts SET source = E'https://x.example/a\tb\\c\nd' WHERE id = 8;
 UPDATE post_versions SET tags = '41chan_carol secret_prompt_tag tag_word_3  tag_word_4', added_tags = '{secret_prompt_tag,41chan_carol,"q,uote",NULL,"NULL",""}',
-                         removed_tags = '{tag_word_3,banned_word}', source = 'mxc://chat.example/abc' WHERE post_id = 1;
+                         removed_tags = '{tag_word_3,banned_word}', source = 'mxc://chat.example/AbCdEfGhIjKlMnOpQrStUvWx' WHERE post_id = 1;
 INSERT INTO post_versions (id, updated_at, post_id, tags, added_tags, removed_tags, source, rating, version)
 VALUES (79001, now(), 2, 'secret_prompt_tag', '{secret_prompt_tag}', '{}', NULL, 's', 2);
 
 INSERT INTO matrix_media (id, mxc, uploader, room_ids, snapshot_head, snapshot_at, created_at, updated_at) VALUES
- (71701, 'mxc://chat.example/abc', '@Carol:chat.example', '{1,2}', 1, now(), now(), now()),
- (71702, 'mxc://chat.example/dm', '@erin:far.example', '{3}', 1, now(), now(), now()),
- (71703, 'mxc://far.example/x', '', '{}', 1, now(), now(), now());
+ (71701, 'mxc://chat.example/AbCdEfGhIjKlMnOpQrStUvWx', '@Carol:chat.example', '{1,2}', 1, now(), now(), now()),
+ (71702, 'mxc://chat.example/DmQwErTyUiOpAsDfGhJkLzXc', '@erin:far.example', '{3}', 1, now(), now(), now()),
+ (71703, 'mxc://far.example/XyZxCvBnMqWeRtYuIoPaSdFg', '', '{}', 1, now(), now(), now());
 INSERT INTO post_mxcs (id, post_id, mxc, source, created_at, updated_at) VALUES
- (71751, 5, 'mxc://chat.example/zzz', 'post_source', now(), now()), (71752, 2, 'mxc://far.example/x', 'alias', now(), now());
+ (71751, 5, 'mxc://chat.example/ZqKrWxvLmNbTyPfHgJdScAeQ', 'post_source', now(), now()), (71752, 2, 'mxc://far.example/XyZxCvBnMqWeRtYuIoPaSdFg', 'alias', now(), now());
 INSERT INTO matrix_rooms (id, room_id, created_at, updated_at) VALUES
  (1, '!roomA:chat.example', now(), now()), (2, '!roomB:far.example', now(), now()), (3, '!dm:chat.example', now(), now()), (4, 'weird', now(), now()), (5, '!lonely:chat.example', now(), now());
 INSERT INTO post_room_links (id, post_id, matrix_room_id, source, created_at, updated_at) VALUES
@@ -111,7 +111,7 @@ INSERT INTO media_metadata (id, media_asset_id, metadata, created_at, updated_at
 INSERT INTO ai_tags (media_asset_id, tag_id, score) VALUES (72501, 1, 1), (72502, 1, 1), (79999, 1, 1);
 INSERT INTO post_replacements (id, post_id, creator_id, original_url, replacement_url, media_asset_id, old_media_asset_id, created_at, updated_at) VALUES
  (72601, 1, 1, 'https://x.example/a', 'https://boards.4chan.org/a', 72503, NULL, now(), now()),
- (72602, 2, 1, '', 'mxc://chat.example/r', NULL, 72504, now(), now());
+ (72602, 2, 1, '', 'mxc://chat.example/RtYuIoPaSdFgHjKlZxCvBnMq', NULL, 72504, now(), now());
 INSERT INTO uploads (id, source, uploader_id, referer_url, error, created_at, updated_at) VALUES
  (72701, 'https://x.example/u1', 70001, NULL, 'boom', now(), now()), (72702, 'https://x.example/u2', 70001, 'https://ref.example/', NULL, now(), now()),
  (72703, NULL, 70001, NULL, NULL, now(), now());

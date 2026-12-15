@@ -3,9 +3,19 @@
 #
 # Proves script/anonymize_stream.rb (the streaming filter) gives the same
 # result as script/anonymize_for_dev.sql (the in-database anonymizer) on the
-# same rows: seeds one database, anonymizes one copy with the SQL and streams
-# another through the filter, then compares every public table row for row.
-# Pass means equal, or each difference named in compare.rb with its reason.
+# same rows, and runs each path's own proof:
+#   1. seeds one database (seed_volume.sql, seed_rules.sql, any extra seeds);
+#   2. plants canaries the drill's way: verify phase=canaries in an empty copy
+#      of the schema, dumped as COPY data;
+#   3. SQL side: a copy of the seeds plus the canary file, anonymized by the SQL;
+#   4. stream side: the seeds' dump through the filter with --canary, loaded,
+#      then post-data;
+#   5. compares every public table of the two, row for row (compare.rb names
+#      the differences that are random by design);
+#   6. verify phase=stream on the stream side: column checks, the canary scan,
+#      SQL shape = the filter's shape of its output = of its input, canaries
+#      removed;
+#   7. the SQL's own flow on another copy: verify before, the SQL, verify after.
 #
 #   script/anonymize_stream_compare/run.sh [extra_seed.sql ...]
 #
@@ -59,11 +69,21 @@ done
 step "foreign keys"
 q raw -f /co/script/anonymize_stream_compare/fkcheck.sql > "$W/fk.log" 2>&1 || { echo "FAIL: the seeds break foreign keys"; grep -v "^psql:" "$W/fk.log"; exit 1; }
 q raw -c "CREATE SCHEMA anon_guard; CREATE TABLE anon_guard.armed (at timestamptz NOT NULL DEFAULT now()); INSERT INTO anon_guard.armed DEFAULT VALUES;" >/dev/null
-step "verify before (plants canaries)"
-q raw -v phase=before -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/before.log" 2>&1 || fail "verify before" "$W/before.log"
 
-step "sql anonymizer"
+step "canaries (verify phase=canaries on an empty copy of the schema)"
+docker exec "$cid" createdb -U danbooru canarydb || exit 2
+q canarydb -c "CREATE EXTENSION IF NOT EXISTS pgcrypto" >/dev/null
+q canarydb -f /co/db/structure.sql > "$W/canary-setup.log" 2>&1 || fail "structure into canarydb" "$W/canary-setup.log"
+q canarydb -v phase=canaries -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/canaries.log" 2>&1 || fail "verify canaries" "$W/canaries.log"
+TOKEN=$(sed -n "s/^\[verify canaries\] committed. Canary token (fake, safe to note down): //p" "$W/canaries.log")
+TABLES=$(sed -n "s/^\[verify canaries\] tables: //p" "$W/canaries.log")
+[ -n "$TOKEN" ] && [ -n "$TABLES" ] || { echo "FAIL: phase=canaries printed no token or no tables"; tail -5 "$W/canaries.log"; exit 1; }
+docker exec "$cid" sh -c "pg_dump -U danbooru --data-only $(for t in $TABLES; do printf -- '-t public.%s ' "$t"; done) canarydb" > "$W/canary.copy" || exit 1
+echo "token $TOKEN; $(grep -c "^COPY " "$W/canary.copy") tables"
+
+step "sql anonymizer (seeds + canaries)"
 docker exec "$cid" createdb -U danbooru -T raw sqlside || exit 2
+q sqlside -f /w/canary.copy > "$W/sql-canary.log" 2>&1 || fail "the canary file into sqlside" "$W/sql-canary.log"
 q sqlside -v cfg="$CFG" -v expected_head="$HEAD" -v test_key="$KEY" -f /co/script/anonymize_for_dev.sql > "$W/sql.log" 2>&1 || fail "the SQL anonymizer" "$W/sql.log"
 
 step "stream filter"
@@ -74,7 +94,7 @@ q streamside -c "CREATE EXTENSION btree_gin; CREATE EXTENSION fuzzystrmatch; CRE
 docker exec "$cid" sh -c 'pg_dump -U danbooru -s --section=pre-data -n public raw | grep -vx "CREATE SCHEMA public;" | psql -U danbooru -X -q -v ON_ERROR_STOP=1 streamside' > "$W/pre.log" 2>&1 || fail "pre-data" "$W/pre.log"
 docker run --rm --network none --memory 2g -v "$VOL:/var/run/postgresql" -v "$CO:/danbooru:ro" -v "$W:/w" -w /danbooru --entrypoint bash danbooru:development -c "
   D='pg_dump -h /var/run/postgresql -U danbooru --data-only -n public raw'
-  bundle exec ruby script/anonymize_stream.rb --cfg /w/cfg.json --expected-head $HEAD --test-key $KEY 3< <(\$D) < <(\$D) 2>/w/stream.err \
+  bundle exec ruby script/anonymize_stream.rb --cfg /w/cfg.json --expected-head $HEAD --test-key $KEY --canary /w/canary.copy --report /w/report.json 3< <(\$D) < <(\$D) 2>/w/stream.err \
     | psql -h /var/run/postgresql -U danbooru -X -q -v ON_ERROR_STOP=1 streamside > /w/load.log 2>&1
   echo \"\${PIPESTATUS[0]} \${PIPESTATUS[1]}\" > /w/rc" || exit 2
 read -r frc lrc < "$W/rc"
@@ -85,3 +105,17 @@ docker exec "$cid" sh -c 'pg_dump -U danbooru -s --section=post-data -n public r
 
 step "compare"
 docker run --rm --network none -v "$VOL:/var/run/postgresql" -v "$CO:/co:ro" --entrypoint ruby danbooru:development /co/script/anonymize_stream_compare/compare.rb
+crc=$?
+
+step "verify stream (scan, shape, canaries removed)"
+q streamside -v phase=stream -v cfg="$CFG" -v token="$TOKEN" -v report="$(cat "$W/report.json")" -f /co/script/anonymize_for_dev_verify.sql > "$W/stream-verify.log" 2>&1 || fail "verify stream" "$W/stream-verify.log"
+grep -E "scan clean|shape equal|canary rows removed" "$W/stream-verify.log" | sed 's/^.*NOTICE: *//'
+
+step "the SQL's own flow: verify before, anonymize, verify after"
+docker exec "$cid" createdb -U danbooru -T raw sqlflow || exit 2
+q sqlflow -v phase=before -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/flow-before.log" 2>&1 || fail "verify before" "$W/flow-before.log"
+q sqlflow -v cfg="$CFG" -v expected_head="$HEAD" -f /co/script/anonymize_for_dev.sql > "$W/flow-sql.log" 2>&1 || fail "the SQL anonymizer after verify before" "$W/flow-sql.log"
+q sqlflow -v phase=after -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/flow-after.log" 2>&1 || fail "verify after" "$W/flow-after.log"
+grep -E "scan clean|shape equal" "$W/flow-after.log" | sed 's/^.*NOTICE: *//'
+[ "$crc" = 0 ] || { echo "FAIL: the two anonymizers differ (above)"; exit 1; }
+echo "PASS"
