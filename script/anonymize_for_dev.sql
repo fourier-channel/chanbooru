@@ -286,7 +286,23 @@ CREATE TEMP TABLE anon_re ON COMMIT DROP AS
          '^(' || string_agg(prefix, '|' ORDER BY length(prefix) DESC, prefix) || ')' AS pseud_any
     FROM anon_prefix WHERE action = 'pseudonymize';
 
+-- The key is random per run. test/unit/anonymize_stream_test.rb passes a fixed
+-- one (-v test_key=<hex>) so this file and script/anonymize_stream.rb can be
+-- compared value for value; a fixed key makes every pseudonym recomputable, so
+-- it is refused for any configuration but a test one (matrix_server *.example).
+\if :{?test_key}
+CREATE TEMP TABLE anon_key ON COMMIT DROP AS SELECT decode(:'test_key', 'hex') AS k;
+DO $testkey$
+BEGIN
+  IF (SELECT cfg ->> 'matrix_server' FROM anon_input) NOT LIKE '%.example' THEN
+    RAISE EXCEPTION 'refusing to run: a fixed key was given for a real configuration'
+      USING HINT = 'test_key is only for a test configuration whose matrix_server ends in .example. Drop -v test_key.';
+  END IF;
+END
+$testkey$;
+\else
 CREATE TEMP TABLE anon_key ON COMMIT DROP AS SELECT gen_random_bytes(32) AS k;
+\endif
 
 CREATE FUNCTION pg_temp.h(p text) RETURNS text LANGUAGE sql STABLE AS
 $$ SELECT encode(hmac(convert_to(p, 'UTF8'), (SELECT k FROM anon_key), 'sha256'), 'hex') $$;
@@ -386,7 +402,7 @@ BEGIN
     RAISE EXCEPTION 'a Matrix localpart, gallery slug or creator tag suffix has the deleted-user shape user_<n>, which the pseudonyms use'
       USING HINT = 'Find it with: SELECT src, count(*) FROM anon_name_src WHERE name ~ ''^user_[0-9]+$'' GROUP BY 1 (in a session of your own, never in a log you keep). Rename the pseudonym scheme before running.';
   END IF;
-  IF EXISTS (SELECT lower(matrix_id) FROM creator_galleries GROUP BY 1 HAVING count(*) > 1)
+  IF EXISTS (SELECT lower(matrix_id) FROM creator_galleries WHERE matrix_id IS NOT NULL GROUP BY 1 HAVING count(*) > 1)
      OR EXISTS (SELECT lower(slug) FROM creator_galleries GROUP BY 1 HAVING count(*) > 1) THEN
     RAISE EXCEPTION 'two creator galleries differ only by letter case in matrix_id or slug'
       USING HINT = 'The Matrix-id map is case-insensitive (the code compares lower(mxid)), so both would map to one value and break the unique index. Merge or fix them on production first.';
@@ -541,13 +557,15 @@ $$ SELECT CASE WHEN p IS NULL THEN NULL WHEN p = '' THEN ''
 CREATE FUNCTION pg_temp.tm(p text) RETURNS text LANGUAGE sql STABLE AS
 $$ SELECT coalesce((SELECT fake FROM anon_tagmap WHERE real = p), p) $$;
 
--- Element-wise, order kept, optionally dropping some names first.
+-- Element-wise, order kept, optionally dropping some names first. A NULL element
+-- is kept as it is (spelled out: NOT (NULL = ANY(...)) would keep it only when
+-- the drop list is empty).
 CREATE FUNCTION pg_temp.tm_arr(p text[], p_drop text[] DEFAULT '{}') RETURNS text[] LANGUAGE sql STABLE AS
 $$ SELECT CASE WHEN p IS NULL THEN NULL ELSE
      coalesce((SELECT array_agg(coalesce(m.fake, x.e) ORDER BY x.o)
                  FROM unnest(p) WITH ORDINALITY x(e, o)
                  LEFT JOIN anon_tagmap m ON m.real = x.e
-                WHERE NOT (x.e = ANY (coalesce(p_drop, '{}')))), '{}') END $$;
+                WHERE x.e IS NULL OR NOT (x.e = ANY (coalesce(p_drop, '{}')))), '{}') END $$;
 
 -- A space-separated tag string, re-sorted byte-wise and de-duplicated as
 -- Post#normalize_tags stores it (uniq.sort).
@@ -698,7 +716,7 @@ $$ SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN '{}'::jsonb EL
                                      OR lower(e.key) IN ('png:parameters', 'png:prompt', 'png:workflow', 'png:comment', 'png:description',
                                                          'png:software', 'png:title', 'png:source', 'png:generation time', 'png:invokeai_metadata',
                                                          'png:invokeai_graph', 'png:sd-metadata', 'png:dream', 'png:negative_prompt', 'png:stealth')
-                                   THEN e.key ELSE 'png:key' || row_number() OVER (ORDER BY e.key) END AS nk,
+                                   THEN e.key ELSE 'png:key' || row_number() OVER (ORDER BY e.key COLLATE "C") END AS nk,
                               CASE WHEN jsonb_typeof(e.value) = 'string' THEN length(e.value #>> '{}') ELSE length(e.value::text) END AS vlen
                          FROM jsonb_each(p) e) f), '{}'::jsonb) END $$;
 
@@ -809,6 +827,7 @@ UPDATE creator_galleries g
        claim_code_digest = NULL,
        claim_code_expires_at = NULL;
 UPDATE creator_gallery_messages SET body = pg_temp.fill(body, 'Gallery message ' || id);
+UPDATE affiliate_programs SET notes = pg_temp.fill(notes, 'Affiliate notes ' || id);
 -- A preset's settings are a look only (CreatorGalleryPreset.look_of: layout,
 -- depth, effects, directions, holds, cells, placement), so they stay; its
 -- name is the Owner's own words, which may name a creator.
