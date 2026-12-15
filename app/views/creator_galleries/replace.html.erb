@@ -1,0 +1,40 @@
+<%# REPLACING A GALLERY (CreatorGalleriesController#render_replace_confirm;
+    coordinator #2235). The account already has a gallery, so a right claim
+    code first lands here: what carries over, what goes, and -- when the two
+    galleries' Tuner channels together pass the cap -- which stay shown.
+    Nothing has changed until the button is pressed. %>
+<% content_for(:content) do %>
+  <section class="modcreator-claim modcreator-replace">
+    <h1>Replace <%= @replacing.slug %> with <%= @gallery.slug %>?</h1>
+    <p>Your Matrix account already has a gallery, <%= @replacing.slug %>, and an account has one gallery. Confirming puts <%= @gallery.slug %>, the gallery the site owner built for you, in its place, at its address.</p>
+    <% if @refusal %><p class="modcreator-refusal"><strong>Not replaced yet: <%= @refusal %></strong></p><% end %>
+    <p><%= CreatorGallery.handover_words(@plan) %></p>
+    <p>On who may see your posts, the narrower of the two galleries' settings is kept. The look, title and bands are <%= @gallery.slug %>'s.</p>
+
+    <%= form_with url: creator_gallery_path(@gallery), method: :patch, class: "modcreator-form", html: { "x-data": "{ keep: [] }" } do %>
+      <%= hidden_field_tag :redeem_claim_code, @code %>
+      <%= hidden_field_tag :replace_gallery, @replacing.id %>
+      <% if @plan.over_cap? %>
+        <fieldset>
+          <legend>Together the two galleries have <%= @plan.counting.size %> Tuner channels that show, and your gallery shows <%= @plan.cap %>. Choose which to keep showing (up to <%= @plan.cap %>); the others stay as hidden cards you can show again.</legend>
+          <% @plan.counting.each do |harmonic| %>
+            <label>
+              <%= check_box_tag "keep_harmonics[]", harmonic.id, false, id: "keep_harmonic_#{harmonic.id}", "x-model": "keep" %>
+              <%= harmonic.title.presence || harmonic.url %> (<%= CreatorGalleryHarmonic::SITES[harmonic.site]&.name || harmonic.site %>)
+            </label>
+          <% end %>
+          <p x-show="keep.length > <%= @plan.cap %>" x-cloak>That is more than <%= @plan.cap %>: untick some.</p>
+          <p x-show="keep.length > 0 && keep.length <= <%= @plan.cap %>" x-cloak>Left out, as hidden cards:
+            <% @plan.counting.each do |harmonic| %>
+              <span x-show="!keep.includes('<%= harmonic.id %>')"><%= harmonic.title.presence || harmonic.url %></span>
+            <% end %>
+          </p>
+        </fieldset>
+      <% end %>
+      <%= button_tag "Replace #{@replacing.slug} with this gallery", type: :submit, name: :confirm_replace, value: "1",
+                     disabled: @plan.over_cap?, "x-bind:disabled": ("keep.length < 1 || keep.length > #{@plan.cap}" if @plan.over_cap?) %>
+    <% end %>
+    <p><%= link_to "Keep #{@replacing.slug} and leave this one", creator_gallery_path(@replacing) %></p>
+  </section>
+<% end %>
+<% content_for(:html_header) do %><% page_title "Replace #{@replacing.slug}?" %><% end %>

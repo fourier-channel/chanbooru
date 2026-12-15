@@ -165,27 +165,101 @@ class CreatorGallery < ApplicationRecord
     code
   end
 
+  def claim_code_live?(code)
+    live = held? && claim_code_digest.present? && claim_code_expires_at.future?
+    live && ActiveSupport::SecurityUtils.secure_compare(self.class.claim_code_digest(code), claim_code_digest)
+  end
+
   # The creator redeems the code: the gallery takes their verified Matrix ID
   # and their booru account, stops being held, and keeps everything else --
-  # its look, its posts, its claim on the creator tag. Under the row lock, so
-  # two redemptions of one code cannot both win.
+  # its look, its posts, its claim on the creator tag. An account that already
+  # has a gallery redeems it by REPLACING that one (`replace:`, after the
+  # confirm page; take_place_of!). Under both rows' locks, taken in id order,
+  # so two redemptions of one code cannot both win.
   #
+  # @param replace [CreatorGallery, nil] the account's own gallery, confirmed
+  # @param keep_harmonics [Array<Integer>, nil] the Tuner channels that stay
+  #   shown, when the two galleries' together pass the cap
   # @return [String, nil] why not, in words that say what to do; nil when the
   #   gallery is now theirs
-  def redeem_claim_code!(code, matrix_id:, user:)
-    with_lock do
-      live = held? && claim_code_digest.present? && claim_code_expires_at.future?
-      next CLAIM_CODE_REFUSED unless live && ActiveSupport::SecurityUtils.secure_compare(self.class.claim_code_digest(code), claim_code_digest)
+  def redeem_claim_code!(code, matrix_id:, user:, replace: nil, keep_harmonics: nil)
+    transaction do
+      CreatorGallery.where(id: [id, replace&.id].compact).order(:id).lock.load
+      reload
+      next CLAIM_CODE_REFUSED unless claim_code_live?(code)
 
+      held_slug = slug
       mine = CreatorGallery.find_by(matrix_id: matrix_id)
-      next "Your Matrix account already has a gallery, #{mine.slug}, and an account has one gallery. Ask the site owner to remove that one, then enter the code here again." if mine
+      if mine && mine.id != replace&.id
+        next "Your Matrix account already has a gallery, #{mine.slug}. Entering the code shows what replacing it with this one would do; confirm there to replace it."
+      end
 
-      update!(matrix_id: matrix_id, user: user, held_since: nil, claim_code_digest: nil, claim_code_expires_at: nil)
-      ModAction.log("claimed the held gallery #{slug} with its claim code: it is #{matrix_id}'s now, with its claim on #{artist_claims.approved.pluck(:tag_name).join(", ")}",
+      taken, words = mine ? take_place_of!(mine, user: user, keep_harmonics: keep_harmonics) : {}
+      next taken if taken.is_a?(String)
+
+      update!(matrix_id: matrix_id, user: user, held_since: nil, claim_code_digest: nil, claim_code_expires_at: nil, **taken)
+      replacing = ", replacing their gallery #{mine.slug}, whose address it takes" if mine
+      ModAction.log("claimed the held gallery #{held_slug} with its claim code#{replacing}: it is #{matrix_id}'s now, with its claim on #{artist_claims.approved.pluck(:tag_name).join(", ")}",
                     :creator_gallery_claim, subject: user, user: user)
       CreatorCanaryAlert.handover!(self)
+      CreatorCanaryAlert.replaced!(self, "You replaced your gallery with the one held for you; it keeps your gallery's address. #{words}") if mine
       nil
     end
+  end
+
+  # REPLACING A GALLERY (Horizon q-held-handover, answer (b); coordinator
+  # #2230, plan #2232, ruled #2235). What redeeming this held gallery would do
+  # to `old`, the account's own: shown on the confirm page before anything
+  # changes, and checked again under the locks.
+  #
+  # Carried over (the creator's work and rights, and other people's access):
+  # claims on creator tags and characters, groups with their members, the
+  # panel's per-post audiences and named users, blog messages, Tuner
+  # channels, claim requests, the canary record, hero-band rows, and the
+  # page's address. Replaced: the old page's look and title, its bands of
+  # chosen posts, and its view counters.
+  HandoverPlan = Struct.new(:address, :carried, :replaced, :counting, :cap, :refusal) do
+    def over_cap? = counting.size > cap
+  end
+
+  # Who may see a creator's posts, narrowest first. Unset counts as public.
+  NARROWEST = %w[private groups public].freeze
+
+  def handover_plan(old, user:)
+    harmonics = creator_gallery_harmonics.to_a + old.creator_gallery_harmonics.to_a
+    removed = CreatorHarmonicRemoval.covering(harmonics.map(&:url))
+    rows = CreatorGalleryHarmonic::LIMITS["rows"]
+    own_panel = creator_groups.exists? || CreatorPostAudience.exists?(creator_gallery_id: id) || CreatorUserRule.exists?(creator_gallery_id: id)
+    if own_panel
+      refusal = "This held gallery has its own audience settings (groups, per-post audiences or named users), which cannot be merged with yours. " \
+                "Ask the site owner to clear them, then enter the code again."
+    elsif harmonics.size > rows
+      refusal = "Together the two galleries have #{harmonics.size} Tuner channels, counting hidden ones, and a gallery keeps #{rows}. " \
+                "Remove #{harmonics.size - rows} from your gallery's Tuner, then enter the code again."
+    end
+    groups = old.creator_groups.to_a
+    HandoverPlan.new(
+      address: old.slug,
+      carried: { claims: old.artist_claims.approved.count, characters: old.character_claims.count, groups: groups.size,
+                 members: CreatorGroupMembership.where(creator_group: groups).count, post_audiences: CreatorPostAudience.where(creator_gallery_id: old.id).count,
+                 user_rules: CreatorUserRule.where(creator_gallery_id: old.id).count, messages: old.creator_gallery_messages.count,
+                 harmonics: old.creator_gallery_harmonics.count },
+      replaced: { bands: old.creator_gallery_posts.distinct.count(:band), title: old.title },
+      counting: harmonics.select { it.counts?(removed) }, cap: user.perk_value(:creator_harmonic_cap), refusal: refusal,
+    )
+  end
+
+  # The plan in words, counts only: the confirm page's summary and the
+  # creator's canary message.
+  def self.handover_words(plan)
+    c = plan.carried
+    carried = [
+      ["claim on a creator tag", c[:claims]], ["original character", c[:characters]], ["group", c[:groups]], ["group member", c[:members]],
+      ["post with its own audience", c[:post_audiences]], ["person you let in or keep out", c[:user_rules]], ["blog message", c[:messages]],
+      ["Tuner channel", c[:harmonics]],
+    ].reject { _2.zero? }.map { |what, n| "#{n} #{what.pluralize(n)}" }
+    gone = ["its look and title", ("#{plan.replaced[:bands]} #{"band".pluralize(plan.replaced[:bands])} of chosen posts" if plan.replaced[:bands].positive?), "its view counts"].compact
+    "Carried over: #{carried.any? ? carried.to_sentence : "nothing else"}, and the address #{plan.address}. Gone with the old page: #{gone.to_sentence}."
   end
 
   # How many harmonics this page may show: its owner's, perks included; the
@@ -259,6 +333,37 @@ class CreatorGallery < ApplicationRecord
   end
 
   private
+
+  def take_place_of!(old, user:, keep_harmonics:)
+    old.reload
+    plan = handover_plan(old, user: user)
+    return plan.refusal if plan.refusal
+
+    keep = Array(keep_harmonics).map(&:to_i).uniq
+    if plan.over_cap? && (keep.empty? || keep.size > plan.cap || (keep - plan.counting.map(&:id)).any?)
+      return "Together the two galleries have #{plan.counting.size} Tuner channels that show, and your gallery shows #{plan.cap}. " \
+             "Choose which #{plan.cap} to keep showing; the others stay as hidden cards you can show again."
+    end
+
+    offset = (creator_gallery_harmonics.maximum(:position) || -1) + 1
+    # rubocop:disable Rails/SkipsModelValidations -- rows move whole, checked above under both locks: re-validating a claim or a
+    # group would judge it against a claimant it already belongs to
+    old.creator_gallery_harmonics.each_with_index { |h, i| h.update_columns(creator_gallery_id: id, position: offset + i) }
+    CreatorGalleryHarmonic.where(id: plan.counting.map(&:id) - keep).update_all(shown: false) if plan.over_cap?
+    [ArtistClaim, CharacterClaim, CreatorGroup, CreatorPostAudience, CreatorUserRule, CreatorClaimRequest, CreatorCanaryAlert, CreatorGalleryMessage, LandingCategory]
+      .each { it.where(creator_gallery_id: old.id).update_all(creator_gallery_id: id) }
+    # rubocop:enable Rails/SkipsModelValidations
+    old.reload.destroy!
+    [{
+      slug: old.slug,
+      default_audience: [old.default_audience, default_audience].compact.min_by { NARROWEST.index(it) },
+      page_private: page_private || old.page_private,
+      matrix_contact: old.matrix_contact.presence || matrix_contact,
+      show_contact: old.show_contact,
+      promoted_at: promoted_at || old.promoted_at,
+      featured_at: featured_at || old.featured_at,
+    }, self.class.handover_words(plan)]
+  end
 
   # A group another creator made in this creator's name before the booru
   # knew them (CreatorGroup: the gap the site-wide name index leaves; second

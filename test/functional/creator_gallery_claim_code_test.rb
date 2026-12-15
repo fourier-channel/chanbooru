@@ -40,9 +40,13 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
     response.parsed_body["code"] if response.successful?
   end
 
-  def redeem(code, user: @creator, identity: MXID)
+  def redeem(code, user: @creator, identity: MXID, **extra)
     headers = identity ? { "X-Fourier-Identity" => identity } : {}
-    put_auth creator_gallery_path(@gallery), user, params: { redeem_claim_code: code }, headers: headers
+    put_auth creator_gallery_path(@gallery), user, params: { redeem_claim_code: code, **extra }, headers: headers
+  end
+
+  def harmonic(gallery, name)
+    gallery.creator_gallery_harmonics.create!(site: "civitai", url: "https://civitai.com/user/#{name}", title: name, places: CreatorGalleryHarmonic::CONFIG["presets"].first.last)
   end
 
   context "Issuing a claim code" do
@@ -160,12 +164,74 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
       assert(@gallery.reload.held?)
     end
 
-    should "refuse a Matrix account that already has a gallery, naming the remedy" do
-      CreatorGallery.create!(slug: "alpha", matrix_id: MXID, user: @creator)
-      redeem(@code)
+    context "for an account that already has a gallery" do
+      setup do
+        @own = CreatorGallery.create!(slug: "alpha", matrix_id: MXID, user: @creator, title: "Own")
+      end
 
-      assert(@gallery.reload.held?)
-      assert_match(/already has a gallery/, flash[:notice])
+      should "show what replacing it would do, changing nothing yet" do
+        redeem(@code)
+
+        assert_response :success
+        assert_select "form input[type=hidden][name=replace_gallery][value=?]", @own.id.to_s
+        assert_select "form input[type=hidden][name=redeem_claim_code]"
+        assert_select ".modcreator-replace", text: /Carried over: .*the address alpha/
+        assert_select "button[name=confirm_replace]:not([disabled])"
+        assert(@gallery.reload.held?)
+        assert(CreatorGallery.exists?(@own.id))
+        assert_empty(ModAction.where(category: "creator_gallery_claim"))
+      end
+
+      should "replace it once confirmed, at the old address" do
+        redeem(@code, replace_gallery: @own.id, confirm_replace: "1")
+
+        assert_redirected_to edit_creator_gallery_path("alpha", view: "identity")
+        assert_not(CreatorGallery.exists?(@own.id))
+        assert_equal(["alpha", MXID], @gallery.reload.then { [it.slug, it.matrix_id] })
+        assert_match(/took the place of your old gallery/, flash[:notice])
+      end
+
+      should "show nothing for a wrong code" do
+        redeem("AAAAA-AAAAA-AAAAA-AAAAA")
+
+        assert_response :redirect
+        assert_match(/wrong, expired or already used/, flash[:notice])
+        assert(CreatorGallery.exists?(@own.id))
+      end
+
+      should "refuse to replace a gallery that is someone else's" do
+        other = CreatorGallery.create!(slug: "beta", matrix_id: "@beta:41chan.net")
+        redeem(@code, replace_gallery: other.id, confirm_replace: "1")
+
+        assert(CreatorGallery.exists?(other.id))
+        assert(@gallery.reload.held?)
+      end
+
+      should "make the creator pick which Tuner channels stay shown when the two together pass the cap" do
+        held = [harmonic(@gallery, "c")]
+        own = %w[a b d e f].map { |n| harmonic(@own, n) }
+        redeem(@code)
+
+        assert_response :success
+        assert_select "input[type=checkbox][name='keep_harmonics[]']", 6
+        assert_select "input[type=checkbox][name='keep_harmonics[]'][checked]", 0
+        assert_select "button[name=confirm_replace][disabled]"
+
+        keep = (held + own).first(5).map(&:id)
+        redeem(@code, replace_gallery: @own.id, confirm_replace: "1", keep_harmonics: keep)
+
+        assert_not(@gallery.reload.held?)
+        assert_equal(keep.sort, @gallery.creator_gallery_harmonics.select(&:shown).map(&:id).sort)
+      end
+
+      should "show the page again with the refusal when the pick is over the cap" do
+        harmonics = [harmonic(@gallery, "c")] + %w[a b d e f].map { |n| harmonic(@own, n) }
+        redeem(@code, replace_gallery: @own.id, confirm_replace: "1", keep_harmonics: harmonics.map(&:id))
+
+        assert_response 422
+        assert_select ".modcreator-replace", text: /Choose which 5/
+        assert(@gallery.reload.held?)
+      end
     end
 
     should "end build-as on the next request" do

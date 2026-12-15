@@ -38,7 +38,7 @@ class CreatorCanaryAlert < ApplicationRecord
   belongs_to :creator_gallery
   belongs_to :mod_action, optional: true
 
-  KINDS = %w[hidden_post_view opened changed handover self_test].freeze
+  KINDS = %w[hidden_post_view opened changed handover replaced self_test].freeze
   STATES = %w[held pending sent].freeze
 
   # How long an alert may wait for its receipt before the lamp counts it.
@@ -103,6 +103,11 @@ class CreatorCanaryAlert < ApplicationRecord
     deliver!(gallery, "handover", "Before you claimed your gallery, while it was held, admins opened it #{times} to set it up and made " \
                                   "#{changed} #{"change".pluralize(changed)}. Each is in the booru's log.")
   end
+
+  # The creator replaced their gallery with a held one (redeem_claim_code!):
+  # their own act, so not an event in CATEGORIES, but it moved everything
+  # they own on the page, so they are told what carried over and what went.
+  def self.replaced!(gallery, body) = deliver!(gallery, "replaced", body)
 
   # Read the host unit's receipts: a sent alert keeps its event id, an unsent
   # one the reason the unit gave. Each receipt read is removed.

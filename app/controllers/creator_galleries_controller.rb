@@ -662,10 +662,34 @@ class CreatorGalleriesController < ApplicationController
       raise User::PrivilegeError, "Sign in with Matrix, as the account this gallery is for, and to the booru, then enter the code again."
     end
 
-    refusal = @gallery.redeem_claim_code!(params[:redeem_claim_code], matrix_id: verified, user: user)
+    code = params[:redeem_claim_code].to_s
+    mine = CreatorGallery.where.not(id: @gallery.id).find_by(matrix_id: verified)
+    return render_replace_confirm(mine, code, user) if mine && !params[:confirm_replace] && @gallery.claim_code_live?(code)
+
+    held_slug = @gallery.slug
+    refusal = @gallery.redeem_claim_code!(code, matrix_id: verified, user: user, replace: (CreatorGallery.find_by(id: params[:replace_gallery]) if mine),
+                                                keep_harmonics: params[:keep_harmonics])
+    if refusal && mine && @gallery.reload.claim_code_live?(code)
+      return render_replace_confirm(mine, code, user, refusal: refusal)
+    end
     return redirect_to(creator_gallery_path(@gallery), notice: refusal) if refusal
 
-    redirect_to edit_creator_gallery_path(@gallery, view: "identity"), notice: "This gallery is yours now. It is still private: open it to everyone from its settings when you are ready."
+    replaced = " It took the place of your old gallery and keeps its address, #{@gallery.slug}." if mine
+    redirect_to edit_creator_gallery_path(@gallery, view: "identity"),
+                notice: "#{held_slug} is yours now.#{replaced} It is still private: open it to everyone from its settings when you are ready."
+  end
+
+  # REPLACING A GALLERY (coordinator #2235): the account already has one, so
+  # the code, entered right, first shows what replacing it would do
+  # (CreatorGallery#handover_plan); nothing changes until they confirm.
+  def render_replace_confirm(mine, code, user, refusal: nil)
+    @plan = @gallery.handover_plan(mine, user: user)
+    return redirect_to(creator_gallery_path(@gallery), notice: @plan.refusal) if @plan.refusal
+
+    @replacing = mine
+    @code = code
+    @refusal = refusal
+    render :replace, status: refusal ? 422 : 200
   end
 
   # --- the panel: the creator's acts (reached through update) ---
