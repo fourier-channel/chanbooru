@@ -15,7 +15,9 @@
 #   6. verify phase=stream on the stream side: column checks, the canary scan,
 #      SQL shape = the filter's shape of its output = of its input, canaries
 #      removed;
-#   7. the SQL's own flow on another copy: verify before, the SQL, verify after.
+#   7. the SQL's own flow on another copy: verify before, then the filter's
+#      ledger compared entry for entry with the one verify before built from
+#      the same rows, then the SQL, verify after.
 #
 #   script/anonymize_stream_compare/run.sh [extra_seed.sql ...]
 #
@@ -114,6 +116,19 @@ grep -E "scan clean|shape equal|canary rows removed" "$W/stream-verify.log" | se
 step "the SQL's own flow: verify before, anonymize, verify after"
 docker exec "$cid" createdb -U danbooru -T raw sqlflow || exit 2
 q sqlflow -v phase=before -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/flow-before.log" 2>&1 || fail "verify before" "$W/flow-before.log"
+step "ledger: the filter's against verify before's, built from the same rows"
+# The filter reads sqlflow as verify before left it (seeds plus before's own
+# canaries), writes its ledger, and checks its own output (thrown away)
+# against it: a ledger hit there refuses. Pass 1 arrives through a FIFO
+# (--pass1), as the drill feeds it; the stream filter step above uses fd 3.
+docker run --rm --network none --memory 2g -v "$VOL:/var/run/postgresql" -v "$CO:/danbooru:ro" -v "$W:/w" -w /danbooru --entrypoint bash danbooru:development -c "
+  D='pg_dump -h /var/run/postgresql -U danbooru --data-only -n public sqlflow'
+  mkfifo /w/pass1.fifo && { \$D > /w/pass1.fifo & }
+  bundle exec ruby script/anonymize_stream.rb --cfg /w/cfg.json --expected-head $HEAD --test-key $KEY --ledger-out /w/ledger.jsonl --pass1 /w/pass1.fifo < <(\$D) 2>/w/ledger.err >/dev/null
+  echo \$? > /w/lrc; wait" || exit 2
+[ "$(cat "$W/lrc")" = 0 ] || fail "the filter on sqlflow exited $(cat "$W/lrc")" "$W/ledger.err"
+grep "^\[anon\] ledger:" "$W/ledger.err"
+docker run --rm --network none -v "$VOL:/var/run/postgresql" -v "$CO:/co:ro" -v "$W:/w" --entrypoint ruby danbooru:development /co/script/anonymize_stream_compare/ledger_compare.rb /w/ledger.jsonl || { echo "FAIL: the two ledgers differ (above)"; exit 1; }
 q sqlflow -v cfg="$CFG" -v expected_head="$HEAD" -f /co/script/anonymize_for_dev.sql > "$W/flow-sql.log" 2>&1 || fail "the SQL anonymizer after verify before" "$W/flow-sql.log"
 q sqlflow -v phase=after -v cfg="$CFG" -f /co/script/anonymize_for_dev_verify.sql > "$W/flow-after.log" 2>&1 || fail "verify after" "$W/flow-after.log"
 grep -E "scan clean|shape equal" "$W/flow-after.log" | sed 's/^.*NOTICE: *//'

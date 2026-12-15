@@ -12,6 +12,11 @@
 #     --canary canary.copy --report report.json \
 #     3< <(pg_restore --section=data -f - dump) < <(pg_restore --section=data -f - dump) | psql ...
 #
+# --pass1 PATH: where pass 1's data stream is read from (default /dev/fd/3).
+#   A FIFO bind-mounted into the filter's container works where fd 3 cannot
+#   reach it (docker forwards only stdin, stdout and stderr).
+# Lines outside COPY blocks (SEQUENCE SET's setval calls among them) pass
+# through pass 2 unchanged, as do the COPY header lines.
 # --canary: COPY data (pg_dump --data-only) of the rows verify phase=canaries
 #   planted in an empty copy of the schema. Read in both passes like
 #   production rows, each table's after its production rows; refused if a
@@ -19,10 +24,20 @@
 # --report: JSON, names and counts only: the canary rows the output holds
 #   (table, key column, key), shape(input) and shape(output) as
 #   script/anonymize_stream_shape.rb counts them. verify phase=stream reads it.
+# --ledger-out: test runs only (refused without --test-key): writes the
+#   ledger pass 1 built, one JSON [kind, value] per line, for the comparison
+#   with the SQL's ledger. Never given on real data: it is the originals.
+#
+# Pass 1 also builds the ledger of every original identity string
+# (script/anonymize_stream_ledger.rb, the ledger of verify phase=before), and
+# pass 2 checks every row against it before writing it: a hit refuses the run
+# (exit 2). So do an account keeping its original password hash and a post
+# version keeping a creator-private tag of its post (verify phase=after's
+# ledger checks).
 #
 # Two passes over the same data, one process, so the maps stay in memory and
 # never touch a disk (they hold real names):
-#   pass 1 (fd 3)  reads every table, builds the name and tag maps and the
+#   pass 1 (fd 3 or --pass1) reads every table, builds the name and tag maps and the
 #                  sets the row drops need, and refuses on any collision
 #                  before a byte of pass 2 is read;
 #   pass 2 (stdin) rewrites each COPY block to stdout.
@@ -42,6 +57,7 @@ require "digest"
 require "optparse"
 require "bcrypt"
 require_relative "anonymize_stream_shape"
+require_relative "anonymize_stream_ledger"
 
 module AnonStream
   module_function
@@ -187,7 +203,7 @@ module AnonStream
 
     attr_reader :log, :shape_input, :shape_output, :canary_keys
 
-    def initialize(cfg:, expected_head:, canary: nil, test_key: nil, log: $stderr)
+    def initialize(cfg:, expected_head:, canary: nil, test_key: nil, ledger_out: nil, log: $stderr)
       @cfg = cfg
       @expected_head = expected_head
       @log = log
@@ -204,6 +220,8 @@ module AnonStream
       check_rulebook
       @shape_tables = Shape.sql_contract
       @canary = canary ? load_canaries(canary) : {}
+      AnonStream.refuse("--ledger-out writes the originals", "give it only with --test-key, on test data") if ledger_out && !test_key
+      @ledger_out = ledger_out
     end
 
     # The canary file's COPY blocks: table => [columns, lines].
@@ -496,6 +514,7 @@ module AnonStream
       @max_id = Hash.new(0)
       @in_count = Hash.new(0)
       @shape_in = new_shape
+      @ledger = Ledger.new(keep: @keep, pseud_any: @pseud_any, scan_columns: Ledger.scan_columns(@structure))
       each_block(io) do |table, cols, lines|
         idx = cols.each_with_index.to_h
         lines.each do |line|
@@ -517,6 +536,9 @@ module AnonStream
         end
       end
       build_maps
+      log.puts "[anon] ledger: #{@ledger.build} entries"
+      @ledger.probe
+      File.open(@ledger_out, "w") { |o| @ledger.entries.each { |v, ks| ks.each { o.puts([it, v].to_json) } } } if @ledger_out
       @shape_input = @shape_in.metrics
       @shape_in = nil
     end
@@ -524,7 +546,9 @@ module AnonStream
     def take_row(table, idx, line)
       @in_count[table] += 1
       @shape_in.count(table)
-      @shape_in.feed(table, idx, line.split("\t", -1)) if @shape_in.need?(table)
+      f = line.split("\t", -1) if @shape_in.need?(table) || @ledger.need?(table)
+      @shape_in.feed(table, idx, f) if @shape_in.need?(table)
+      @ledger.feed(table, idx, f) if @ledger.need?(table)
       harvest_row(table, idx, line)
     end
 
@@ -1098,6 +1122,7 @@ module AnonStream
     # One row of pass 2, production or canary: rewritten or dropped, then
     # written and counted for shape(output). Returns the line written, or nil.
     def emit_row(table, kind, idx, line, out)
+      f = nil
       case kind
       when :purge then return
       when :fts_last, :fts
@@ -1110,16 +1135,37 @@ module AnonStream
         end
         @shape_out.fts(true)
       when :rule
-        row = Row.new(idx, line.split("\t", -1))
+        orig = line.split("\t", -1)
+        row = Row.new(idx, orig.dup)
         return if rewrite(table, row) == :drop
 
+        assert_rewritten(table, idx, orig, row)
         line = row.line
       end
+      @ledger.check(table, idx, line, f)
       out << line << "\n"
       @out_count[table] += 1
       @shape_out.count(table)
       @shape_out.feed(table, idx, line.split("\t", -1)) if @shape_out.need?(table)
       line
+    end
+
+    # verify phase=after's ledger checks, on the row about to be written.
+    def assert_rewritten(table, idx, orig, row)
+      case table
+      when "users"
+        return unless row["bcrypt_password_hash"] == dec(orig[idx["bcrypt_password_hash"]])
+
+        refuse("users: an account kept its original password hash", "rewrite_user must hash a fresh password for every account")
+      when "post_versions"
+        priv = @private.fetch(row["post_id"].to_i, nil)
+        return if priv.nil? || priv.empty?
+
+        kept = row["tags"].to_s.split(/ /) + arr_parse(row["added_tags"]).to_a + arr_parse(row["removed_tags"]).to_a
+        return unless kept.intersect?(priv)
+
+        refuse("post_versions: a version still carries a creator-private tag of its post", "the post_versions rule must drop the post's private tags")
+      end
     end
 
     def report
@@ -1160,17 +1206,20 @@ module AnonStream
   def main(argv)
     opts = {}
     report = nil
+    pass1 = "/dev/fd/3"
     OptionParser.new do |o|
       o.on("--cfg FILE") { opts[:cfg] = JSON.parse(File.read(it)) }
       o.on("--expected-head V") { opts[:expected_head] = it }
       o.on("--canary FILE") { opts[:canary] = it }
       o.on("--report FILE") { report = it }
       o.on("--test-key HEX") { opts[:test_key] = it }
+      o.on("--ledger-out FILE") { opts[:ledger_out] = it }
+      o.on("--pass1 PATH") { pass1 = it }
     end.parse!(argv)
     refuse("--cfg and --expected-head are required", "see the header of #{__FILE__}") unless opts[:cfg] && opts[:expected_head]
-    pass1_io = IO.new(3, "r")
     run = Run.new(**opts)
-    run.pass1(pass1_io)
+    File.exist?(pass1) or refuse("pass 1's input #{pass1} does not exist", "give --pass1 the FIFO or file pass 1's data is fed into, or open fd 3")
+    File.open(pass1, "r") { run.pass1(it) }
     out = $stdout
     out.sync = false
     run.pass2($stdin, out)
