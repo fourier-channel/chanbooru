@@ -305,3 +305,14 @@ ascii_exempt:
   - {path: test/unit/user_feedback_test.rb, why: *upstream}
   - {path: test/unit/user_test.rb, why: *upstream}
   - {path: test/unit/wiki_page_test.rb, why: *upstream}
+
+# What this repo runs on each box (coordinator #2348, #2350; schema in
+# fourier-coherence docs/design/WHATRUNS.md). The booru's compose project is
+# named danbooru, so every container it starts is danbooru-<service>-1. The
+# buildx builder is bin/build-docker-image's, present only while an image
+# builds (the script stops it on exit). danbooru.service is fourier-basis's.
+runs:
+  hetzner:
+    containers:
+      - danbooru-*
+      - {name: buildx_buildkit_nonparallel-builder0, optional: true}
