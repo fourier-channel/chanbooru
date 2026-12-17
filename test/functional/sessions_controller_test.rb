@@ -88,6 +88,18 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
         assert_equal(true, @user.user_events.login.exists?(login_session_id: session[:login_id]))
       end
 
+      # Fork (coordinator #2147): a dev box runs on a copy of real accounts,
+      # so the request log never carries a password in any environment, this
+      # one included -- not only in production, as upstream filters it.
+      should "keep the password out of the request log" do
+        post session_path, params: { session: { name: @user.name, password: "password" }}
+
+        assert_equal("[FILTERED]", request.filtered_parameters.dig("session", "password"))
+        assert_equal(@user.name, request.filtered_parameters.dig("session", "name"))
+        filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+        assert_equal(%w[[FILTERED]] * 4, filter.filter("api_key" => "k", "totp_secret" => "s", "authenticity_token" => "t", "backup_code" => "c").values)
+      end
+
       should "log the user in when given their email address" do
         freeze_time
         post session_path, params: { session: { name: "Foo.Bar+nospam@Googlemail.com", password: "password" }}
