@@ -44,4 +44,18 @@ class FFmpegLoudnessSummaryTest < ActiveSupport::TestCase
 
     assert_equal(clean, interleaved, "fix: FFmpeg#playback_info reads the summary's own lines, not a fixed run of lines after Summary:")
   end
+
+  should "read the summary when its first line lands on a part-printed line of the output header" do
+    clean = FFmpeg.new(MediaFile.open(FILE)).playback_info[:ebur128]
+    assert_equal(-17.6, clean[:Peak], "fixture: the file's true peak")
+
+    # ffmpeg's log keeps one "at the start of a line" flag for every thread. The
+    # header prints a stream line in pieces ("  Stream #0:1", "(und)", ": Audio: ...");
+    # a summary logged between two pieces gets no "[Parsed_ebur128_1 @ 0x...]"
+    # prefix and is joined to the piece before it.
+    output = log_with([], after: /Parsed_ebur128.*Summary:/).sub(/^\[Parsed_ebur128_\d+ @ 0x\h+\] Summary:$/, "  Stream #0:1(und)Summary:")
+    assert_no_match(/Parsed_ebur128.*Summary:/, output, "fixture: the summary line has lost its prefix")
+
+    assert_equal(clean, playback_info_from(output)[:ebur128], "fix: FFmpeg#playback_info finds the summary by its own line, Summary:, with or without the filter's prefix")
+  end
 end

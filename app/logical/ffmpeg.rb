@@ -427,7 +427,10 @@ class FFmpeg
     # "Summary:". The filter prints it from its thread while the muxer thread prints the output header, and on a
     # short file a header line can land inside it, which pushed "Peak:" out of a fixed window (two deploy gates,
     # 2026-12-06 and 2026-12-07; test/unit/ffmpeg_loudness_summary_test.rb). No other line ends in LUFS, LU or dBFS.
-    ebur128_index = lines.rindex { |line| /Parsed_ebur128.*Summary:/ === line }
+    # Its first line is found by "Summary:" alone: ffmpeg's log keeps one start-of-line flag for all threads, and a
+    # summary logged while the header has printed half a stream line gets no "[Parsed_ebur128_1 @ 0x...]" prefix and
+    # joins that line ("  Stream #0:1(und)Summary:"), which lost all three loudness values (deploy gate, 2026-12-17).
+    ebur128_index = lines.rindex { |line| line.end_with?("Summary:") }
 
     if ebur128_index
       ebur128_lines = lines[ebur128_index, 40].join("\n")
