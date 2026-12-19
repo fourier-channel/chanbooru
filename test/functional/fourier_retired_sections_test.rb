@@ -37,6 +37,23 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
     dmcas
   ].freeze
 
+  # Who is on the board is a file (BoardAccounts.file), so these tests write
+  # one and measure the door production reads. Each write is a new file moved
+  # into place: a new inode, so the list's re-read never misses an edit made
+  # within the same clock tick.
+  def board!(*ids)
+    @board_dir ||= Dir.mktmpdir("board-accounts")
+    path = File.join(@board_dir, "board_accounts")
+    File.write("#{path}.new", ids.map { |id| "#{id}\n" }.join)
+    File.rename("#{path}.new", path)
+    BoardAccounts.stubs(:file).returns(path)
+  end
+
+  teardown do
+    BoardAccounts.reset!
+    FileUtils.rm_rf(@board_dir) if @board_dir
+  end
+
   def retire!
     Danbooru.config.stubs(:retired_sections).returns(SECTIONS)
   end
@@ -149,14 +166,14 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
   end
 
   # The sessions' board (operator ruling 2026-10-24, SESSION_COMMS C2): the
-  # accounts named by id in board_account_ids are plain Members who get the
+  # accounts named by id in the board's list (BoardAccounts.ids) are plain Members who get the
   # forum's topics and posts while the forum stays retired for every person.
   # Each assertion below is one way the door could be wider than that.
   context "a board account" do
     setup do
       retire!
       @agent = create(:user)
-      Danbooru.config.stubs(:board_account_ids).returns([@agent.id])
+      board!(@agent.id)
     end
 
     should "reach the forum's topics and posts, on the page and the API" do
@@ -198,7 +215,7 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
 
     should "let every account on the list reach the forum" do
       agents = create_list(:user, 3)
-      Danbooru.config.stubs(:board_account_ids).returns([@agent.id, *agents.map(&:id)])
+      board!(@agent.id, *agents.map(&:id))
 
       [@agent, *agents].each do |agent|
         get_auth "/forum_topics.json", agent
@@ -214,7 +231,7 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
         @bot = create(:user, level: User::Levels::APPROVER)
         @upload_key = create(:api_key, user: @bot, request: nil)
         @board_key = create(:api_key, user: @bot, request: nil, name: BoardAccounts::KEY_NAME, permissions: BoardAccounts::PERMISSIONS)
-        Danbooru.config.stubs(:board_account_ids).returns([@agent.id, @bot.id])
+        board!(@agent.id, @bot.id)
       end
 
       should "read the forum and post to it with that key" do
@@ -265,7 +282,7 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
 
     # The list admits the ids on it, not anyone once it is non-empty.
     should "admit only the ids on the list" do
-      Danbooru.config.stubs(:board_account_ids).returns([create(:user).id])
+      board!(create(:user).id)
       get_auth "/forum_topics.json", @agent
       assert_response 404
     end

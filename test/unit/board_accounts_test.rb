@@ -1,4 +1,5 @@
 require "test_helper"
+require "open3"
 
 # The sessions' board accounts and their forum-only keys (BoardAccounts;
 # SESSION_COMMS sec 3d). The case that matters most is the one an account
@@ -9,6 +10,16 @@ class BoardAccountsTest < ActiveSupport::TestCase
     lines = []
     minted = BoardAccounts.apply!(log: ->(line) { lines << line })
     [minted, lines]
+  end
+
+  # bin/chanbooru-deploy's board_list_check, run alone. Class level: a `def`
+  # inside a context is not on the object a `should` block runs against.
+  def board_list_check(path)
+    source = Rails.root.join("bin/chanbooru-deploy").read[/^board_list_check\(\) \{\n.*?^\}\n/m]
+    assert source, "bin/chanbooru-deploy has no board_list_check function"
+    out, err, status = Open3.capture3("bash", "-c", "#{source}\nboard_list_check \"$1\"", "bash", path)
+    assert_empty err
+    [status.exitstatus, out]
   end
 
   context "applying" do
@@ -115,7 +126,7 @@ class BoardAccountsTest < ActiveSupport::TestCase
     setup do
       @agent = create(:user, created_at: 1.hour.ago)
       @topic = create(:forum_topic)
-      Danbooru.config.stubs(:board_account_ids).returns([@agent.id])
+      BoardAccounts.stubs(:ids).returns([@agent.id])
     end
 
     should "give a board account the board's limit for posts and topics" do
@@ -137,6 +148,109 @@ class BoardAccountsTest < ActiveSupport::TestCase
       post = ForumPost.new(creator: @agent, topic: @topic, body: "")
 
       assert_equal "forum_posts:create:invalid", ForumPostPolicy.new(@agent, post).rate_limit_for_create[:action]
+    end
+  end
+
+  # Who is on the board is a file on the box, re-read live (Developer,
+  # 2026-12-19, coordinator #2452): adding an account needs no restart, and
+  # the list is never in the database, so nothing in the app can widen it.
+  context "the board's account list" do
+    setup do
+      @dir = Dir.mktmpdir("board-accounts")
+      @path = File.join(@dir, "board_accounts")
+      BoardAccounts.stubs(:file).returns(@path)
+      BoardAccounts.reset!
+    end
+
+    teardown do
+      BoardAccounts.reset!
+      FileUtils.rm_rf(@dir)
+    end
+
+    should "read one id per line, skipping blank lines and comments" do
+      File.write(@path, "# the sessions' board\n12\n\n426  # formant-agent\n")
+
+      assert_equal [12, 426], BoardAccounts.ids
+    end
+
+    should "see an edit to the file without a reload" do
+      File.write(@path, "12\n")
+      assert_equal [12], BoardAccounts.ids
+
+      File.write(@path, "12\n426\n")
+      assert_equal [12, 426], BoardAccounts.ids, "an appended id is seen on the next check"
+
+      replacement = File.join(@dir, "board_accounts.new")
+      File.write(replacement, "13\n426\n")
+      File.rename(replacement, @path)
+      assert_equal [13, 426], BoardAccounts.ids, "a same-size file saved by rename is seen too"
+    end
+
+    should "admit nobody when the file is missing" do
+      Rails.logger.expects(:error).never
+
+      assert_equal [], BoardAccounts.ids
+      assert_not BoardAccounts.on_the_board?(create(:user))
+    end
+
+    should "refuse every account on a malformed line, and log it once with its fix" do
+      File.write(@path, "12\nformant-agent\n426\n")
+      Rails.logger.expects(:error).with(regexp_matches(/board_accounts line 2 is not an account id.*Fix:/)).once
+
+      assert_equal [], BoardAccounts.ids, "a bad line refuses all, never the ids around it"
+      assert_equal [], BoardAccounts.ids, "and stays refused, logged once for this version of the file"
+    end
+
+    should "admit again once a malformed file is fixed" do
+      File.write(@path, "12\n4 26\n")
+      Rails.logger.stubs(:error)
+      assert_equal [], BoardAccounts.ids
+
+      File.write(@path, "12\n426\n13\n")
+      assert_equal [12, 426, 13], BoardAccounts.ids
+    end
+
+    should "refuse every account when the file cannot be read, and name the fix" do
+      File.write(@path, "12\n")
+      File.stubs(:binread).with(@path).raises(Errno::EACCES)
+      Rails.logger.expects(:error).with(regexp_matches(/board_accounts cannot be read \(EACCES\).*Fix:/)).once
+
+      assert_equal [], BoardAccounts.ids
+    end
+
+    should "decide on_the_board? by the file" do
+      agent = create(:user)
+      File.write(@path, "#{agent.id}\n")
+
+      assert BoardAccounts.on_the_board?(agent)
+      assert_not BoardAccounts.on_the_board?(create(:user))
+    end
+  end
+
+  # bin/chanbooru-deploy's board_list_check, run alone: a deploy onto a box
+  # whose list is missing would take every session off its board silently.
+  context "the deploy's check of the list" do
+    should "pass a root-owned list that all can read and only root can write" do
+      assert_equal [0, ""], board_list_check("/etc/passwd")
+    end
+
+    should "refuse a missing list, naming the fix" do
+      Dir.mktmpdir do |dir|
+        status, out = board_list_check("#{dir}/board_accounts")
+        assert_equal 1, status
+        assert_match(/is missing, so every session would be off its board.*fix: write it as root/, out)
+      end
+    end
+
+    should "refuse a list root does not own, or one the app cannot read" do
+      Dir.mktmpdir do |dir|
+        File.write("#{dir}/board_accounts", "12\n")
+        File.chmod(0o644, "#{dir}/board_accounts")
+        status, out = board_list_check("#{dir}/board_accounts")
+        assert_equal 1, status, "owned by uid #{Process.uid}, not root"
+        assert_match(/owned by uid #{Process.uid} with mode 644/, out)
+      end
+      assert_equal 1, board_list_check("/etc/shadow").first, "root's, but mode 640: the app's user cannot read it"
     end
   end
 

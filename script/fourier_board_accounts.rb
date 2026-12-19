@@ -13,8 +13,9 @@
 # --apply writes STDOUT ONLY the minted keys, one line each,
 # COHERENCE_BOARD_KEY_<ACCOUNT>=<key>, for `coherence board-keys` to read
 # from a pipe: never run it where stdout is a terminal. Everything else goes
-# to stderr, ending with the FOURIER_BOARD_ACCOUNT_IDS line the booru's
-# .env.local needs.
+# to stderr, ending with the body of the board's account list
+# (BoardAccounts::FILE): one id per line, each naming its account. Adding an
+# account to that file is live, no restart.
 require "optparse"
 
 apply = false
@@ -55,5 +56,5 @@ end
 
 minted = BoardAccounts.apply!(log: ->(line) { warn line }, replace: replace)
 minted.each { |name, key| $stdout.puts "#{BoardAccounts.env_name(name)}=#{key}" }
-ids = BoardAccounts.plan.map { |_, user, _| user.id }.sort
-warn "FOURIER_BOARD_ACCOUNT_IDS=#{ids.join(",")}"
+warn "The board's account list, #{BoardAccounts::FILE} in the container (production: /opt/danbooru/fourier-config/board_accounts), reads:"
+BoardAccounts.plan.sort_by { |_, user, _| user.id }.each { |name, user, _| warn "#{user.id}  # #{name}" }

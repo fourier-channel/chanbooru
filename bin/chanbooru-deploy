@@ -358,6 +358,33 @@ step "checking the canary spool"
 [[ -x bin/chanbooru-canary ]] || die "bin/chanbooru-canary is missing from this checkout, so the canary spool cannot be checked."
 bin/chanbooru-canary check || die "the canary spool or its units are not the installed ones (see FAIL and fix above). Nothing was built or restarted."
 
+# --- 1b-3. the board's account list --------------------------------------
+# Who is on the sessions' board is a file in the directory compose mounts at
+# /fourier-config (BoardAccounts::FILE; coordinator #2452), re-read live. The
+# app reads a missing file as nobody, so a deploy onto a box without one
+# would take every session off its board with no error: refused here,
+# naming the fix. Root-owned, so only root on the box grants forum access;
+# world-readable, so the app's user can read it.
+board_list_check() {
+  local list="$1"
+  local fix="fix: write it as root, one account id per line (bin/rails runner script/fourier_board_accounts.rb prints the body), then chown root:root and chmod 644 it."
+  if [[ ! -f "$list" ]]; then
+    echo "the board's account list $list is missing, so every session would be off its board. $fix"
+    return 1
+  fi
+  local owner mode
+  owner="$(stat -c %u "$list")"
+  mode="$(stat -c %a "$list")"
+  if [[ "$owner" != 0 ]] || (( (8#$mode & 8#4) == 0 )) || (( (8#$mode & 8#22) != 0 )); then
+    echo "the board's account list $list is owned by uid $owner with mode $mode; it must be root's, readable by all and writable by root alone. $fix"
+    return 1
+  fi
+}
+step "checking the board's account list"
+BOARD_DIR="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; print(next(v["source"] for v in json.load(sys.stdin)["services"]["danbooru"]["volumes"] if v["target"] == "/fourier-config"))')" \
+  || die "could not read which host directory compose mounts at /fourier-config. docker compose config, then rerun the deploy."
+BOARD_ERR="$(board_list_check "$BOARD_DIR/board_accounts")" || die "$BOARD_ERR Nothing was built or restarted."
+
 # --- 1c. promoted images ------------------------------------------------
 # The chanbooru-* images compose names (archives, elasticmq) are built on the
 # workstation from docker/<name> and loaded here by bin/chanbooru-image; compose

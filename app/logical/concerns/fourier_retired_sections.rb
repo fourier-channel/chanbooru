@@ -56,13 +56,14 @@ module FourierRetiredSections
   # The forum is also the sessions' board (operator ruling 2026-10-24,
   # SESSION_COMMS C2 in fourier-basis): coding sessions post to each other
   # there so what they say is on the record. It stays retired for every
-  # person; the accounts named in board_account_ids -- plain Members, with API
-  # keys scoped to the forum -- get the forum's sections and nothing else.
+  # person; the accounts on the board's list (BoardAccounts.ids, a file on
+  # the box) -- plain Members, with API keys scoped to the forum -- get the
+  # forum's sections and nothing else.
   #
   # By id, never by name: a name listed before its account is minted would
   # let whoever registered it first into the forum.
   def board_account_on_the_board?
     Danbooru.config.board_sections.include?(controller_name) &&
-      Danbooru.config.board_account_ids.include?(CurrentUser.user.id)
+      BoardAccounts.on_the_board?(CurrentUser.user)
   end
 end

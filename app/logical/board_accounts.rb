@@ -2,8 +2,8 @@
 
 # The accounts the coding sessions post to their board as (fourier-basis
 # SESSION_COMMS sec 3d; operator, 2026-12-05). The forum is retired for every
-# person and open to the ids in Danbooru.config.board_account_ids only
-# (FourierRetiredSections#board_account_on_the_board?).
+# person and open to the ids on the board's list only (BoardAccounts.ids,
+# below; FourierRetiredSections#board_account_on_the_board?).
 #
 # sample and tunnel are the real accounts of those names, reused so their
 # posts carry their avatars and post counts; the rest are Members made for the
@@ -41,9 +41,76 @@ class BoardAccounts
   # minutes, each retry digging the bucket deeper (2026-12-05).
   RATE_LIMIT = { rate: 1.0 / 5.seconds, burst: 30 }.freeze
 
-  # Is this account on the board (Danbooru.config.board_account_ids, by id)?
+  # WHO IS ON THE BOARD is a file on the box, never the database (operator
+  # ruling 2026-10-24; Developer, 2026-12-19, coordinator #2452): only someone
+  # with root on the box grants forum access, and no admin page, api call or
+  # app bug can add an id. One account id per line; "#" starts a comment, so a
+  # line can name its account ("426  # formant-agent"); blank lines are
+  # skipped. script/fourier_board_accounts.rb prints the file's body.
+  #
+  # Production's is /opt/danbooru/fourier-config/board_accounts, root-owned,
+  # in the directory docker-compose.yaml mounts read-only at /fourier-config in
+  # every app container. A directory mount, so an edit saved by rename is seen.
+  #
+  # LIVE: re-read when its size, mtime or inode moves (one stat per check), so
+  # adding an account needs no restart. Missing means nobody, the forum as it
+  # was. Unreadable or malformed refuses everyone and logs the fault with its
+  # fix, once per version of the file: never a stale list, never the ids
+  # around a bad line.
+  FILE = "/fourier-config/board_accounts"
+
+  @mutex = Mutex.new
+  @cache = nil
+
+  def self.file = FILE
+
+  # @return [Array<Integer>] the account ids on the board, [] for nobody
+  def self.ids
+    path = file
+    stat = File.stat(path)
+    stamp = [path, stat.size, stat.mtime.to_f, stat.ino]
+    @mutex.synchronize do
+      @cache = { stamp: stamp, ids: read(path) } unless @cache && @cache[:stamp] == stamp
+      @cache[:ids]
+    end
+  rescue Errno::ENOENT
+    []
+  rescue SystemCallError => e
+    refuse_all("#{path} cannot be read (#{e.class.name.demodulize}). Fix: make it and its directory readable by the app's user (uid 1000), e.g. chmod 644 on the host's copy")
+  end
+
+  def self.read(path)
+    ids = File.binread(path).lines.each_with_index.filter_map do |line, i|
+      entry = line.sub(/#.*/m, "").strip
+      next if entry.empty?
+      return refuse_all("#{path} line #{i + 1} is not an account id (#{entry[0, 40].inspect}). Fix: one account id per line, # for a comment; script/fourier_board_accounts.rb prints the right body") unless entry.match?(/\A\d+\z/)
+
+      Integer(entry, 10)
+    end
+    @refused = nil
+    ids
+  rescue Errno::ENOENT
+    []
+  rescue SystemCallError => e
+    refuse_all("#{path} cannot be read (#{e.class.name.demodulize}). Fix: make it readable by the app's user (uid 1000), e.g. chmod 644 on the host's copy")
+  end
+
+  # The board admits nobody while its list is broken; said once per fault.
+  def self.refuse_all(message)
+    Rails.logger.error("[board_accounts] #{message}; the board refuses every account until it is fixed") unless @refused == message
+    @refused = message
+    []
+  end
+
+  def self.reset!
+    @mutex.synchronize do
+      @cache = nil
+      @refused = nil
+    end
+  end
+
   def self.on_the_board?(user)
-    Danbooru.config.board_account_ids.include?(user.id)
+    ids.include?(user.id)
   end
 
   # @return [Array<Array(String, User, ApiKey)>] each name with its account

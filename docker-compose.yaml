@@ -191,6 +191,9 @@ x-base-template: &base-template
     # create_host_path is true on purpose, unlike the two above: a missing
     # directory costs only tag edits, which are refused with the fix named
     # (CreatorPrefixes::ConfigError), where false would keep the site down.
+    # The sessions' board account list lives here too (BoardAccounts::FILE,
+    # board_accounts), root-owned and re-read live; bin/chanbooru-deploy
+    # refuses a box without it.
     - type: bind
       source: ${CHANBOORU_FOURIER_CONFIG:-./fourier-config}
       target: /fourier-config
