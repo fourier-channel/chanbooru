@@ -32,8 +32,9 @@ module Danbooru
   # may be; nothing ever falls back to a default. A missing, unreadable or
   # malformed file, a missing name or a wrong value is refused whole: a
   # running process keeps every value of the last file that loaded, says what
-  # is wrong and how to fix it in the log (once per fault), answers 503 on /up
-  # (coherence's chanbooru-up lamp goes red), and check! fails, until the file
+  # is wrong and how to fix it in the log (once per fault), turns /up's health
+  # document red with the fault and fix (coherence's chanbooru-up lamp; no path
+  # or value, as /up can be reached from outside), and check! fails, until the file
   # is fixed, which is the whole fix, with no restart. A process that has
   # loaded no good copy -- one starting while the file is broken -- has
   # nothing to keep, so every live setting raises LiveSettings::Error naming
@@ -49,7 +50,19 @@ module Danbooru
   # fourier_media_origin). A name is added to SCHEMA only with a test that
   # changes it under a running process (test/unit/live_settings_test.rb).
   module LiveSettings
-    class Error < StandardError; end
+    # message: the fault with the file's path, its value and the fix, for the
+    # log and for a refusal. lamp: the same fault with no path and no value,
+    # for /up, which can be reached from outside.
+    class Error < StandardError
+      attr_reader :lamp
+
+      def initialize(message, lamp = message)
+        super(message)
+        @lamp = lamp
+      end
+    end
+
+    LAMP_FIX = "Fix: correct the file against its canon in fourier-basis (the booru's log names the fault in full); no restart is needed"
 
     # A word: what retired_sections, restricted_tags and pixel formats hold.
     WORD = /\A\S+\z/
@@ -92,7 +105,7 @@ module Danbooru
     @mutex = Mutex.new
     @good = nil   # { file:, value: } of the last file that loaded
     @seen = nil   # the stamp last read, good or broken
-    @fault = nil  # what is wrong with the file now; nil when it loads
+    @fault = nil  # what is wrong with the file now (an Error); nil when it loads
 
     module_function
 
@@ -116,15 +129,25 @@ module Danbooru
       file = path
       @mutex.synchronize do
         refresh(file)
-        raise Error, @fault unless @good && @good[:file] == file
+        raise @fault unless @good && @good[:file] == file
 
         @good[:value]
       end
     end
 
     # What is wrong with the file now, with its fix; nil when it loads or
-    # when no file is named. /up answers 503 while this is set.
+    # when no file is named.
     def fault
+      current_fault&.message
+    end
+
+    # The fault for /up's health document: no path, no value, and the fix.
+    def lamp
+      error = current_fault
+      "#{error.lamp}; the last good copy is in force. #{LAMP_FIX}" if error
+    end
+
+    def current_fault
       file = path
       return if file.nil?
 
@@ -145,32 +168,33 @@ module Danbooru
       @fault = nil
     rescue SystemCallError => e
       @seen = nil
-      broken(file, "the live settings file #{file} cannot be read (#{e.class.name.demodulize}). Fix: restore it from fourier-basis ops/hetzner/danbooru/settings.yml, readable by the app's user (uid 1000); no restart is needed")
+      errno = e.class.name.demodulize
+      broken(file, Error.new("the live settings file #{file} cannot be read (#{errno}). Fix: restore it from fourier-basis ops/hetzner/danbooru/settings.yml, readable by the app's user (uid 1000); no restart is needed", "settings.yml cannot be read (#{errno})"))
     rescue Error => e
-      broken(file, e.message)
+      broken(file, e)
     end
 
-    def broken(file, message)
-      unless message == @fault
+    def broken(file, error)
+      unless error.message == @fault&.message
         kept = (@good && @good[:file] == file) ? "the last good copy stays in force" : "no good copy has loaded, so every live setting refuses"
-        Rails.logger.error("[live_settings] #{message} (#{kept}; /up answers 503 until it is fixed)")
+        Rails.logger.error("[live_settings] #{error.message} (#{kept}; /up is red until it is fixed)")
       end
-      @fault = message
+      @fault = error
     end
 
     def load(file)
       doc = YAML.safe_load_file(file, aliases: false)
-      raise Error, "#{file} is not a mapping of setting names to values. #{FIX}" unless doc.is_a?(Hash)
+      raise Error.new("#{file} is not a mapping of setting names to values. #{FIX}", "settings.yml is not a mapping of setting names to values") unless doc.is_a?(Hash)
 
       unknown = doc.keys.map(&:to_s) - SCHEMA.keys
-      raise Error, "#{file} names #{unknown.join(", ")}, not a live setting. #{FIX}" if unknown.any?
+      raise Error.new("#{file} names #{unknown.join(", ")}, not a live setting. #{FIX}", "settings.yml names #{unknown.join(", ")}, not a live setting") if unknown.any?
 
       missing = SCHEMA.keys - doc.keys
-      raise Error, "#{file} lacks #{missing.join(", ")}; every live setting is in the file, so none falls back to a default. #{FIX}" if missing.any?
+      raise Error.new("#{file} lacks #{missing.join(", ")}; every live setting is in the file, so none falls back to a default. #{FIX}", "settings.yml lacks #{missing.join(", ")}") if missing.any?
 
       doc.to_h { |name, value| [name, convert(file, name, value)] }.freeze
     rescue Psych::Exception => e
-      raise Error, "#{file} is not valid YAML (#{e.message}). #{FIX}"
+      raise Error.new("#{file} is not valid YAML (#{e.message}). #{FIX}", "settings.yml is not valid YAML")
     end
 
     FIX = "Fix: edit it to match fourier-basis ops/hetzner/danbooru/settings.yml (each setting and its shape are in chanbooru config/fourier_live_settings.rb); no restart is needed"
@@ -187,7 +211,7 @@ module Danbooru
       in :text then value if value.is_a?(String) && value.present?
       in :rate_limit then rate_limit(value)
       end
-      raise Error, "#{file}: #{name} is #{value.inspect}, and it must be #{SHAPES.fetch(shape)}. #{FIX}" if converted.nil?
+      raise Error.new("#{file}: #{name} is #{value.inspect}, and it must be #{SHAPES.fetch(shape)}. #{FIX}", "settings.yml: #{name} must be #{SHAPES.fetch(shape)}") if converted.nil?
 
       converted.freeze
     end

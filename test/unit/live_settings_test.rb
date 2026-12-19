@@ -187,11 +187,24 @@ class LiveSettingsTest < ActiveSupport::TestCase
       assert_equal 40, Danbooru.config.restricted_browsing_per_page, "fixing the file is the whole fix, no restart"
     end
 
+    should "give the lamp the fault and the fix, with no path and no value" do
+      write_live_settings("restricted_tags" => "loli shota")
+
+      lamp = Danbooru::LiveSettings.lamp
+      assert_match(/\Asettings\.yml: restricted_tags must be a list of words with no spaces; the last good copy is in force\. Fix: correct the file against its canon in fourier-basis/, lamp)
+      assert_no_match(/#{Regexp.escape(@live_settings_dir)}|loli/, lamp)
+      assert_match(/#{Regexp.escape(@live_settings_path)}: restricted_tags is "loli shota"/, Danbooru::LiveSettings.fault, "the log's fault names both")
+
+      write_live_settings
+      assert_nil Danbooru::LiveSettings.lamp
+    end
+
     should "keep the last good copy while the file is missing" do
       File.delete(@live_settings_path)
 
       assert_equal LIVE_SETTINGS["retired_sections"], Danbooru.config.retired_sections
       assert_match(/settings\.yml cannot be read \(ENOENT\)\. Fix: restore it/, Danbooru::LiveSettings.fault)
+      assert_match(/\Asettings\.yml cannot be read \(ENOENT\); the last good copy is in force\. Fix: /, Danbooru::LiveSettings.lamp)
     end
 
     should "say so in the log once for each fault, not on every read" do

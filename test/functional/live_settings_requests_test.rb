@@ -44,7 +44,7 @@ class LiveSettingsRequestsTest < ActionDispatch::IntegrationTest
   end
 
   # Developer, 2026-12-19 (q-live-bad-file): keep the last good copy, loudly.
-  should "keep serving the last good copy while the file is broken, with /up red until it is fixed" do
+  should "keep serving the last good copy while the file is broken, with the /up lamp red until it is fixed" do
     write
     get_auth "/notes.json", @member
     assert_response :success
@@ -55,9 +55,14 @@ class LiveSettingsRequestsTest < ActionDispatch::IntegrationTest
     get_auth "/notes.json", @member
     assert_response :success, "the last good copy, with nothing retired, is still in force"
     get rails_health_check_path
-    assert_response 503
-    assert_match(/live settings file is broken; the last good copy is in force/, response.body)
-    assert_no_match(%r{/fourier-config|#{Regexp.escape(@live_settings_dir)}}, response.body, "the lamp names no path; the log does")
+    # A health document in the shape coherence's http probe reads (as
+    # fourier-auth's /healthz): the chanbooru-up lamp goes red with its detail.
+    assert_response 200
+    assert_equal "red", response.parsed_body["status"]
+    check = response.parsed_body["checks"].sole
+    assert_equal %w[live-settings red], check.values_at("id", "level")
+    assert_match(/\Asettings\.yml: retired_sections must be a list of words with no spaces; the last good copy is in force\. Fix: /, check["detail"])
+    assert_no_match(%r{/fourier-config|#{Regexp.escape(@live_settings_dir)}|"notes"}, response.body, "the lamp names no path and no value; the log does")
 
     write("retired_sections" => %w[notes])
     get rails_health_check_path

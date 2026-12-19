@@ -8,13 +8,15 @@ class HealthController < ApplicationController
 
   after_action :skip_authorization
 
-  # /up. Fork: 503 while the live settings file is broken and the last good
-  # copy is in force (Danbooru::LiveSettings; Developer, 2026-12-19), so
-  # coherence's chanbooru-up lamp goes red. The fault and its fix go to the
-  # log; this answer names no path.
+  # /up. Fork: while the live settings file is broken and the last good copy
+  # is in force (Danbooru::LiveSettings; Developer, 2026-12-19, D-614392), a
+  # health document in the shape coherence's http probe reads, as
+  # fourier-auth's /healthz: the chanbooru-up lamp goes red with the fault and
+  # its fix. It names no path and no value; the log has the fault in full.
   def show
-    if Danbooru::LiveSettings.fault
-      render plain: "live settings file is broken; the last good copy is in force until it is fixed (the booru's log names the fault and the fix)\n", status: 503
+    lamp = Danbooru::LiveSettings.lamp
+    if lamp
+      render json: { status: "red", service: "chanbooru", checks: [{ id: "live-settings", label: "live settings file", level: "red", detail: lamp }] }
     else
       head 204
     end

@@ -156,7 +156,7 @@ x-base-template: &base-template
     # The booru's live settings (Danbooru::LiveSettings, config/fourier_live_settings.rb):
     # re-read on change, so an edit needs no restart; bin/chanbooru-deploy refuses a box
     # without the file. A broken one is refused: a running booru keeps the last good copy,
-    # logs the fault with its fix and answers 503 on /up; a starting one refuses requests.
+    # logs the fault with its fix and turns /up red with it; a starting one refuses requests.
     FOURIER_LIVE_SETTINGS: /fourier-config/settings.yml
 
   tmpfs:
