@@ -8,9 +8,9 @@ require "test_helper"
 class FrameAncestorsTest < ActionDispatch::IntegrationTest
   context "any page" do
     should "allow framing by itself and by every configured origin, via CSP" do
-      # The header is built ONCE at boot from default_headers, so this reads
-      # what the running configuration declares rather than stubbing a value
-      # the header could not have picked up.
+      # The header is set on each response from Danbooru.config, so this is
+      # what the running configuration declares; live_settings_requests_test
+      # changes the list under a running app.
       get root_path
       csp = response.headers["Content-Security-Policy"]
       assert_not_nil csp

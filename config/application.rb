@@ -159,9 +159,21 @@ module Danbooru
     # can name a second origin. X-Frame-Options cannot, so it goes; browsers
     # that honour both prefer the CSP anyway. Local environments already
     # dropped the header so the dev client could frame the dev booru.
+    #
+    # Set on each response, not once into default_headers at boot, because
+    # frame_ancestor_origins is a live setting (LiveSettings): a list edited on
+    # the box reaches the next response. Outermost, so error pages carry it too.
     config.action_dispatch.default_headers.delete("X-Frame-Options")
-    config.action_dispatch.default_headers["Content-Security-Policy"] =
-      "frame-ancestors 'self' #{Danbooru.config.frame_ancestor_origins.join(' ')}"
+    FrameAncestors = Class.new do
+      def initialize(app) = @app = app
+
+      def call(env)
+        status, headers, body = @app.call(env)
+        headers["content-security-policy"] ||= "frame-ancestors 'self' #{Danbooru.config.frame_ancestor_origins.join(" ")}"
+        [status, headers, body]
+      end
+    end
+    config.middleware.insert_before 0, FrameAncestors
 
     # Disable the origin check to fix `HTTP Origin header didn't match request.base_url` errors when running behind a reverse
     # proxy. This is necessary because some reverse proxies (such as Github Codespaces) set the Origin header incorrectly.

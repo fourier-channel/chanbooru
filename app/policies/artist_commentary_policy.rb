@@ -25,7 +25,10 @@ class ArtistCommentaryPolicy < ApplicationPolicy
       #
       # 60 -> 120/min with posts:create (operator, 2026-10-03), for the same
       # reason: one commentary per post, so the two buckets move together.
-      { action: "artist_commentaries:write", rate: 120.0 / 1.minute, burst: 120 } # 7200 per hour
+      # The values are Danbooru.config.importer_artist_commentaries_write_rate_limit,
+      # live in production (2026-12-19): 120/min, burst 120, as of this writing.
+      limit = Danbooru.config.importer_artist_commentaries_write_rate_limit
+      { action: "artist_commentaries:write", rate: limit[:per_minute] / 60, burst: limit[:burst] }
     elsif user.artist_commentary_versions.exists?(created_at: ..24.hours.ago)
       { action: "artist_commentaries:write", rate: 4.0 / 1.minute, burst: 30 } # 240 per hour, 300 in first hour
     else

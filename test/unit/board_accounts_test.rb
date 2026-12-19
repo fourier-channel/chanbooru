@@ -12,12 +12,13 @@ class BoardAccountsTest < ActiveSupport::TestCase
     [minted, lines]
   end
 
-  # bin/chanbooru-deploy's board_list_check, run alone. Class level: a `def`
-  # inside a context is not on the object a `should` block runs against.
+  # bin/chanbooru-deploy's root_file_check, run alone, as the deploy asks it
+  # about the board's list. Class level: a `def` inside a context is not on
+  # the object a `should` block runs against.
   def board_list_check(path)
-    source = Rails.root.join("bin/chanbooru-deploy").read[/^board_list_check\(\) \{\n.*?^\}\n/m]
-    assert source, "bin/chanbooru-deploy has no board_list_check function"
-    out, err, status = Open3.capture3("bash", "-c", "#{source}\nboard_list_check \"$1\"", "bash", path)
+    source = Rails.root.join("bin/chanbooru-deploy").read[/^root_file_check\(\) \{\n.*?^\}\n/m]
+    assert source, "bin/chanbooru-deploy has no root_file_check function"
+    out, err, status = Open3.capture3("bash", "-c", "#{source}\nroot_file_check \"$1\" \"the board's account list\" \"fix: write it as root\"", "bash", path)
     assert_empty err
     [status.exitstatus, out]
   end
@@ -186,6 +187,20 @@ class BoardAccountsTest < ActiveSupport::TestCase
       assert_equal [13, 426], BoardAccounts.ids, "a same-size file saved by rename is seen too"
     end
 
+    # fourier-sampling #2515: an in-place write of the same length inside one
+    # timestamp tick leaves size, mtime and inode as they were.
+    should "see a same-length edit in place that leaves the file's stamp as it was" do
+      File.write(@path, "12\n")
+      assert_equal [12], BoardAccounts.ids
+      before = File.stat(@path)
+      File.write(@path, "13\n")
+      File.utime(before.atime, before.mtime, @path)
+      after = File.stat(@path)
+      assert_equal [before.size, before.mtime, before.ino], [after.size, after.mtime, after.ino], "fixture: the stamp did not move"
+
+      assert_equal [13], BoardAccounts.ids
+    end
+
     should "admit nobody when the file is missing" do
       Rails.logger.expects(:error).never
 
@@ -238,7 +253,7 @@ class BoardAccountsTest < ActiveSupport::TestCase
       Dir.mktmpdir do |dir|
         status, out = board_list_check("#{dir}/board_accounts")
         assert_equal 1, status
-        assert_match(/is missing, so every session would be off its board.*fix: write it as root/, out)
+        assert_match(/the board's account list .*board_accounts is missing\. fix: write it as root/, out)
       end
     end
 

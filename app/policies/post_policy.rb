@@ -147,7 +147,10 @@ class PostPolicy < ApplicationPolicy
       # The 53/min was not a plateau: the poster paced itself 1100 ms apart to
       # stay under this bucket and artist_commentaries:write. Both rise
       # together, with the uploads:create ceiling, or the bottleneck only moves.
-      { action: "posts:create", rate: 120.0 / 1.minute, burst: 120 } # 7200 per hour
+      # The values are Danbooru.config.importer_posts_create_rate_limit, live in
+      # production (2026-12-19): 120/min, burst 120, as of this writing.
+      limit = Danbooru.config.importer_posts_create_rate_limit
+      { action: "posts:create", rate: limit[:per_minute] / 60, burst: limit[:burst] }
     elsif user.posts.active.exists?(created_at: ..1.hour.ago)
       { action: "posts:create", rate: 2.0 / 1.minute, burst: 30 } # 120 per hour, 150 in first hour
     elsif user.posts.exists?(created_at: ..1.hour.ago)

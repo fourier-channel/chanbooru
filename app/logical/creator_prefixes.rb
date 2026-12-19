@@ -30,7 +30,9 @@
 # LIVE. The file is re-read when its size, mtime or inode moves -- one stat per
 # check, never a timer -- so an edit takes effect on the next tag edit with no
 # restart. The inode is in the stamp because an editor that saves by rename
-# leaves size and mtime looking plausible on a different file.
+# leaves size and mtime looking plausible on a different file. A file written
+# in the last second is read on every check (Danbooru::LiveSettings.settling?):
+# a same-length write in place within one timestamp tick moves none of the three.
 #
 # FAILS LOUDLY. An unreadable or malformed list is never "no prefixes": that
 # would switch the lock off silently. Load raises ConfigError naming the file
@@ -66,7 +68,7 @@ module CreatorPrefixes
     end
     stamp = [file, stat.size, stat.mtime.to_f, stat.ino]
     @mutex.synchronize do
-      return @cache[:value] if @cache && @cache[:stamp] == stamp
+      return @cache[:value] if @cache && @cache[:stamp] == stamp && !Danbooru::LiveSettings.settling?(stat)
 
       # The stat above needs only the directory; the read needs the file. An
       # unreadable list fails the same named way as a missing one, rather than

@@ -153,6 +153,10 @@ x-base-template: &base-template
     # prefixes are provenance and locked. Read live from the mount below, so a
     # prefix is added or changed by editing that file, never by a rebuild.
     FOURIER_CREATOR_PREFIXES: /fourier-config/creator_prefixes.yml
+    # The booru's live settings (Danbooru::LiveSettings, config/fourier_live_settings.rb):
+    # re-read on change, so an edit needs no restart; bin/chanbooru-deploy refuses a box
+    # without the file, and a broken one stops the booru with its fix named.
+    FOURIER_LIVE_SETTINGS: /fourier-config/settings.yml
 
   tmpfs:
     - /tmp
@@ -191,9 +195,9 @@ x-base-template: &base-template
     # create_host_path is true on purpose, unlike the two above: a missing
     # directory costs only tag edits, which are refused with the fix named
     # (CreatorPrefixes::ConfigError), where false would keep the site down.
-    # The sessions' board account list lives here too (BoardAccounts::FILE,
-    # board_accounts), root-owned and re-read live; bin/chanbooru-deploy
-    # refuses a box without it.
+    # The sessions' board account list (BoardAccounts::FILE, board_accounts)
+    # and the live settings (settings.yml) live here too, root-owned and
+    # re-read live; bin/chanbooru-deploy refuses a box without either.
     - type: bind
       source: ${CHANBOORU_FOURIER_CONFIG:-./fourier-config}
       target: /fourier-config

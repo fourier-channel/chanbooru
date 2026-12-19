@@ -52,8 +52,9 @@ class BoardAccounts
   # in the directory docker-compose.yaml mounts read-only at /fourier-config in
   # every app container. A directory mount, so an edit saved by rename is seen.
   #
-  # LIVE: re-read when its size, mtime or inode moves (one stat per check), so
-  # adding an account needs no restart. Missing means nobody, the forum as it
+  # LIVE: re-read when its size, mtime or inode moves (one stat per check),
+  # and on every check while it is under a second old (LiveSettings.settling?),
+  # so adding an account needs no restart. Missing means nobody, the forum as it
   # was. Unreadable or malformed refuses everyone and logs the fault with its
   # fix, once per version of the file: never a stale list, never the ids
   # around a bad line.
@@ -70,7 +71,7 @@ class BoardAccounts
     stat = File.stat(path)
     stamp = [path, stat.size, stat.mtime.to_f, stat.ino]
     @mutex.synchronize do
-      @cache = { stamp: stamp, ids: read(path) } unless @cache && @cache[:stamp] == stamp
+      @cache = { stamp: stamp, ids: read(path) } unless @cache && @cache[:stamp] == stamp && !Danbooru::LiveSettings.settling?(stat)
       @cache[:ids]
     end
   rescue Errno::ENOENT

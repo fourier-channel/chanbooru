@@ -33,7 +33,10 @@ class UploadPolicy < ApplicationPolicy
       # buckets because this is where the CPU goes: at ~1.3 s an asset, 96/min
       # is about two cores of six. Once the posting backlog drains, this is the
       # steady-state ceiling on posting.
-      { action: "uploads:create", rate: 96.0 / 1.minute, burst: 120 } # 5760 per hour
+      # The values are Danbooru.config.importer_uploads_create_rate_limit, live in
+      # production (2026-12-19): 96/min, burst 120, as of this writing.
+      limit = Danbooru.config.importer_uploads_create_rate_limit
+      { action: "uploads:create", rate: limit[:per_minute] / 60, burst: limit[:burst] }
     elsif user.posts.active.exists?(created_at: ..4.hours.ago)
       { action: "uploads:create", rate: 8.0 / 1.minute, burst: 60 } # 480 per hour, 540 in first hour
     elsif user.posts.exists?(created_at: ..4.hours.ago)

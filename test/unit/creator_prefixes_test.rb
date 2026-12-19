@@ -60,6 +60,19 @@ class CreatorPrefixesTest < ActiveSupport::TestCase
       assert(CreatorPrefixes.locked?("newsite_selph"))
     end
 
+    # fourier-sampling #2515: an in-place write of the same length inside one
+    # timestamp tick leaves size, mtime and inode as they were.
+    should "pick up a same-length edit in place that leaves the file's stamp as it was" do
+      assert_equal("www.4chan.org", CreatorPrefixes.lookup("4chan_selph").target)
+      before = File.stat(@path)
+      File.write(@path, File.read(@path).sub("target: www.4chan.org", "target: www.5chan.org"))
+      File.utime(before.atime, before.mtime, @path)
+      after = File.stat(@path)
+      assert_equal([before.size, before.mtime, before.ino], [after.size, after.mtime, after.ino], "fixture: the stamp did not move")
+
+      assert_equal("www.5chan.org", CreatorPrefixes.lookup("4chan_selph").target)
+    end
+
     should "fail loudly, naming the file and the fix, when the list is missing or malformed" do
       File.delete(@path)
       error = assert_raises(CreatorPrefixes::ConfigError) { CreatorPrefixes.entries }

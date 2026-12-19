@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "fourier_live_settings"
+
 # This file contains all the configuration settings for Danbooru.
 #
 # Don't edit this file. Instead, to configure your Danbooru instance, copy this
@@ -653,6 +655,22 @@ module Danbooru
     # verification flags is Restricted whatever this says (UserSignup).
     def default_user_level
       User::Levels::MEMBER
+    end
+
+    # The posting pipeline's buckets: fourier-sampling and the bridge post as
+    # Builder-and-above accounts, and these are the ceilings the operator tunes
+    # (PostPolicy, UploadPolicy, ArtistCommentaryPolicy say why each is what it
+    # is). Live in production (LiveSettings); a rebuild moved them twice before.
+    def importer_posts_create_rate_limit
+      { per_minute: 120.0, burst: 120 }
+    end
+
+    def importer_uploads_create_rate_limit
+      { per_minute: 96.0, burst: 120 }
+    end
+
+    def importer_artist_commentaries_write_rate_limit
+      { per_minute: 120.0, burst: 120 }
     end
 
     # Tags that are not visible in safe mode.
@@ -1486,7 +1504,11 @@ module Danbooru
   end
 
   EnvironmentConfiguration = Struct.new(:config) do
+    # A live setting answers from the box's file first (LiveSettings), then
+    # the environment, then the local config and the defaults.
     def method_missing(method, *args)
+      return LiveSettings.fetch(method) if args.empty? && LiveSettings.live?(method)
+
       var = ENV["DANBOORU_#{method.to_s.upcase.chomp("?")}"]
 
       var.presence || config.send(method, *args)

@@ -358,32 +358,35 @@ step "checking the canary spool"
 [[ -x bin/chanbooru-canary ]] || die "bin/chanbooru-canary is missing from this checkout, so the canary spool cannot be checked."
 bin/chanbooru-canary check || die "the canary spool or its units are not the installed ones (see FAIL and fix above). Nothing was built or restarted."
 
-# --- 1b-3. the board's account list --------------------------------------
-# Who is on the sessions' board is a file in the directory compose mounts at
-# /fourier-config (BoardAccounts::FILE; coordinator #2452), re-read live. The
-# app reads a missing file as nobody, so a deploy onto a box without one
-# would take every session off its board with no error: refused here,
-# naming the fix. Root-owned, so only root on the box grants forum access;
-# world-readable, so the app's user can read it.
-board_list_check() {
-  local list="$1"
-  local fix="fix: write it as root, one account id per line (bin/rails runner script/fourier_board_accounts.rb prints the body), then chown root:root and chmod 644 it."
-  if [[ ! -f "$list" ]]; then
-    echo "the board's account list $list is missing, so every session would be off its board. $fix"
+# --- 1b-3. the files the booru re-reads from the box ---------------------
+# The board's account list and the live settings (BoardAccounts::FILE and
+# Danbooru::LiveSettings; coordinator #2452, #2464) are files in the
+# directory compose mounts at /fourier-config, re-read live. The board reads
+# a missing list as nobody, which would take every session off its board
+# with no error, and a missing settings file stops the booru on its first
+# request: each is refused here, naming the fix. Root-owned, so only root on
+# the box changes them; world-readable, so the app's user can read them.
+root_file_check() {
+  local file="$1" what="$2" fix="$3"
+  if [[ ! -f "$file" ]]; then
+    echo "$what $file is missing. $fix"
     return 1
   fi
   local owner mode
-  owner="$(stat -c %u "$list")"
-  mode="$(stat -c %a "$list")"
+  owner="$(stat -c %u "$file")"
+  mode="$(stat -c %a "$file")"
   if [[ "$owner" != 0 ]] || (( (8#$mode & 8#4) == 0 )) || (( (8#$mode & 8#22) != 0 )); then
-    echo "the board's account list $list is owned by uid $owner with mode $mode; it must be root's, readable by all and writable by root alone. $fix"
+    echo "$what $file is owned by uid $owner with mode $mode; it must be root's, readable by all and writable by root alone. $fix"
     return 1
   fi
 }
-step "checking the board's account list"
-BOARD_DIR="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; print(next(v["source"] for v in json.load(sys.stdin)["services"]["danbooru"]["volumes"] if v["target"] == "/fourier-config"))')" \
+step "checking the board's account list and the live settings"
+FOURIER_CONFIG_DIR="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; print(next(v["source"] for v in json.load(sys.stdin)["services"]["danbooru"]["volumes"] if v["target"] == "/fourier-config"))')" \
   || die "could not read which host directory compose mounts at /fourier-config. docker compose config, then rerun the deploy."
-BOARD_ERR="$(board_list_check "$BOARD_DIR/board_accounts")" || die "$BOARD_ERR Nothing was built or restarted."
+BOARD_ERR="$(root_file_check "$FOURIER_CONFIG_DIR/board_accounts" "the board's account list" "fix: write it as root, one account id per line (bin/rails runner script/fourier_board_accounts.rb prints the body), then chown it to root and chmod 644 it.")" \
+  || die "$BOARD_ERR Every session would be off its board. Nothing was built or restarted."
+SETTINGS_ERR="$(root_file_check "$FOURIER_CONFIG_DIR/settings.yml" "the live settings file" "fix: install it as root from fourier-basis ops/hetzner/danbooru/settings.yml, then chown it to root and chmod 644 it.")" \
+  || die "$SETTINGS_ERR The booru would stop on its first request. Nothing was built or restarted."
 
 # --- 1c. promoted images ------------------------------------------------
 # The chanbooru-* images compose names (archives, elasticmq) are built on the
