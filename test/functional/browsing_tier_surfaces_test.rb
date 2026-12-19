@@ -143,6 +143,7 @@ class BrowsingTierSurfacesTest < ActionDispatch::IntegrationTest
   # Every GET route, classified (ACCOUNT_LIMITS.md 5.1). A list of anything
   # is a SURFACES row; everything else says what it is and why.
   ROUTES = {
+    "admin/affiliations#show" => [:staff_or_owner, "the affiliations tracker, admins only (AffiliateProgramPolicy#show?)"],
     "admin/artist_claims#index" => [:staff_or_owner, "admins only (ArtistClaimPolicy#index?)"],
     "admin/landing_settings#show" => [:staff_or_owner, "the landing console, admins only"],
     "admin/signup_tokens#index" => [:staff_or_owner, "admins only"],
