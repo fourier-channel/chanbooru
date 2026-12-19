@@ -1,0 +1,122 @@
+<% page_title "Affiliations" %>
+
+<%# Fork: the affiliations tracker (coordinator #537, #2588). Admin only.
+    Every form sends one change to the one PATCH; the controller tells them
+    apart by what each sends. %>
+<div id="c-admin-affiliations">
+  <div id="a-show">
+    <h1>Affiliations</h1>
+    <p class="text-muted">The affiliate programs the site takes part in or is looking at. Admin only. A live placement with no disclosure is a fault: an affiliate link needs a plain disclosure beside it. No network account credential is ever kept here.</p>
+
+    <section id="affiliate-new-program" class="mb-4">
+      <h2>Add a program</h2>
+      <% typed = params[:program].presence if params.dig(:program, :id).blank? %>
+      <%= form_with url: admin_affiliations_path, method: :patch, scope: :program do |f| %>
+        <p><%= f.label :name %> <%= f.text_field :name, value: typed&.dig(:name), required: true %></p>
+        <p><%= f.label :network %> <%= f.text_field :network, value: typed&.dig(:network) %></p>
+        <p><%= f.label :notes %> <%= f.text_area :notes, value: typed&.dig(:notes), rows: 2 %></p>
+        <p><%= f.submit "Add, researching from today" %></p>
+      <% end %>
+    </section>
+
+    <% if @programs.empty? %>
+      <p>No programs yet.</p>
+    <% end %>
+
+    <% @programs.each do |program| %>
+      <section id="affiliate-program-<%= program.id %>" class="affiliate-program mb-4">
+        <h2><%= program.name %></h2>
+        <p>
+          Status: <strong class="affiliate-status"><%= program.status %></strong>
+          <% if program.network.present? %>&middot; Network: <%= program.network %><% end %>
+          &middot; <span class="affiliate-fault-count <%= "text-error" if program.fault_count.positive? %>"><%= pluralize(program.fault_count, "fault") %></span>
+        </p>
+        <% if program.notes.present? %><p class="text-muted"><%= program.notes %></p><% end %>
+
+        <h3>Totals</h3>
+        <% if program.totals.empty? %>
+          <p>No earnings recorded.</p>
+        <% else %>
+          <ul>
+            <% program.totals.each do |currency, amount| %>
+              <li class="affiliate-total"><%= number_with_precision(amount, precision: 2) %> <%= currency %></li>
+            <% end %>
+          </ul>
+        <% end %>
+
+        <h3>History</h3>
+        <ul class="affiliate-history">
+          <% program.history.each do |change| %>
+            <li><%= change.changed_on %>: <%= change.status %><% if change.recorder %>, recorded by <%= link_to_user change.recorder %><% end %></li>
+          <% end %>
+        </ul>
+        <%= form_with url: admin_affiliations_path, method: :patch, scope: :status_change do |f| %>
+          <%= f.hidden_field :program_id, value: program.id %>
+          <%= f.select :status, AffiliateProgram::STATUSES, selected: program.status %>
+          <%= f.date_field :changed_on, value: Date.current %>
+          <%= f.submit "Record status" %>
+        <% end %>
+
+        <h3>Placements</h3>
+        <%# A form cannot sit inside a table row, so each placement is its own
+            line holding its own form. %>
+        <ul class="affiliate-placements">
+          <% program.placements.each do |placement| %>
+            <li id="affiliate-placement-<%= placement.id %>" class="<%= "affiliate-fault text-error" if placement.fault? %>">
+              <%= form_with url: admin_affiliations_path, method: :patch, scope: :placement, class: "inline-block" do |f| %>
+                <%= f.hidden_field :program_id, value: program.id %>
+                <%= f.hidden_field :id, value: placement.id %>
+                <%= f.text_field :location, value: placement.location, required: true %>
+                <%= f.text_field :disclosure, value: placement.disclosure, placeholder: "The disclosure beside it" %>
+                <%= f.label :live %> <%= f.check_box :live, { checked: placement.live? }, "1", "0" %>
+                <%= f.submit "Save" %>
+              <% end %>
+              <%= button_to "Remove", admin_affiliations_path, method: :patch, params: { remove_placement: placement.id }, form_class: "inline-block" %>
+              <% if placement.fault? %><span>Fault: live with no disclosure.</span><% end %>
+            </li>
+          <% end %>
+        </ul>
+        <%= form_with url: admin_affiliations_path, method: :patch, scope: :placement do |f| %>
+          <%= f.hidden_field :program_id, value: program.id %>
+          <%= f.text_field :location, placeholder: "Where the link is", required: true %>
+          <%= f.text_field :disclosure, placeholder: "The disclosure beside it" %>
+          <%= f.label :live %> <%= f.check_box :live, {}, "1", "0" %>
+          <%= f.submit "Add placement" %>
+        <% end %>
+
+        <h3>Earnings</h3>
+        <table class="striped w-full">
+          <thead><tr><th>Period</th><th>Amount</th><th>Recorded by</th><th></th></tr></thead>
+          <tbody>
+            <% program.earnings.each do |earning| %>
+              <tr id="affiliate-earning-<%= earning.id %>">
+                <td><%= earning.period_start %> to <%= earning.period_end %></td>
+                <td><%= number_with_precision(earning.amount, precision: 2) %> <%= earning.currency %></td>
+                <td><%= link_to_user earning.recorder if earning.recorder %></td>
+                <td><%= button_to "Remove", admin_affiliations_path, method: :patch, params: { remove_earning: earning.id } %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+        <%= form_with url: admin_affiliations_path, method: :patch, scope: :earning do |f| %>
+          <%= f.hidden_field :program_id, value: program.id %>
+          <%= f.date_field :period_start, required: true %> to <%= f.date_field :period_end, required: true %>
+          <%= f.number_field :amount, step: "0.01", required: true %>
+          <%= f.text_field :currency, value: "USD", size: 3, required: true %>
+          <%= f.submit "Record earnings" %>
+        <% end %>
+
+        <details>
+          <summary>Edit the program</summary>
+          <%= form_with url: admin_affiliations_path, method: :patch, scope: :program do |f| %>
+            <%= f.hidden_field :id, value: program.id %>
+            <p><%= f.label :name %> <%= f.text_field :name, value: program.name, required: true %></p>
+            <p><%= f.label :network %> <%= f.text_field :network, value: program.network %></p>
+            <p><%= f.label :notes %> <%= f.text_area :notes, value: program.notes, rows: 2 %></p>
+            <p><%= f.submit "Save program" %></p>
+          <% end %>
+        </details>
+      </section>
+    <% end %>
+  </div>
+</div>

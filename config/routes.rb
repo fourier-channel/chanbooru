@@ -102,6 +102,9 @@ Rails.application.routes.draw do
       # does not exist and would have raised UnknownAction on the first save.
       patch :categories, action: :update_categories, on: :member
     end
+    # fourier: the affiliations tracker (coordinator #537, #2588). One GET and
+    # one PATCH, admin only; each change is told apart by what the form sends.
+    resource :affiliations, only: [:show, :update]
   end
   namespace :moderator do
     namespace :post do

@@ -1,0 +1,24 @@
+<%# Fork: the affiliations tracker's summary (coordinator #2588), for admins
+    only; the show view draws it under is_admin?. Each program's status, its
+    faults (a live placement with no disclosure) and its totals per currency. %>
+<% programs = AffiliateProgram.includes(:placements, :earnings, :history).order(:name).to_a %>
+<div id="affiliations-panel">
+  <h2><%= link_to "Affiliations", admin_affiliations_path %></h2>
+  <% if programs.empty? %>
+    <p>No programs yet.</p>
+  <% else %>
+    <table class="striped w-full">
+      <thead><tr><th>Program</th><th>Status</th><th>Faults</th><th>Totals</th></tr></thead>
+      <tbody>
+        <% programs.each do |program| %>
+          <tr>
+            <td><%= program.name %></td>
+            <td><%= program.status %></td>
+            <td class="affiliate-fault-count <%= "text-error" if program.fault_count.positive? %>"><%= pluralize(program.fault_count, "fault") %></td>
+            <td><%= program.totals.map { |currency, amount| "#{number_with_precision(amount, precision: 2)} #{currency}" }.join(", ").presence || "none" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>
