@@ -8,9 +8,16 @@ class HealthController < ApplicationController
 
   after_action :skip_authorization
 
-  # /up
+  # /up. Fork: 503 while the live settings file is broken and the last good
+  # copy is in force (Danbooru::LiveSettings; Developer, 2026-12-19), so
+  # coherence's chanbooru-up lamp goes red. The fault and its fix go to the
+  # log; this answer names no path.
   def show
-    head 204
+    if Danbooru::LiveSettings.fault
+      render plain: "live settings file is broken; the last good copy is in force until it is fixed (the booru's log names the fault and the fix)\n", status: 503
+    else
+      head 204
+    end
   end
 
   # /up/postgres

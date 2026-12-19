@@ -155,7 +155,8 @@ x-base-template: &base-template
     FOURIER_CREATOR_PREFIXES: /fourier-config/creator_prefixes.yml
     # The booru's live settings (Danbooru::LiveSettings, config/fourier_live_settings.rb):
     # re-read on change, so an edit needs no restart; bin/chanbooru-deploy refuses a box
-    # without the file, and a broken one stops the booru with its fix named.
+    # without the file. A broken one is refused: a running booru keeps the last good copy,
+    # logs the fault with its fix and answers 503 on /up; a starting one refuses requests.
     FOURIER_LIVE_SETTINGS: /fourier-config/settings.yml
 
   tmpfs:

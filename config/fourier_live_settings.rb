@@ -26,14 +26,18 @@ module Danbooru
   # mtime or inode moves -- one stat per read, never a timer -- and on every
   # read while it is under a second old (settling?).
   #
-  # FAILS LOUDLY. With the file named, every name in SCHEMA must be in it with
-  # a value of the right shape, and no other name may be. A missing,
-  # unreadable or malformed file, a missing name or a wrong value raises
-  # LiveSettings::Error naming the file, the fault and the fix, on every read
-  # of a live setting, until the file is fixed: never a fallback to a default
-  # or to the last good copy. Since retired_sections is read on every request,
-  # a broken file stops the site at once and is fixed by editing the file
-  # again, with no restart.
+  # A BROKEN FILE IS REFUSED, LOUDLY (Developer, 2026-12-19, q-live-bad-file:
+  # "Keep the last good copy, loudly"). With the file named, every name in
+  # SCHEMA must be in it with a value of the right shape, and no other name
+  # may be; nothing ever falls back to a default. A missing, unreadable or
+  # malformed file, a missing name or a wrong value is refused whole: a
+  # running process keeps every value of the last file that loaded, says what
+  # is wrong and how to fix it in the log (once per fault), answers 503 on /up
+  # (coherence's chanbooru-up lamp goes red), and check! fails, until the file
+  # is fixed, which is the whole fix, with no restart. A process that has
+  # loaded no good copy -- one starting while the file is broken -- has
+  # nothing to keep, so every live setting raises LiveSettings::Error naming
+  # the fault and the fix: the booru does not start on a broken file.
   #
   # WHAT IS NOT HERE, and why: values read once at boot, where a live change
   # would be half-applied -- max_concurrency sizes thread and connection pools,
@@ -86,7 +90,9 @@ module Danbooru
     }.freeze
 
     @mutex = Mutex.new
-    @cache = nil
+    @good = nil   # { file:, value: } of the last file that loaded
+    @seen = nil   # the stamp last read, good or broken
+    @fault = nil  # what is wrong with the file now; nil when it loads
 
     module_function
 
@@ -103,19 +109,53 @@ module Danbooru
       settings.fetch(name.to_s.chomp("?"))
     end
 
-    # @return [Hash{String => Object}] every live setting, re-read when the
-    #   file changed
-    # @raise [Error] when the file is missing, unreadable or malformed
+    # @return [Hash{String => Object}] every live setting of the last file
+    #   that loaded, re-read when the file changed
+    # @raise [Error] when no good copy has loaded in this process
     def settings
       file = path
+      @mutex.synchronize do
+        refresh(file)
+        raise Error, @fault unless @good && @good[:file] == file
+
+        @good[:value]
+      end
+    end
+
+    # What is wrong with the file now, with its fix; nil when it loads or
+    # when no file is named. /up answers 503 while this is set.
+    def fault
+      file = path
+      return if file.nil?
+
+      @mutex.synchronize do
+        refresh(file)
+        @fault
+      end
+    end
+
+    # Read the file again if it changed; called under @mutex.
+    def refresh(file)
       stat = File.stat(file)
       stamp = [file, stat.size, stat.mtime.to_f, stat.ino]
-      @mutex.synchronize do
-        @cache = { stamp: stamp, value: load(file) } unless @cache && @cache[:stamp] == stamp && !settling?(stat)
-        @cache[:value]
-      end
+      return if @seen == stamp && !settling?(stat)
+
+      @seen = stamp
+      @good = { file: file, value: load(file) }
+      @fault = nil
     rescue SystemCallError => e
-      raise Error, "the live settings file #{file} cannot be read (#{e.class.name.demodulize}). Fix: restore it from fourier-basis ops/hetzner/danbooru/settings.yml, readable by the app's user (uid 1000); no restart is needed"
+      @seen = nil
+      broken(file, "the live settings file #{file} cannot be read (#{e.class.name.demodulize}). Fix: restore it from fourier-basis ops/hetzner/danbooru/settings.yml, readable by the app's user (uid 1000); no restart is needed")
+    rescue Error => e
+      broken(file, e.message)
+    end
+
+    def broken(file, message)
+      unless message == @fault
+        kept = (@good && @good[:file] == file) ? "the last good copy stays in force" : "no good copy has loaded, so every live setting refuses"
+        Rails.logger.error("[live_settings] #{message} (#{kept}; /up answers 503 until it is fixed)")
+      end
+      @fault = message
     end
 
     def load(file)
@@ -168,17 +208,18 @@ module Danbooru
       Time.current - stat.mtime < 1
     end
 
-    # Read a candidate file as the booru would, without using it: an edit is
-    # checked before it is moved into place (settings.yml's header says how).
+    # Read a file as the booru would, without using it: a candidate edit
+    # before it is moved into place, or (with no argument) the file in use,
+    # which fails while it is broken (settings.yml's header says how).
     # @raise [Error] naming the fault and the fix
-    def check!(file)
+    def check!(file = path)
       load(file)
     rescue SystemCallError => e
       raise Error, "#{file} cannot be read (#{e.class.name.demodulize}). #{FIX}"
     end
 
     def reset!
-      @mutex.synchronize { @cache = nil }
+      @mutex.synchronize { @good = @seen = @fault = nil }
     end
   end
 end

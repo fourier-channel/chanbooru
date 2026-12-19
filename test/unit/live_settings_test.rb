@@ -2,8 +2,8 @@ require "test_helper"
 
 # The booru's live settings (Danbooru::LiveSettings; Developer, 2026-12-19,
 # coordinator #2464): values that change are re-read from a file on the box,
-# so changing one needs no restart, and a broken file fails loudly rather
-# than falling back.
+# so changing one needs no restart, and a broken file is refused loudly
+# while the last good copy stays in force.
 class LiveSettingsTest < ActiveSupport::TestCase
   include LiveSettingsHelper
 
@@ -125,7 +125,10 @@ class LiveSettingsTest < ActiveSupport::TestCase
     end
   end
 
-  context "a broken file" do
+  # A process that has loaded no good copy has nothing to keep in force, so
+  # it refuses, naming the fault and the fix: the booru does not start on a
+  # broken file.
+  context "a broken file in a process that has loaded none" do
     should "refuse when the file is missing" do
       assert_refused(/settings\.yml cannot be read \(ENOENT\)/)
     end
@@ -158,16 +161,53 @@ class LiveSettingsTest < ActiveSupport::TestCase
       write_live_settings("frame_ancestor_origins" => %w[http://tc.41chan.net])
       assert_refused(/frame_ancestor_origins is .* and it must be a list of https origins/)
     end
+  end
 
-    should "never answer from the last good copy" do
+  # Developer, 2026-12-19 (q-live-bad-file): keep the last good copy, loudly.
+  # A running booru keeps every value of the last file that loaded, the fault
+  # is named in the log and on /up, and the check command fails, until the
+  # file is fixed.
+  context "a broken file after a good one" do
+    setup do
       write_live_settings
       assert_equal LIVE_SETTINGS["retired_sections"], Danbooru.config.retired_sections
+      assert_nil Danbooru::LiveSettings.fault
+    end
+
+    should "keep the last good copy in force, name the fault, and take the file again once it is fixed" do
+      write_live_settings("enable_signup" => "yes", "restricted_browsing_per_page" => 40)
+
+      assert_equal false, Danbooru.config.enable_signup?, "the last good value, not the broken file's"
+      assert_equal 20, Danbooru.config.restricted_browsing_per_page, "no value of a broken file is used"
+      assert_match(/enable_signup is "yes", and it must be true or false\. Fix: /, Danbooru::LiveSettings.fault)
+
+      write_live_settings("restricted_browsing_per_page" => 40)
+
+      assert_nil Danbooru::LiveSettings.fault
+      assert_equal 40, Danbooru.config.restricted_browsing_per_page, "fixing the file is the whole fix, no restart"
+    end
+
+    should "keep the last good copy while the file is missing" do
+      File.delete(@live_settings_path)
+
+      assert_equal LIVE_SETTINGS["retired_sections"], Danbooru.config.retired_sections
+      assert_match(/settings\.yml cannot be read \(ENOENT\)\. Fix: restore it/, Danbooru::LiveSettings.fault)
+    end
+
+    should "say so in the log once for each fault, not on every read" do
+      Rails.logger.expects(:error).with(regexp_matches(/\[live_settings\] .*enable_signup is "yes".*the last good copy stays in force/)).once
+      write_live_settings("enable_signup" => "yes")
+
+      3.times { Danbooru.config.enable_signup? }
+      Danbooru::LiveSettings.fault
+    end
+
+    should "fail the check command while the file is broken" do
+      Danbooru::LiveSettings.check!
 
       write_live_settings("enable_signup" => "yes")
-      assert_refused(/enable_signup is "yes", and it must be true or false/)
-
-      write_live_settings
-      assert_equal LIVE_SETTINGS["retired_sections"], Danbooru.config.retired_sections, "fixing the file is the whole fix, no restart"
+      error = assert_raises(Danbooru::LiveSettings::Error) { Danbooru::LiveSettings.check! }
+      assert_match(/enable_signup is "yes"/, error.message)
     end
   end
 
@@ -175,6 +215,7 @@ class LiveSettingsTest < ActiveSupport::TestCase
     should "answer as before" do
       ENV["FOURIER_LIVE_SETTINGS"] = nil
       assert_equal Danbooru::Configuration.new.retired_sections, Danbooru.config.retired_sections
+      assert_nil Danbooru::LiveSettings.fault
     end
   end
 end

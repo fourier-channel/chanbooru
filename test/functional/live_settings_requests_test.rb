@@ -43,7 +43,30 @@ class LiveSettingsRequestsTest < ActionDispatch::IntegrationTest
     assert_equal "frame-ancestors 'self' https://tc.41chan.net https://build.tc.41chan.net", response.headers["Content-Security-Policy"]
   end
 
-  should "raise, never answer from a default, while the file is broken" do
+  # Developer, 2026-12-19 (q-live-bad-file): keep the last good copy, loudly.
+  should "keep serving the last good copy while the file is broken, with /up red until it is fixed" do
+    write
+    get_auth "/notes.json", @member
+    assert_response :success
+    get rails_health_check_path
+    assert_response 204
+
+    write("retired_sections" => "notes")
+    get_auth "/notes.json", @member
+    assert_response :success, "the last good copy, with nothing retired, is still in force"
+    get rails_health_check_path
+    assert_response 503
+    assert_match(/live settings file is broken; the last good copy is in force/, response.body)
+    assert_no_match(%r{/fourier-config|#{Regexp.escape(@live_settings_dir)}}, response.body, "the lamp names no path; the log does")
+
+    write("retired_sections" => %w[notes])
+    get rails_health_check_path
+    assert_response 204
+    get_auth "/notes.json", @member
+    assert_response 404
+  end
+
+  should "refuse every request in a process that has loaded no good copy" do
     write("retired_sections" => "notes")
     assert_raises(Danbooru::LiveSettings::Error) { get_auth "/notes.json", @member }
   end
