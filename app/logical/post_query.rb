@@ -421,8 +421,8 @@ class PostQuery
     return nil if names.empty? && others.empty?
 
     probes = []
-    probes << Post.sanitize_sql_array(["hidden.name = ANY(ARRAY[?]::text[])", names]) if names.any?
-    probes << Post.sanitize_sql_array(["(posts.uploader_id <> ? AND hidden.name = ANY(ARRAY[?]::text[]))", Integer(current_user.id), others]) if others.any?
+    probes << Post.sanitize_sql_array(["hidden.name = ANY(?::text[])", CreatorVisibility.text_array(names)]) if names.any?
+    probes << Post.sanitize_sql_array(["(posts.uploader_id <> ? AND hidden.name = ANY(?::text[]))", Integer(current_user.id), CreatorVisibility.text_array(others)]) if others.any?
     "NOT EXISTS (SELECT 1 FROM unnest(string_to_array(posts.tag_string, ' ')) AS hidden(name) WHERE #{probes.join(" OR ")})"
   end
 

@@ -396,7 +396,7 @@ module CreatorVisibility
     # Unscoped for the reason memoized gives: inside a caller's relation the
     # NOT EXISTS would ask only its posts, and hide a name carried elsewhere.
     elsewhere = Post.unscoped { Post.where("string_to_array(posts.tag_string, ' ') @> ARRAY[candidate]").where("NOT #{condition}").select(1) }
-    Post.connection.select_values(Post.sanitize_sql_array(["SELECT candidate FROM unnest(ARRAY[?]::text[]) AS candidate WHERE NOT EXISTS (#{elsewhere.to_sql})", candidates]))
+    Post.connection.select_values(Post.sanitize_sql_array(["SELECT candidate FROM unnest(?::text[]) AS candidate WHERE NOT EXISTS (#{elsewhere.to_sql})", text_array(candidates)]))
   end
 
   # The posts whose tags are withheld with them, for the two methods above,
@@ -424,18 +424,27 @@ module CreatorVisibility
 
       flagged = name_hiding_flagged(viewer)
       if flagged.any?
-        overlap = Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ARRAY[?]::text[]", flagged])
+        overlap = Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ?::text[]", text_array(flagged)])
         parts << ((TagQuarantine.flagged_posts_visible_to(viewer) == :own) ? "(#{overlap} AND posts.uploader_id <> #{Integer(viewer.id)})" : overlap)
       end
 
       if TagBanishment.withholds_posts_from?(viewer)
-        parts << Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ARRAY[?]::text[]", TagBanishment.post_tags.sort])
+        parts << Post.sanitize_sql_array(["string_to_array(posts.tag_string, ' ') && ?::text[]", text_array(TagBanishment.post_tags.sort)])
         jailed = Post.untagged_jailed_ids
         parts << Post.sanitize_sql_array(["posts.id = ANY(?::integer[])", "{#{jailed.sort.join(",")}}"]) if jailed.any?
       end
 
       parts.empty? ? nil : "(#{parts.join(" OR ")})"
     end
+  end
+
+  # `names` as ONE text[] literal ('{a,b}'), for `?::text[]`. Written as
+  # ARRAY[?] a list was a constant per name, and pg_stat_statements gives
+  # every length its own queryid: each banish or unbanish made the same
+  # statement "new" to the slow-statement lamp (coordinator #2838, #2840).
+  # One literal is one constant, and folds to the same plan.
+  def text_array(names)
+    PG::TextEncoder::Array.new.encode(names)
   end
 
   # The flagged names whose posts are withheld from `viewer`, sorted; empty

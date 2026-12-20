@@ -280,7 +280,7 @@ class PostNeighborsTest < ActiveSupport::TestCase
     # (0.19 us a row once its literal is parsed); see hidden_tags_condition.
     should "probe each of a row's tags against the names by hash, not compare every pair" do
       condition = PostQuery.new("rfq", current_user: @member).with_implicit_metatags.hidden_tags_condition
-      assert_match(/\ANOT EXISTS \(SELECT 1 FROM unnest\(string_to_array\(posts\.tag_string, ' '\)\) AS hidden\(name\) WHERE hidden\.name = ANY\(ARRAY\[/, condition)
+      assert_match(/\ANOT EXISTS \(SELECT 1 FROM unnest\(string_to_array\(posts\.tag_string, ' '\)\) AS hidden\(name\) WHERE hidden\.name = ANY\('\{[^']*'::text\[\]\)\)\z/, condition)
       assert_no_match(/&&/, condition)
     end
 
