@@ -263,6 +263,16 @@ services:
 
   redis:
     image: redis:6.2.24@sha256:a08354a6199cf1008897c893e1a679e6cf7ee803ee9f34a50b991b8200a0e8dc
+    # Fork: bounded (coordinator #2935, roadmap ops.53). Unbounded with
+    # noeviction, a keyspace that grows with traffic grows until the box's OOM
+    # killer steps in. Measured on production 2026-12-22: 3.4 MB in 17.9k keys,
+    # nearly all Rails.cache tag entries (~190 bytes each, one per tag), so 512 MB
+    # holds the whole tag cache at over 100 times today's 20k tags and is a few
+    # percent of the box's free memory. Everything here rebuilds from Postgres or
+    # is a short-lived PasswordReveal token, so allkeys-lru drops the coldest
+    # entry and costs a recompute, never a record. Each value is written as
+    # CONFIG GET prints it; bin/chanbooru-deploy reads them back.
+    command: ["redis-server", "--maxmemory", "536870912", "--maxmemory-policy", "allkeys-lru"]
     restart: unless-stopped
 
   # Fork: stock postgres, not upstream's ghcr.io/danbooru/postgres:16.1 (stock 16.1

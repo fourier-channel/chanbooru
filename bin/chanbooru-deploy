@@ -638,6 +638,22 @@ done <<< "$PG_DECLARED"
   || die "postgres is not running the settings docker-compose.yaml declares:${PG_DIFF}. The booru itself is serving. docker compose up -d postgres recreates it from the file (a database restart), then rerun the deploy."
 echo "   postgres settings all live ($(wc -l <<< "$PG_DECLARED") declared, each read back with current_setting)"
 
+# The same for redis: its memory cap and eviction policy, read back from the
+# running server (CONFIG GET prints a name line, then the value).
+REDIS_DECLARED="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; c = json.load(sys.stdin)["services"]["redis"]["command"]; print("\n".join(f[2:] + "=" + v for f, v in zip(c[1::2], c[2::2])))')"
+[[ -n "$REDIS_DECLARED" ]] \
+  || die "could not read the redis settings from docker compose config; the booru itself is serving. docker compose config, then rerun the deploy."
+REDIS_DIFF=""
+while IFS='=' read -r REDIS_NAME REDIS_WANT; do
+  [[ "$REDIS_NAME" =~ ^[a-z-]+$ ]] \
+    || die "redis setting '${REDIS_NAME}' in docker-compose.yaml is not a plain setting name; the booru itself is serving. Fix the redis command, then rerun the deploy."
+  REDIS_HAVE="$(docker compose exec -T redis redis-cli CONFIG GET "$REDIS_NAME" < /dev/null | tr -d '\r' | sed -n 2p)"
+  [[ "$REDIS_HAVE" == "$REDIS_WANT" ]] || REDIS_DIFF+=" ${REDIS_NAME}=${REDIS_HAVE:-unreadable} (declared ${REDIS_WANT})"
+done <<< "$REDIS_DECLARED"
+[[ -z "$REDIS_DIFF" ]] \
+  || die "redis is not running the settings docker-compose.yaml declares:${REDIS_DIFF}. The booru itself is serving. docker compose exec redis redis-cli SAVE, then docker compose up -d redis recreates it from the file, then rerun the deploy."
+echo "   redis settings all live ($(wc -l <<< "$REDIS_DECLARED") declared, each read back with CONFIG GET)"
+
 FINISHED_AT=$(date +%s)
 
 # Old releases go only after the new one has proved itself.
