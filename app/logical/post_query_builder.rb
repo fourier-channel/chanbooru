@@ -268,6 +268,16 @@ class PostQueryBuilder
     ["posts.source_created_at desc, posts.id desc"], ["posts.source_created_at asc, posts.id asc"],
   ].freeze
 
+  # The threshold is 0 on purpose (coordinator #2935, 2026-12-22). The default
+  # small_search_threshold is nil and the fork sets none, so paginated_posts
+  # passes nil.to_i, 0, and 0.present? keeps this method on: a counted search
+  # is never forced small (but for a deprecated tag), and an uncounted one --
+  # the gallery's chunks and JSON pass count: nil -- gets the 1 s try before
+  # the small_search fallback. Honouring nil would switch that fallback off.
+  # Timed on production 2026-12-22: eight sparse pairs of large tags (41k-261k
+  # posts each, 352-2644 in common) read a chunk in 22-316 ms under the 1 s
+  # timeout, all 40 rows, none fell back; post-page neighbour reads took
+  # 1.9-5.2 ms by bitmap scan. A higher threshold buys nothing measured.
   def optimize_search(relation, post_count, small_search_threshold)
     return relation unless small_search_threshold.present?
 
