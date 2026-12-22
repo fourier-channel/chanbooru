@@ -66,7 +66,11 @@ class Upload < ApplicationRecord
   # a no-op here: an upload reaches its posts through its media assets'
   # md5s, joined as MediaAsset.without_hidden_posts joins them. The uploader
   # keeps their own rows (hidden_duplicate_upload_test): they chose the
-  # source and hold the file. Whole uploads: one hidden file hides the
+  # source and hold the file. That exception sits inside the NOT EXISTS: as
+  # NOT EXISTS (...) OR uploader_id = viewer, the OR kept Postgres from
+  # planning an anti-join, and a moderator's /uploads page ran past 60 s on
+  # production; inside, the same page took 6 ms (coordinator #2993,
+  # upload_hidden_filter_shape_test). Whole uploads: one hidden file hides the
   # upload, and its other files stay listed through UploadMediaAsset.
   # Nothing serializes an Upload nested under another model; adding :upload
   # or :upload_media_assets to an available_includes list would show these
@@ -80,8 +84,8 @@ class Upload < ApplicationRecord
       .joins("INNER JOIN media_assets hp_ma ON hp_ma.md5 = posts.md5")
       .joins("INNER JOIN upload_media_assets hp_uma ON hp_uma.media_asset_id = hp_ma.id")
       .where("hp_uma.upload_id = uploads.id")
-    kept = where.not(hidden_here.arel.exists)
-    user.nil? || user.is_anonymous? ? kept : kept.or(where(uploader_id: user.id))
+    hidden_here = hidden_here.where("uploads.uploader_id IS DISTINCT FROM ?", user.id) unless user.nil? || user.is_anonymous?
+    where.not(hidden_here.arel.exists)
   end
 
   # Asked only inside visible(user): a viewer who may not see the upload at
