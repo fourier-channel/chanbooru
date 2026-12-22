@@ -1032,6 +1032,17 @@ module Danbooru
       !Rails.env.test?
     end
 
+    # Whether /media_assets and /ai_tags, and the pages and searches behind
+    # them, answer an admin only (coordinator #2935, boo.83). Those indexes list
+    # every image the booru holds, posted or not, and nobody but an admin has a
+    # use for them. The deployment's retired_sections list already 404s both
+    # for all but the Owner; this is the wall behind it, so dropping a name from
+    # that list does not reopen them. Off under test (the fork restriction
+    # pattern); fourier_retired_sections_test stubs it on.
+    def media_asset_indexes_admin_only?
+      !Rails.env.test?
+    end
+
     # Whether every listing that names posts is for members only (operator
     # ruling 2026-10-07: "An anonymous viewer is not supposed to be paging
     # through all of the content 20 posts at a time."). The browsing cap held

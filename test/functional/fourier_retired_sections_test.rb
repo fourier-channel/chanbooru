@@ -316,6 +316,42 @@ class FourierRetiredSectionsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # The retired list is the outer wall for media_assets and ai_tags; the
+  # policies are the inner one (coordinator #2935, boo.83), so dropping a
+  # name from the list does not reopen the index of every unposted image.
+  # Run with the list empty, the test default, so only the policy answers;
+  # the policy's switch (media_asset_indexes_admin_only?) is on everywhere but
+  # under test, so it is stubbed on here.
+  context "media_assets and ai_tags with the retired list empty" do
+    setup do
+      Danbooru.config.stubs(:media_asset_indexes_admin_only?).returns(true)
+      @asset = create(:media_asset)
+      @ai_tag = create(:ai_tag, media_asset: @asset)
+    end
+
+    should "refuse anyone below admin, on the page and the API" do
+      paths = ["/media_assets", "/media_assets.json", "/media_assets/#{@asset.id}.json", "/ai_tags", "/ai_tags.json"]
+      [create(:user), create(:moderator_user)].each do |viewer|
+        paths.each do |path|
+          get_auth path, viewer
+          assert_response 403, "#{path} as #{viewer.level_string}"
+        end
+      end
+      paths.select { |path| path.end_with?(".json") }.each do |path|
+        get path
+        assert_response 403, "#{path} anonymous"
+      end
+    end
+
+    should "stay open to an admin" do
+      admin = create(:admin_user)
+      ["/media_assets", "/media_assets.json", "/media_assets/#{@asset.id}.json", "/ai_tags", "/ai_tags.json"].each do |path|
+        get_auth path, admin
+        assert_response :success, path
+      end
+    end
+  end
+
   # The standalone /logout page goes the same way. The real logout --
   # DELETE /session -- must NOT, or the header's Log Out button stops working
   # for everyone, so that is asserted here too.
