@@ -139,6 +139,20 @@ class IqdbQueriesControllerTest < ActionDispatch::IntegrationTest
           assert_equal([{ post_id: @post.id, score: 81.0, post: as(@user) { @post.as_json }}.with_indifferent_access], response.parsed_body)
         end
 
+        # Fork: IQDB answers a negative score for an unrelated image. Squared, it
+        # became a "match" far above 100 (coordinator #3157).
+        should "score an unrelated image (negative IQDB score) as 0 and leave a positive score unchanged" do
+          @other = as(@user) { create(:post) }
+          mock_iqdb_matches([{ post_id: @post.id, score: 90.0 }, { post_id: @other.id, score: -223.29 }])
+
+          file = Rack::Test::UploadedFile.new("test/files/jpg/test.jpg")
+          post_auth iqdb_queries_path(format: :json), @user, params: { search: { file: file }}
+
+          assert_response :success
+          assert_equal({ @post.id => 81.0, @other.id => 0.0 }, response.parsed_body.to_h { |m| [m["post_id"], m["score"]] })
+          assert_equal([@post.id, @other.id], response.parsed_body.pluck("post_id"))
+        end
+
         should "fail for an image that is too large before decoding it" do
           MediaFile::Image.any_instance.stubs(:dimensions).returns([50_000, 50_000])
           MediaFile::Image.any_instance.expects(:preview!).never

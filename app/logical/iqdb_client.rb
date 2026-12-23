@@ -99,7 +99,10 @@ class IqdbClient
         # IQDB returns relatively high scores for bad matches, with most results in the 50%-70% range being false
         # positives and results above 70% or so being potential matches. This uses a power curve to lower scores such
         # that a score of 70% becomes 50%, so that >50% is considered a potential match.
-        score = 100 * ((match["score"] / 100.0)**2)
+        #
+        # Fork: a negative score (an unrelated image) counts as 0 before the square, which would otherwise make it a
+        # match far above 100 (coordinator #3157).
+        score = 100 * ((match["score"].clamp(0..) / 100.0)**2)
 
         next if post.nil?
         { **match, score: score, post: post }.compact.with_indifferent_access
