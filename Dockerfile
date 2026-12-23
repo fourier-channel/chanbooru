@@ -27,23 +27,23 @@ ARG MOZJPEG_VERSION="4.1.5"
 # github: libvips/libvips
 ARG VIPS_VERSION="8.18.5"
 # github: FFmpeg/FFmpeg
-ARG FFMPEG_VERSION="9.0.2"
+ARG FFMPEG_VERSION="9.1"
 # github: exiftool/exiftool
 ARG EXIFTOOL_VERSION="13.55"
 # github: openresty/openresty
-ARG OPENRESTY_VERSION="1.29.2.5"
+ARG OPENRESTY_VERSION="1.31.9.1"
 # Fork: sha256 of openresty-$OPENRESTY_VERSION.tar.gz, checked before it is built
 # (signature by the OpenResty release key checked when pinned). Update with the version.
-ARG OPENRESTY_SHA256="3195e665c97023419051dc51d195e9f774a3d00ed6e7cd8a3751c4722ea0a8c1"
+ARG OPENRESTY_SHA256="71d49935bdc186dafc1f4b0a8ba44dba1bf4abc8ca52d4621f2039ec8fdcc95f"
 ARG NODE_VERSION="24.19.0"
-ARG UBUNTU_VERSION="resolute-20261006@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944"
+ARG UBUNTU_VERSION="resolute-20261123@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
 # Remember to update the UBUNTU_SNAPSHOT ARG below when UBUNTU_VERSION is updated
-ARG UBUNTU_SNAPSHOT="20261028T000000Z"
+ARG UBUNTU_SNAPSHOT="20261220T000000Z"
 # Fork: rclone's own static build, not Ubuntu's package. Ubuntu's rclone 1.60 is
 # built with go1.26.0 and carried 1 critical and 25 highs with a fix (scan of
 # 2026-10-24); no newer one is packaged. Only the binary is copied.
 # docker: rclone/rclone
-ARG RCLONE_IMAGE="rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466"
+ARG RCLONE_IMAGE="rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
 
 
 # The base layer for everything.
@@ -98,6 +98,11 @@ EOF
     libglib2.0-0t64 libgif7 libexif12 libheif1 libheif-plugin-dav1d libx264-165 libx265-215 libsvtav1enc2 \
     libvpx12 libdav1d7 libseccomp-dev libjemalloc2 libarchive13t64 libyaml-0-2 libffi8 \
     libreadline8t64 libarchive-zip-perl tini busybox less ncdu curl
+  # Fork: bring the base image's own packages up to the snapshot too. The
+  # ubuntu image is cut before the snapshot date, so without this a security
+  # update to a package it ships (shadow's passwd and login, coordinator #3139)
+  # never reaches the image.
+  apt-get upgrade -y --no-install-recommends
 
   apt-get purge -y --allow-remove-essential pkg-config e2fsprogs mount procps python3 tzdata
   apt-get autoremove -y
@@ -208,7 +213,7 @@ ARG JOBS
 ARG FFMPEG_VERSION
 ARG FFMPEG_BUILD_DEPS="nasm libx264-dev libx265-dev libsvtav1enc-dev libvpx-dev libdav1d-dev zlib1g-dev"
 ARG FFMPEG_BUILD_OPTIONS="\
-  --disable-ffplay --disable-network --disable-doc --disable-static --enable-shared --enable-gpl \
+  --disable-ffplay --disable-network --disable-indevs --disable-outdevs --disable-doc --disable-static --enable-shared --enable-gpl \
   --enable-libx264 --enable-libx265 --enable-libsvtav1 --enable-libvpx --enable-libdav1d --enable-zlib \
   --disable-muxers \
     --enable-muxer=mp4 --enable-muxer=webm --enable-muxer=matroska --enable-muxer=image2 --enable-muxer=null \
@@ -272,40 +277,23 @@ EOS
 
 # Build OpenResty. Output is in /usr/local.
 #
-# Fork: its bundled nginx 1.29.2 is patched with the nginx security fixes no
-# OpenResty release carries. Its newest tarballs, 1.29.2.5 and 1.31.1.1 (nginx
-# 1.31.1), have none of what nginx shipped in 1.30.3 to 1.30.6; 1.31.7.1 and
-# later exist only on its master branch, with no tarball. One upstream commit
-# per file in config/openresty-patches, applied in name order before
-# ./configure; each file is headed with its commit, its URL and any backport
-# note. nginx/: CVE-2026-42055, -48142, -42533 (five parts and a follow-up),
-# -93479, -60005, -56434, -15176, -97629, -97205. ngx_devel_kit/: the NDK side
-# of -42533, which emits the new complex-value end code so an NDK set-var after
-# a value with variables gets a valid stack entry. Not patched because the code
-# is not built (no --with-http_v3_module below): CVE-2026-95101 and
-# CVE-2026-90439, both HTTP/3. CVE-2026-42530 is 1.31.0-1.31.1 only. The
-# scanner matches nginx by the version string, so it still reports 1.29.2 for
-# every one of these. Fixes with no CVE are not carried; of 1.30.4-1.30.6's
-# security-relevant ones, the chunked-parser overflow is in code newer than
-# 1.29.2, the complex-value bounds check reads only this image's own config,
-# and the HTTP/2 proxying one needs an HTTP/2 listener, which nginx.conf has
-# none of. The patch directory is in RUNTIME_FILES, so changing it rebuilds.
-# A failed hunk, or a patch already present, fails the build. When an OpenResty
-# release bundling nginx >= 1.30.6 (or >= 1.31.7) is past the cooldown, bump
-# OPENRESTY_VERSION and its sha256, and delete config/openresty-patches, the
-# COPY below, the patch loops and "patch" from the build deps.
+# Fork: OpenResty 1.31.9.1 bundles nginx 1.31.9 and ngx_devel_kit 0.3.6, which
+# carry every nginx security fix this image used to patch in by hand
+# (config/openresty-patches, removed with this bump; coordinator #3139). The
+# release is unpatched here: a fix nginx ships later waits for an OpenResty
+# tarball past the cooldown, or comes back as a patch directory, a COPY and a
+# patch loop before ./configure.
 FROM build-base AS build-openresty
 ARG JOBS
 ARG OPENRESTY_VERSION
 ARG OPENRESTY_SHA256
-ARG OPENRESTY_BUILD_DEPS="patch libssl-dev libpcre2-dev zlib1g-dev"
+ARG OPENRESTY_BUILD_DEPS="libssl-dev libpcre2-dev zlib1g-dev"
 ARG OPENRESTY_BUILD_OPTIONS="\
  --with-threads --with-compat --with-pcre-jit --with-file-aio \
  --with-http_gunzip_module --with-http_gzip_static_module \
  --with-http_realip_module --with-http_ssl_module \
  --with-http_stub_status_module --with-http_v2_module \
 "
-COPY --link config/openresty-patches/ /tmp/openresty-patches/
 
 RUN <<EOS
   apt-get install -y --no-install-recommends $OPENRESTY_BUILD_DEPS
@@ -313,13 +301,6 @@ RUN <<EOS
   echo "$OPENRESTY_SHA256  /tmp/openresty.tar.gz" | sha256sum -c -
   tar --strip-components=1 -xzvf /tmp/openresty.tar.gz
   rm /tmp/openresty.tar.gz
-
-  for patch in /tmp/openresty-patches/nginx/*.patch; do
-    patch -d bundle/nginx-${OPENRESTY_VERSION%.*} -p1 --forward --batch --fuzz=0 --no-backup-if-mismatch < "$patch"
-  done
-  for patch in /tmp/openresty-patches/ngx_devel_kit/*.patch; do
-    patch -d bundle/ngx_devel_kit-* -p1 --forward --batch --fuzz=0 --no-backup-if-mismatch < "$patch"
-  done
 
   ./configure -j$JOBS --prefix=/usr/local $OPENRESTY_BUILD_OPTIONS
   make -j$JOBS install

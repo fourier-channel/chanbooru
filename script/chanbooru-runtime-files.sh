@@ -7,7 +7,7 @@
 # Kept to what changes the image's CONTENTS: the build script and the builder's
 # config change how it is built, not what it holds.
 # shellcheck disable=SC2034
-RUNTIME_FILES=(Dockerfile Gemfile Gemfile.lock lib/dtext_rb .ruby-version config/openresty-patches)
+RUNTIME_FILES=(Dockerfile Gemfile Gemfile.lock lib/dtext_rb .ruby-version)
 
 # What the DEV image the tests run in carries that the checked-out tree does
 # not: the runtime above, plus /node_modules, built from the JS manifest and

@@ -28,8 +28,8 @@ FROM ruby:3.4.13-slim-bookworm@sha256:5a5585d0c13f42ed8503d56d4160dc2c19689cefc1
 LABEL archives=true
 ENV RAILS_ENV=production
 
-# Debian bookworm as published at 2026-11-21, not "whatever is current".
-RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/20261121T000000Z\nSuites: bookworm bookworm-updates\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://snapshot.debian.org/archive/debian-security/20261121T000000Z\nSuites: bookworm-security\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' > /etc/apt/sources.list.d/debian.sources \
+# Debian bookworm as published at 2026-12-20, not "whatever is current".
+RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/20261220T000000Z\nSuites: bookworm bookworm-updates\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://snapshot.debian.org/archive/debian-security/20261220T000000Z\nSuites: bookworm-security\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' > /etc/apt/sources.list.d/debian.sources \
  && apt-get -o Acquire::Check-Valid-Until=false update \
  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Check-Valid-Until=false upgrade -y \
  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Check-Valid-Until=false install -y --no-install-recommends build-essential libxml2-dev libyaml-dev libpq-dev \

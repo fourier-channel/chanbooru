@@ -202,11 +202,11 @@ services:
     command: ["http", "0.0.0.0", "5588", "/iqdb/data/iqdb.sqlite"]
 
   redis:
-    image: redis:6.2.24@sha256:a08354a6199cf1008897c893e1a679e6cf7ee803ee9f34a50b991b8200a0e8dc
+    image: redis:6.2.24-bookworm@sha256:c1198c5ef10fbd0fefe26662bf27eec3fec17dbae77b025e1a45aeb6b9a4f231
     networks: [default, testnet]
 
   postgres:
-    image: postgres:16.16-bookworm@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175
+    image: postgres:16.16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
     shm_size: 1gb
     networks: [default, testnet]
     environment:
@@ -260,7 +260,7 @@ services:
   sqs:
     # Fork: the image production runs (docker/elasticmq); never pulled. Make it
     # with bin/chanbooru-image elasticmq build.
-    image: chanbooru-elasticmq:fb66ab4ae00f
+    image: chanbooru-elasticmq:6da368dc37a9
     pull_policy: never
     networks: [default, testnet]
     expose:
@@ -282,7 +282,7 @@ services:
         condition: service_healthy
     # Fork: the image production runs (docker/archives); never pulled. Make it
     # with bin/chanbooru-image archives build.
-    image: chanbooru-archives:a6f70a21fd39
+    image: chanbooru-archives:1ef977c844d9
     pull_policy: never
     environment:
       <<: *sqs-env

@@ -262,7 +262,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:6.2.24@sha256:a08354a6199cf1008897c893e1a679e6cf7ee803ee9f34a50b991b8200a0e8dc
+    image: redis:6.2.24-bookworm@sha256:c1198c5ef10fbd0fefe26662bf27eec3fec17dbae77b025e1a45aeb6b9a4f231
     # Fork: bounded (coordinator #2935, roadmap ops.53). Unbounded with
     # noeviction, a keyspace that grows with traffic grows until the box's OOM
     # killer steps in. Measured on production 2026-12-22: 3.4 MB in 17.9k keys,
@@ -279,7 +279,7 @@ services:
   # plus pgbackrest, which nothing here uses; backups are pg_dump). 16.15 opened
   # production's 16.1 data directory unchanged in a rehearsal on its dump.
   postgres:
-    image: postgres:16.16-bookworm@sha256:ce3efec6bc404f6b15ebf5d9bed6b45a9d4655aea238d7dacc3467ccb05a1175
+    image: postgres:16.16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
     shm_size: 1gb
     restart: unless-stopped
     # Query statistics (operator 2026-11-12: only "if it doesn't require us to
@@ -391,7 +391,7 @@ services:
     # Fork: upstream's elasticmq-native with the Alpine fixes it has not shipped
     # (docker/elasticmq), made on the workstation and loaded here by
     # bin/chanbooru-image; never pulled.
-    image: chanbooru-elasticmq:fb66ab4ae00f
+    image: chanbooru-elasticmq:6da368dc37a9
     pull_policy: never
     expose:
     - 9324
@@ -413,7 +413,7 @@ services:
     # Fork: upstream's image rebuilt with its fixes (docker/archives), made on
     # the workstation and loaded here by bin/chanbooru-image; never pulled, so a
     # box that was not sent it refuses the deploy.
-    image: chanbooru-archives:a6f70a21fd39
+    image: chanbooru-archives:1ef977c844d9
     pull_policy: never
     environment:
       <<: *sqs-env
