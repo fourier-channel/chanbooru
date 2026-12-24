@@ -26,7 +26,7 @@
   // provenance palette, and the copy was how the post page kept the mint green
   // for a day after canon had moved to the brand green. A local value that
   // merely agrees today is the problem in its dormant state.
-  --mod-col: 960px;
+  --mod-col: var(--mod-page);
   --mod-gap: 1rem;
   --mod-radius: 10px;
 

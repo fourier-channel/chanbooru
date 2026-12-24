@@ -22,12 +22,12 @@
 }
 
 .modgal {
-  /* The frame's column (skin.scss --mod-page), so the gallery's left edge is
-     the one the header and every drawn page use: #page drops its gutter for
-     .modgal, and .modgal's own 1rem padding puts the content 1rem in. It was
-     1120px centred in the 1180px frame, 30px further in than every other
-     page. */
-  --mod-col: var(--mod-page);
+  /* Canon's wide cap, the one #page takes on this page (skin.scss): the
+     gallery is a grid of pictures, so it is the page on --mod-page-wide, as
+     the header is (coordinator #3413). #page drops its gutter for .modgal,
+     and .modgal's own 1rem padding puts the content 1rem in, on the header's
+     left edge. */
+  --mod-col: var(--mod-page-wide);
 
   box-sizing: border-box;
   width: 100%;

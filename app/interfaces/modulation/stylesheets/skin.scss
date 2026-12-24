@@ -72,7 +72,12 @@ body[data-preset="modulation"] {
   background-repeat: no-repeat;
   color: var(--mod-ink);
 
-  --mod-page: 1180px;
+  /* The two page caps, canon's values restated at preset level so
+     test/unit/formant_tokens_test.rb compares them with canon: --mod-page
+     for pages that are text, --mod-page-wide for the gallery, the one page
+     that is a grid of pictures (coordinator #3413). */
+  --mod-page: 73.75rem;
+  --mod-page-wide: 120rem;
 
   /* ---------------------------------------------------------------- layout */
 
@@ -91,8 +96,8 @@ body[data-preset="modulation"] {
     /* THE SIDE GUTTER. The auto margins above replaced upstream's mx-8, and
        with it the only space between a fall-through page and the window edge.
        Border-box with a 1rem inline padding puts the content on the column
-       the header's subnav uses (1180px, 1rem in), so the first secondary
-       link, the h1 and the content share one left edge. */
+       up to --mod-page, 1rem in, so the h1 and the content share one left
+       edge. */
     box-sizing: border-box;
     padding-inline: 1rem;
   }
@@ -116,6 +121,10 @@ body[data-preset="modulation"] {
   &:has(.modgal) {
     height: 100dvh;
     overflow: hidden;
+
+    /* The gallery is the one page on the wide cap; .modgal takes the same
+       cap for its own column. */
+    #page { max-width: var(--mod-page-wide); }
 
     #page, #page :has(.modgal) {
       display: flex;
@@ -642,10 +651,9 @@ body[data-preset="modulation"] {
 
   /* ---------------------------------------------------------------- subnav */
 
-  /* On a page that falls through, the subnav starts on the page column: the
-     inner box is the column #page uses (1180px, a 1rem gutter), so the first
-     secondary link sits on the line the h1 and the content start from instead
-     of floating centred over them. Every link stays a visible <a>:
+  /* On a page that falls through, the subnav starts at the left of the
+     header's column (--mod-page-wide, a 1rem gutter, like every header row)
+     instead of floating centred. Every link stays a visible <a>:
      subnav_link_to carries remote:, method: and data-confirm, which rails-ujs
      needs on a real anchor. #top outranks the navbar component's own rule.
      The sign-in page (.modlogin) is a centred layout drawn as a whole, so it
@@ -700,6 +708,7 @@ body[data-preset="modulation"] {
 
   /* Under the posts panel the footer stays on screen: one quiet line. */
   &:has(.modgal) #page-footer {
+    max-width: var(--mod-page-wide);
     flex: none;
     margin-top: 0;
     padding-block: 0.4rem;

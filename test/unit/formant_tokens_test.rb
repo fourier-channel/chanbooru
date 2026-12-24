@@ -30,6 +30,14 @@ class FormantTokensTest < ActiveSupport::TestCase
 
   DECL = /(--mod-[A-Za-z0-9_-]+)\s*:\s*([^;{}]+?)\s*;/
 
+  # The files context "The page caps" reads.
+  INTERFACE_STYLES = Rails.root.join("app/interfaces")
+  NAVBAR = INTERFACE_STYLES.join("modulation/components/modulation_navbar_component/modulation_navbar_component.scss")
+  GALLERY = INTERFACE_STYLES.join("modulation/components/modulation_gallery_component/modulation_gallery_component.scss")
+  POST = INTERFACE_STYLES.join("modulation/components/modulation_post_component/modulation_post_component.scss")
+  FAMILY = INTERFACE_STYLES.join("modulation/components/modulation_post_family_component/modulation_post_family_component.scss")
+  SKIN = INTERFACE_STYLES.join("modulation/stylesheets/skin.scss")
+
   # COMMENTS ARE NOT DECLARATIONS. Canon's prose names tokens the way prose
   # does -- "Pure white rather than --mod-ink: a pill sits on a tinted
   # ground..." -- and a scan that reads comments takes that sentence as
@@ -58,6 +66,13 @@ class FormantTokensTest < ActiveSupport::TestCase
 
   def parse_source(source)
     source.gsub(COMMENT, " ").scan(DECL).to_h { |name, value| [name, value.split.join(" ")] }
+  end
+
+  # Every value one file gives one property, in order. Defined here, not inside
+  # the context that uses it: a `def` in a shoulda context block lands on the
+  # context object, and the tests cannot call it.
+  def declared(path, name)
+    File.read(path).gsub(COMMENT, " ").scan(/#{Regexp.escape(name)}\s*:\s*([^;{}]+?)\s*;/).flatten
   end
 
   # The widest scope wins. A component narrowing a token for itself -- the
@@ -163,6 +178,45 @@ class FormantTokensTest < ActiveSupport::TestCase
     should "leave the shared pill naming tokens, never values" do
       hexes = File.read(PILL).gsub(COMMENT, " ").scan(/#[0-9a-fA-F]{3,8}\b/)
       assert_empty(hexes, "modulation/_pill.scss carries a colour value; name the token instead")
+    end
+  end
+
+  # THE PAGE CAPS, BY NAME (coordinator #3413, sheet v2). Canon holds two caps:
+  # --mod-page for pages that are text, --mod-page-wide for the gallery, the one
+  # page that is a grid of pictures. The header is wide on every page and the
+  # post view sits at --mod-page. Before this, three columns were pixel copies
+  # (the frame's 1180px, the header's 1180px, the post view's 960px), so canon
+  # moving to 73.75rem changed nothing on screen and nothing said so.
+  context "The page caps" do
+    should "be canon's two names wherever an interface declares a column" do
+      literal = Dir[INTERFACE_STYLES.join("**/*.scss")].flat_map do |path|
+        columns = File.read(path).gsub(COMMENT, " ").scan(/(--(?:mod|modnav)-col)\s*:\s*([^;{}]+?)\s*;/)
+        lengths = columns.reject { |_, value| value.match?(/\Avar\(--mod-page(?:-wide)?\)\z/) }
+        lengths.map { |name, value| "#{Pathname(path).relative_path_from(Rails.root)}: #{name} is #{value}" }
+      end
+      assert_empty(literal, "a page column is var(--mod-page) or var(--mod-page-wide), never a length")
+    end
+
+    should "put the header on the wide cap, the gallery on the wide cap, the post view on the text cap" do
+      assert_equal(["var(--mod-page-wide)"], declared(NAVBAR, "--modnav-col"), "the header is wide on every page")
+      assert_equal(["var(--mod-page-wide)"], declared(GALLERY, "--mod-col"), "the gallery is the one wide page")
+      assert_equal(["var(--mod-page)"], declared(POST, "--mod-col"), "the post view sits at --mod-page")
+      assert_includes(declared(FAMILY, "max-width"), "var(--mod-page)", "the post family lines up with the post view")
+    end
+
+    should "carry both caps at preset level, so the agreement check above compares them with canon" do
+      assert_equal(["73.75rem"], declared(SKIN, "--mod-page"))
+      assert_equal(["120rem"], declared(SKIN, "--mod-page-wide"))
+    end
+
+    # Narrower boxes (the sign-in layout, panels, dialogs) are layouts of their
+    # own and keep their lengths; a cap at or past 900px is a page cap.
+    should "leave no page-sized max-width as a length in any interface stylesheet" do
+      literal = Dir[INTERFACE_STYLES.join("**/*.scss")].flat_map do |path|
+        caps = File.read(path).gsub(COMMENT, " ").scan(/max-width\s*:\s*(\d+)px/).flatten.select { |px| px.to_i >= 900 }
+        caps.map { |px| "#{Pathname(path).relative_path_from(Rails.root)}: max-width #{px}px" }
+      end
+      assert_empty(literal, "a page-sized cap is var(--mod-page) or var(--mod-page-wide)")
     end
   end
 end

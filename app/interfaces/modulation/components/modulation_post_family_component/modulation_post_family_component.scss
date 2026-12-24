@@ -4,7 +4,7 @@
 :where(body[data-preset="modulation"]) {
   .modfamily {
     box-sizing: border-box;
-    max-width: 960px; // .modulation's --mod-col, which is scoped to it
+    max-width: var(--mod-page); // .modulation's --mod-col, which is scoped to it
     margin: 0 auto;
     padding: 0 1rem 3rem;
     display: flex;
