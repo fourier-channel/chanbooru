@@ -219,6 +219,26 @@ class CreatorGalleryLayoutTest < ActiveSupport::TestCase
       assert_equal(3, layout.palette(User.anonymous).find { |row| row[:name] == "night" }[:count])
       assert_equal(3, layout.palette(@admin).find { |row| row[:name] == "snow" }[:count])
     end
+
+    # coordinator #3378: a gallery's posts carry thousands of tags and the
+    # creator term costs one index probe per name asked, so asking about
+    # every tag before keeping `limit` took 6.4 s on one editor open.
+    should "ask whether a tag is hidden only of the names it may show" do
+      asked = []
+      CreatorVisibility.stubs(:hidden_tag_names_among).with { |_viewer, names| asked.concat(names) }.returns([])
+
+      palette = layout.palette(@maple, limit: 2)
+
+      assert_equal(2, palette.size)
+      assert_equal(palette.pluck(:name).sort, asked.sort)
+    end
+
+    should "fill the page past a hidden tag, in the same order" do
+      full = layout.palette(@maple).pluck(:name)
+      CreatorVisibility.stubs(:hidden_tag_names_among).with { |_viewer, _names| true }.returns([full.first])
+
+      assert_equal(full[1, 2], layout.palette(@maple, limit: 2).pluck(:name))
+    end
   end
 
   context "The draw" do

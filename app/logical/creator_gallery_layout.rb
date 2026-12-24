@@ -264,11 +264,15 @@ class CreatorGalleryLayout
   # hidden from them. A
   # creator's private tag is never in tag_string, so it is never offered:
   # band tags are shown to everyone.
+  #
+  # Visibility is asked a page of names at a time, in rank order, until a
+  # page is found: a gallery's posts carry thousands of tags, and the creator
+  # term costs one index probe per name asked (coordinator #3378).
   def palette(viewer, limit: 200)
     counts = eligible_parts.map { |part| part.without_hidden_posts(viewer).joins(TAG_ROWS).group("band_tag.name").count }
                            .reduce({}) { |sum, part| sum.merge(part) { |_, a, b| a + b } }
-    counts = counts.slice(*visible_names(counts.keys, viewer))
-    top = counts.sort_by { |name, count| [-count, name] }.first(limit)
+    ranked = counts.sort_by { |name, count| [-count, name] }
+    top = ranked.each_slice(limit).lazy.flat_map { |page| page.to_h.slice(*visible_names(page.map(&:first), viewer)).to_a }.first(limit)
     kinds = categories(top.map(&:first))
     top.map { |name, count| { name: name, category: kinds[name] || "general", count: count } }
   end
