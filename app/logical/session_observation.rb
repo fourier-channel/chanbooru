@@ -74,7 +74,8 @@ module SessionObservation
     return nil if mxid.blank? || !Danbooru.config.matrix_accounts_from_identity?
 
     account = MatrixAccount.new(request, mxid)
-    { state: account.state, name: account.linked_user&.name || account.localpart, reason: account.name_error }
+    name = (account.state == "returning") ? account.former_name : account.linked_user&.name
+    { state: account.state, name: name || account.localpart, reason: account.name_error }
   end
 
   def self.matrix(request)

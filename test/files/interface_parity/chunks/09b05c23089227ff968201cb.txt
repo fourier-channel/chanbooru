@@ -181,7 +181,7 @@
     </a>
     </div>
 
-    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:false,&quot;name&quot;:null,&quot;level&quot;:null,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:null,&quot;previous_session&quot;:null,&quot;account&quot;:{&quot;state&quot;:&quot;available&quot;,&quot;name&quot;:&quot;pvavail&quot;,&quot;reason&quot;:null}},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:true,&quot;matrix_id&quot;:&quot;@pvavail:41chan.net&quot;,&quot;verified_at&quot;:1768478400,&quot;gate&quot;:&quot;linked&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
+    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:false,&quot;name&quot;:null,&quot;level&quot;:null,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:null,&quot;previous_session&quot;:null,&quot;account&quot;:{&quot;state&quot;:&quot;returning&quot;,&quot;name&quot;:&quot;pvavail&quot;,&quot;reason&quot;:null}},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:true,&quot;matrix_id&quot;:&quot;@pvavail:41chan.net&quot;,&quot;verified_at&quot;:1768478400,&quot;gate&quot;:&quot;linked&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
          hidden>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">
@@ -255,7 +255,8 @@
   <div class="mxsign-linked" data-region="linked" >
     <p class="mxsign-id" data-region="id">@pvavail:41chan.net</p>
       <p class="mxsign-account">
-          <a class="mxsign-continue" href="/login?matrix=1&amp;url=%2F">Create your booru account with the same name as your Matrix username, pvavail</a>
+          You deactivated your booru account. It is still linked to your Matrix ID.
+          <a class="mxsign-continue" href="/login?matrix=1&amp;url=%2F">Bring back your booru account, pvavail</a>
       </p>
     <button type="button" class="mxsign-signout" data-act="logout">Sign out of Matrix</button>
   </div>

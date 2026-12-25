@@ -55,9 +55,11 @@ module MediaDoorAsk
   # is hidden from the Matrix reader `mxid` by every gate but the rooms, and
   # whether it is when the rooms do not hold them (see above). The reader is
   # their linked booru account; one with none yet (a Matrix account makes it
-  # on its first booru request) or a deleted one is a stranger, as their booru
-  # page would treat them. Nothing is made, nobody is signed in and nothing is
-  # recorded: this asks about a reader, it is not one.
+  # on its first booru request) is a stranger. A deleted one is a stranger AND
+  # that account, refused whatever either is: it comes back with its level
+  # and the creators' blocks when its owner signs in again
+  # (MatrixAccount#restore), so those still hold. Nothing is made, nobody is
+  # signed in and nothing is recorded: this asks about a reader, it is not one.
   #
   # Outside the rooms a reader in safe mode is also refused what safe mode
   # withholds (see safe_mode_reader?). Inside a member's own rooms the room is
@@ -68,12 +70,12 @@ module MediaDoorAsk
     raise ActionController::BadRequest, "#{PARAM}=#{MATRIX_READER} asks about tags=md5:<md5>[,<md5>...] (up to 20), nothing else" unless tags.to_s.match?(MembersOnly::ANONYMOUS_MD5_QUERY)
 
     reader = User.find_by(matrix_id: mxid)
-    reader = User.anonymous if reader.nil? || reader.is_deleted?
+    readers = (reader.nil? || reader.is_deleted?) ? [User.anonymous, reader].compact : [reader]
     md5s = tags.to_s.delete_prefix("md5:").downcase.split(",")
     Post.unscoped do
       posts = Post.where(md5: md5s).select(:id, :md5, :rating, :is_banned, :bit_flags, :tag_string, :room_ids).to_a
-      hidden = withheld_ids(posts, reader)
-      safe = safe_mode_reader?(reader)
+      hidden = readers.flat_map { |one| withheld_ids(posts, one) }.to_set
+      safe = readers.any? { |one| safe_mode_reader?(one) }
       posts.map do |post|
         outside = hidden.include?(post.id) || closed_outside_rooms?(post) || (safe && safe_mode_withholds?(post))
         { md5: post.md5, hidden: hidden.include?(post.id), hidden_outside_rooms: outside }

@@ -74,12 +74,13 @@ class UserDeletionTest < ActiveSupport::TestCase
       @deletion = UserDeletion.new(user: @user, password: "password", request: @request)
     end
 
-    # Fork: at once, not in DeleteUserJob, so the Matrix account can have a new
-    # booru account under the name (MatrixAccount) instead of a deleted one.
-    should "unlink the Matrix ID" do
+    # Fork: the link stays, so signing in with the same Matrix account again
+    # brings this account back (MatrixAccount#restore) with its level and the
+    # creators' blocks, rather than making another under the name.
+    should "keep the Matrix link" do
       @user.update_columns(matrix_id: "@foo:41chan.net") # rubocop:disable Rails/SkipsModelValidations
       @deletion.delete!
-      assert_nil(@user.reload.matrix_id)
+      assert_equal("@foo:41chan.net", @user.reload.matrix_id)
     end
 
     # A lock guards against an accidental removal, not against deleting the
@@ -258,6 +259,18 @@ class UserDeletionTest < ActiveSupport::TestCase
       assert_equal("user_undelete", ModAction.last.category)
       assert_equal(@deletion.deleter, ModAction.last.creator)
       assert_equal(@user, ModAction.last.subject)
+    end
+
+    # Two requests may bring an account back at once (MatrixAccount#restore):
+    # the second finds it restored, and gives it no other name.
+    should "leave an account that is already back as it is" do
+      @user = create(:user, name: "fumimi")
+      @deletion = UserDeletion.new(user: @user, deleter: create(:owner_user), password: "hunter22")
+      @deletion.delete!
+      @deletion.undelete!
+
+      assert_no_difference(["ModAction.count", "UserNameChangeRequest.count"]) { @deletion.undelete! }
+      assert_equal(["fumimi", false], [@user.reload.name, @user.is_deleted])
     end
   end
 end

@@ -75,9 +75,35 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
     assert_nil(session[:user_id], "the ask signed someone in")
   end
 
-  should "answer a reader whose account was deleted as a stranger" do
+  should "answer a reader whose account was deleted no more openly than a stranger" do
     @gold.update_columns(is_deleted: true) # rubocop:disable Rails/SkipsModelValidations -- the state, not how it is reached
     assert_equal({ @gated.md5 => true }, hidden(ask([@gated.md5], matrix_id: "@gold:41chan.net")))
+  end
+
+  # A DELETED ACCOUNT KEEPS WHAT WAS HELD ON IT. Its owner may bring it back by
+  # signing in to Matrix again, with its level and the creators' blocks, so
+  # until then the door answers it as a stranger AND as that row: whatever
+  # either is refused, it is refused.
+  context "for a reader whose account was deleted" do
+    setup do
+      creator = create(:user)
+      @gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-cv", user: creator)
+      @maple = as(@tunnel) { as_the_jail { create(:post, uploader: @tunnel, tag_string: "rain", rating: "g", md5: SecureRandom.hex(16)) } }
+      FourierPostCreator.create!(post: @maple, mxid: "@maple:41chan.net", recorded_by: @tunnel.id)
+      @blocked = create(:user, matrix_id: "@blocked:41chan.net")
+      CreatorUserRule.set!(@gallery, @blocked, rule: CreatorUserRule::BLOCK, by: creator)
+      @blocked.update_columns(is_deleted: true) # rubocop:disable Rails/SkipsModelValidations -- the state, not how it is reached
+      CreatorVisibility.forget!
+    end
+
+    teardown do
+      CreatorPrefixes.reset!
+    end
+
+    should "still be refused a post its creator blocked it from" do
+      assert_equal({ @maple.md5 => false }, hidden(ask([@maple.md5], matrix_id: "@nobody:41chan.net")), "the control: a stranger is shown it")
+      assert_equal({ @maple.md5 => true }, hidden(ask([@maple.md5], matrix_id: "@blocked:41chan.net")))
+    end
   end
 
   should "leave out an md5 no post holds, so the rooms alone decide it" do
@@ -166,6 +192,11 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
 
     should "refuse them to a Restricted reader" do
       create(:restricted_user, matrix_id: "@held:41chan.net")
+      assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@held:41chan.net")))
+    end
+
+    should "refuse them to a Restricted reader whose account was deleted" do
+      create(:restricted_user, matrix_id: "@held:41chan.net").update_columns(is_deleted: true) # rubocop:disable Rails/SkipsModelValidations -- the state, not how it is reached
       assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@held:41chan.net")))
     end
 

@@ -40,12 +40,11 @@ class UserDeletion
       if user == deleter
         UserEvent.create_from_request!(user, :user_deletion, request)
         SessionLoader.new(request).logout(user)
-        # Fork: the deleted account's name and Matrix link are gone, so the
-        # next request would make a new account under the Matrix username and
-        # sign it in (SessionLoader#load_matrix_account), undoing the deletion
-        # the viewer just asked for. Held back as a sign-out is, until they
-        # ask for a new account from the login page. Set after the logout,
-        # which empties the session.
+        # Fork: the account keeps its Matrix link, so the next request would
+        # bring it back and sign it in (MatrixAccount#restore), undoing the
+        # deletion the viewer just asked for. Held back in this browser as a
+        # sign-out is, until they ask for it back from the login page. Set
+        # after the logout, which empties the session.
         matrix_id = Danbooru.config.matrix_accounts_from_identity? && FourierIdentity.current(request)
         request.session[:matrix_signed_out] = matrix_id.downcase if matrix_id.present?
       else
@@ -60,9 +59,15 @@ class UserDeletion
 
   def undelete!
     user.with_lock do
+      # Fork: two requests may bring the account back at once
+      # (MatrixAccount#restore); the second finds it back already.
+      next unless user.is_deleted?
+
       user.update!(is_deleted: false, password: password)
       UserNameChangeRequest.create!(user: user, desired_name: user.user_name_change_requests.order(id: :desc).first.original_name, original_name: user.name)
-      ModAction.log("undeleted user ##{user.id}", :user_undelete, subject: user, user: deleter)
+      # Fork: its owner bringing it back is their own act, as the deletion
+      # was (the user event below records it): no mod action.
+      ModAction.log("undeleted user ##{user.id}", :user_undelete, subject: user, user: deleter) unless deleter == user
       UserEvent.create_from_request!(user, :user_undeletion, request) if request.present?
     end
   end
@@ -114,14 +119,14 @@ class UserDeletion
     user.save!
   end
 
-  # Fork: deleting your own account unlinks it now with the name, not later
-  # with the settings (DeleteUserJob), so the Matrix account can have a new
-  # booru account under that name (MatrixAccount) rather than meet a deleted
-  # one. An account the site staff delete keeps the link: otherwise the next
-  # request would make a new account under the freed name, and #undelete!
-  # could not give the name back.
+  # Fork: a deleted account keeps its Matrix link, whoever deleted it.
+  # Otherwise the next request would make a new account under the freed name,
+  # without the old one's level or the creators' blocks on it, and #undelete!
+  # could not give the name back. One its owner deleted comes back when they
+  # sign in with the same Matrix account again (MatrixAccount#restore); one
+  # the site staff deleted does not.
   def reset_password
-    user.update!(is_deleted: true, password: SecureRandom.hex(16), matrix_id: (user.matrix_id unless user == deleter))
+    user.update!(is_deleted: true, password: SecureRandom.hex(16))
   end
 
   def rename

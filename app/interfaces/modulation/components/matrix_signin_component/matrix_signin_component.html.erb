@@ -18,6 +18,9 @@
           Your booru account, <strong><%= account.linked_user.name %></strong>, has two-factor sign-in, so Matrix
           does not sign it in alone.
           <%= link_to "Continue as #{account.linked_user.name} with your two-factor code", continue_url, class: "mxsign-continue" %>
+        <% when "returning" %>
+          You deactivated your booru account. It is still linked to your Matrix ID.
+          <%= link_to "Bring back your booru account, #{account.former_name}", continue_url, class: "mxsign-continue" %>
         <% when "deleted" %>
           Your booru account was deactivated by the site staff, so Matrix does not sign you in to it. If you want it
           back, ask an administrator in the 41chan chat.

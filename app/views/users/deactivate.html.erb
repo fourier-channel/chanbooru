@@ -39,13 +39,18 @@
 
           <p>
             <% if !@user.matrix_verified?(request) %>
-              Enter your password below to deactivate your account. This cannot be
+              Enter your password below to deactivate your account.
             <% elsif @user.totp.present? %>
-              Enter the 6-digit code from your authenticator app below to deactivate your account. This cannot be
-            <% else %>
-              Deactivating your account cannot be
+              Enter the 6-digit code from your authenticator app below to deactivate your account.
             <% end %>
-            undone. Your account cannot be recovered after it is deactivated.
+            <%# Fork: a linked account keeps its link (UserDeletion#reset_password) and comes back when its owner signs in with Matrix again (MatrixAccount#restore). %>
+            <% if @user.matrix_id.present? %>
+              Your account stays linked to your Matrix ID. When you sign in to the booru with your Matrix ID again,
+              your account comes back under its name, at the same level, and creators who blocked it still block it.
+              What deactivating deletes, listed above, does not come back.
+            <% else %>
+              This cannot be undone. Your account cannot be recovered after it is deactivated.
+            <% end %>
           </p>
         </div>
 
@@ -56,7 +61,7 @@
           <% elsif @user.totp.present? %>
             <%= f.input :verification_code, placeholder: "123456", required: true, minlength: 6, maxlength: User::BACKUP_CODE_LENGTH, pattern: '\d+', input_html: { value: nil, autofocus: true, autocomplete: "one-time-code" }, hint: "Lost your phone? You can enter a backup code instead." %>
           <% end %>
-          <%= f.submit "Deactivate account", class: "button-danger", "data-confirm": "Are you sure you want to deactivate your account? This cannot be undone" %>
+          <%= f.submit "Deactivate account", class: "button-danger", "data-confirm": "Are you sure you want to deactivate your account?#{" This cannot be undone" if @user.matrix_id.blank?}" %>
         <% end %>
       <% else %>
         <h1 class="text-center">Deactivate Account: <%= link_to_user @user %></h1>

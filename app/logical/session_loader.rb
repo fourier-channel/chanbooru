@@ -328,7 +328,7 @@ class SessionLoader
 
     if user.is_anonymous? && session[:matrix_signed_out] != matrix_id
       account = MatrixAccount.new(request, matrix_id)
-      found = account.linked_user || account.create
+      found = account.restore || account.linked_user || account.create
       return if found.nil? || found.is_deleted? || found.totp.present?
 
       # A new account is signed in as it is saved (User, on create), so the

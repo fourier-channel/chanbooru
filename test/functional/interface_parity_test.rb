@@ -24,16 +24,17 @@ class InterfaceParityTest < ActionDispatch::IntegrationTest
     become("signed_out")
     drawn["login_no_identity"] = draw(:get, "/login")
 
-    # available: an account the viewer made and then deleted themself is
-    # held back for the browser session, so the page offers to make it.
+    # returning: an account the viewer made and then deleted themself stays
+    # linked, so the page offers to bring it back under its name.
     become("signed_out")
     get "/fourier_identity.json", headers: identity.call("@pvavail:41chan.net")
     made = User.find_by!(matrix_id: "@pvavail:41chan.net")
     post "/session/reauthenticate", headers: identity.call("@pvavail:41chan.net"), params: { session: { url: "/users/#{made.id}" }}
     delete "/users/#{made.id}", headers: identity.call("@pvavail:41chan.net")
-    assert_equal(true, made.reload.is_deleted, "the available state needs the self-deleted account")
+    assert_equal(true, made.reload.is_deleted, "the returning state needs the self-deleted account")
+    assert_equal("returning", state_of.call("@pvavail:41chan.net"))
     @identity = identity.call("@pvavail:41chan.net")
-    drawn["login_available"] = draw(:get, "/login")
+    drawn["login_returning"] = draw(:get, "/login")
 
     create(:user, name: "pvtaken")
     assert_equal("taken", state_of.call("@pvtaken:41chan.net"))

@@ -44,8 +44,10 @@ class MatrixAccount
 
   # Where this Matrix ID stands, for the login page and the session card:
   #
-  # - "deleted": the account linked to it was deleted by the site staff
-  #   (UserDeletion keeps the link then), so nothing is signed in or made
+  # - "returning": the account linked to it was deleted by its owner, and
+  #   signing in with this Matrix account brings it back (#restore)
+  # - "deleted": the account linked to it was deleted by the site staff, or
+  #   by nobody the records name, so nothing is signed in, brought back or made
   # - "linked": an account is linked to it
   # - "two_factor": the account linked to it has two-factor sign-in, which a
   #   Matrix sign-in does not stand in for: it is signed in with the Matrix
@@ -57,7 +59,12 @@ class MatrixAccount
   # @return [String]
   memoize def state
     if linked_user&.is_deleted?
-      "deleted"
+      # Its owner's deletion is a user event, the staff's a mod action
+      # (UserDeletion#delete!). Only an owner's deletion newer than any by
+      # the staff makes it theirs to bring back.
+      own = UserEvent.where(user: linked_user, category: :user_deletion).maximum(:created_at)
+      staff = ModAction.where(subject: linked_user, category: :user_delete).maximum(:created_at)
+      (own.present? && (staff.nil? || own > staff)) ? "returning" : "deleted"
     elsif linked_user&.totp.present?
       "two_factor"
     elsif linked_user.present?
@@ -78,6 +85,30 @@ class MatrixAccount
     return "is not a Matrix username" if localpart.nil?
 
     User.new(name: localpart, matrix_id: matrix_id).tap { |user| user.validate([:create, :signup]) }.errors.where(:name).reject { |e| e.message == "already taken" }.first&.message
+  end
+
+  # @return [String, nil] the name the linked account had before it was
+  #   deleted, which #restore gives back
+  def former_name
+    linked_user&.user_name_change_requests&.order(id: :desc)&.first&.original_name
+  end
+
+  # Bring back the account its owner deleted ("returning"), under its former
+  # name and with what the deletion kept: its level, its age-check lock and
+  # the creators' blocks on it. The owner's own act, as the deletion was, so
+  # it is recorded as a user event and not a mod action. An account the site
+  # staff deleted is never brought back here.
+  #
+  # @return [User, nil] the account, or nil when the state is not "returning"
+  #   or the booru refused it (logged, with the remedy)
+  def restore
+    return nil unless state == "returning"
+
+    UserDeletion.new(user: linked_user, password: SecureRandom.base58(32), request: request).undelete!
+    linked_user
+  rescue ActiveRecord::RecordInvalid => e
+    Rails.logger.error("MatrixAccount#restore: deleted account ##{linked_user.id} was not brought back (#{e.message}). Fix: an admin undeletes it from its admin page, or frees its former name")
+    nil
   end
 
   # Create the account and sign it in on this request, at the level every new

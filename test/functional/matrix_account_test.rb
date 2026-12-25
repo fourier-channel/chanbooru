@@ -463,8 +463,11 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
     end
 
     # Deletion asks for a fresh confirmation (requires_reauthentication), and
-    # the Matrix sign-in gives it there too.
-    should "need no password, and not make the account again on the next request" do
+    # the Matrix sign-in gives it there too. The account keeps its Matrix link,
+    # so the same Matrix account gets the same booru account back, with its
+    # level and the creators' blocks on it, rather than a new one; the browser
+    # that deleted it stays signed out until it asks for it back.
+    should "need no password, keep the link, and bring the account back only when asked" do
       delete user_path(@alice), headers: identity("@alice:41chan.net")
       assert_redirected_to confirm_password_session_path(url: user_path(@alice))
       assert_equal(false, @alice.reload.is_deleted)
@@ -472,20 +475,83 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       post reauthenticate_session_path, headers: identity("@alice:41chan.net"), params: { session: { url: user_path(@alice) }}
       delete user_path(@alice), headers: identity("@alice:41chan.net")
       assert_equal(true, @alice.reload.is_deleted)
+      assert_equal("@alice:41chan.net", @alice.matrix_id, "fix: UserDeletion#reset_password keeps the Matrix link on a self-deletion")
 
       assert_no_difference("User.count") do
         get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
       end
       assert_nil(session[:user_id])
+      assert_equal(true, @alice.reload.is_deleted)
 
       get login_path(preset: "modulation"), headers: identity("@alice:41chan.net")
-      assert_select ".mxsign-account a[href=?]", login_path(matrix: 1, url: root_path),
-                    text: "Create your booru account with the same name as your Matrix username, alice"
+      assert_select ".mxsign-account a.mxsign-continue[href=?]", login_path(matrix: 1, url: root_path),
+                    text: "Bring back your booru account, alice"
+
+      get login_path(matrix: 1, url: root_path), headers: identity("@alice:41chan.net")
+      assert_no_difference("User.count") do
+        get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      end
+      assert_equal(@alice.id, session[:user_id])
+      assert_equal(["alice", false], [@alice.reload.name, @alice.is_deleted])
+      assert_equal(1, UserEvent.where(user: @alice, category: "user_undeletion").count)
+      assert_equal(0, ModAction.where(subject: @alice, category: "user_undelete").count, "a return is the owner's own act, as the deletion was: no mod action")
     end
 
     should "still need the password without the Matrix sign-in" do
       delete user_path(@alice)
       assert_equal(false, @alice.reload.is_deleted)
+    end
+
+    should "say on the deactivate page what stays, and not that it cannot be undone" do
+      post reauthenticate_session_path, headers: identity("@alice:41chan.net"), params: { session: { url: "/posts" }}
+      get deactivate_user_path(@alice), headers: identity("@alice:41chan.net")
+
+      assert_response :success
+      assert_select "#a-deactivate .prose", text: /stays linked to your Matrix ID/
+      assert_select "#a-deactivate .prose", text: /comes back under its name, at the same level/
+      assert_select "#a-deactivate .prose", text: /cannot be undone|cannot be recovered/, count: 0
+      assert_select "#a-deactivate input[type=submit][data-confirm=?]", "Are you sure you want to deactivate your account?"
+    end
+  end
+
+  # Deleted by its owner, an account keeps its level and the creators' blocks
+  # on it: signing in with the same Matrix account from any browser brings that
+  # account back rather than making a fresh Member with no blocks.
+  context "an account its owner deleted, and the same Matrix account signing in again" do
+    setup do
+      @alice = create(:restricted_user, name: "alice", matrix_id: "@alice:41chan.net")
+      creator = create(:user)
+      @gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-cv", user: creator)
+      CreatorUserRule.set!(@gallery, @alice, rule: CreatorUserRule::BLOCK, by: creator)
+
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      post reauthenticate_session_path, headers: identity("@alice:41chan.net"), params: { session: { url: user_path(@alice) }}
+      delete user_path(@alice), headers: identity("@alice:41chan.net")
+      assert_equal(true, @alice.reload.is_deleted)
+      reset!
+    end
+
+    teardown { CreatorPrefixes.reset! }
+
+    should "be the same account, still Restricted, still blocked" do
+      assert_no_difference("User.count") do
+        get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      end
+
+      assert_equal(@alice.id, session[:user_id])
+      @alice.reload
+      assert_equal(["alice", false, User::Levels::RESTRICTED], [@alice.name, @alice.is_deleted, @alice.level])
+      assert_equal([CreatorUserRule::BLOCK], CreatorUserRule.where(user: @alice).pluck(:rule))
+    end
+
+    should "stay deleted once the site staff delete it after it came back" do
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      UserDeletion.new(user: @alice.reload, deleter: create(:owner_user)).delete!
+      reset!
+
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_nil(session[:user_id])
+      assert_equal(true, @alice.reload.is_deleted)
     end
   end
 
