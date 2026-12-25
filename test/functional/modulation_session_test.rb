@@ -38,6 +38,27 @@ class ModulationSessionTest < ActionDispatch::IntegrationTest
       refute_includes(response.parsed_body["tokens"].map { |t| t["name"] }, SessionObservation::FOURIER_COOKIE)
     end
 
+    should "answer only the booru's own pages, never another origin on the site" do
+      login_as(create(:user))
+      cookies[SessionObservation::FOURIER_COOKIE] = "fourier-value-3"
+
+      # Another 41chan origin (the chat client, its public preview) is same-site,
+      # so the cookies ride along: only the booru's own origin is answered.
+      ["https://tc.41chan.net", "https://build.tc.41chan.net", "https://elsewhere.example"].each do |origin|
+        post modulation_session_tokens_path, as: :json, headers: { "Origin" => origin }
+        assert_response :forbidden, origin
+        refute_includes(response.body, "fourier-value-3", origin)
+      end
+
+      post modulation_session_tokens_path, as: :json, headers: { "Sec-Fetch-Site" => "same-site" }
+      assert_response :forbidden
+      refute_includes(response.body, "fourier-value-3")
+
+      post modulation_session_tokens_path, as: :json, headers: { "Origin" => "http://www.example.com", "Sec-Fetch-Site" => "same-origin" }
+      assert_response :success
+      assert_includes(response.parsed_body["tokens"].pluck("value"), "fourier-value-3")
+    end
+
     should "be a POST only, so the CSRF check stands in front of it" do
       assert_routing({ method: "post", path: "/modulation/session_tokens" }, { controller: "modulation_session", action: "tokens" })
       get "/modulation/session_tokens"

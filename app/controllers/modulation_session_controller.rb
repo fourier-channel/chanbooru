@@ -19,10 +19,16 @@ class ModulationSessionController < ApplicationController
   # tokens" step of the Manage Session card (operator ruling 2026-10-03). A
   # POST, so the CSRF check stands between a cross-site page and it; never
   # cached; and it can only ever return what the caller's own browser already
-  # holds, by name, from the two the monitors read.
+  # holds, by name, from the two the monitors read. The booru's own pages
+  # only: another 41chan origin is same-site, so the cookies ride along and the
+  # proxy's CORS lets it read a page's CSRF token. A request saying it came
+  # from any other origin is refused before a value is read.
   def tokens
     skip_authorization
     response.headers["Cache-Control"] = "no-store"
+    fetch_site = request.headers["Sec-Fetch-Site"]
+    return head 403 unless request.origin.in?([nil, "", request.base_url]) && fetch_site.in?([nil, "", "same-origin"])
+
     list = SessionObservation.token_cookie_names.filter_map do |name|
       value = request.cookies[name]
       { name: name, value: value, digest: SessionObservation.digest(value) } if value.present?
