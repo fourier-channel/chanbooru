@@ -23,6 +23,7 @@ class PostsController < ApplicationController
       # exists when the post page would not.
       # One rule, Post#hidden_from?: gated, deleted or jailed, under a hidden creator prefix, hidden by its creator.
       raise ActiveRecord::RecordNotFound if @post.hidden_from?(CurrentUser.user)
+      raise ActiveRecord::RecordNotFound if @post.safeblocked?
       respond_with(@post) do |format|
         format.html { redirect_to(@post) }
       end
@@ -76,6 +77,11 @@ class PostsController < ApplicationController
     # the disclosure, and troll jail exists so that there is nothing to point at.
     # One rule, Post#hidden_from?: gated, deleted or jailed, under a hidden creator prefix, hidden by its creator.
     raise ActiveRecord::RecordNotFound if @post.hidden_from?(CurrentUser.user)
+    # Safe mode withholds the post itself, not only its image: for the
+    # viewers it covers a questionable or explicit post is absent, as if
+    # hidden (CONTENT_GATING.md 10), so its page, JSON and tags answer
+    # nothing. Same 404, by every door that opens one post.
+    raise ActiveRecord::RecordNotFound if @post.safeblocked?
     raise PageRemovedError if request.format.html? && !request.variant.tooltip? && @post.banblocked?(CurrentUser.user)
 
     # CREATOR_VISIBILITY Q2 (ruled 2026-10-07): "admins only may view a post
@@ -104,7 +110,7 @@ class PostsController < ApplicationController
   def show_seq
     authorize Post
     post = Post.find(params.expect(:id))
-    raise ActiveRecord::RecordNotFound if post.hidden_from?(CurrentUser.user)
+    raise ActiveRecord::RecordNotFound if post.hidden_from?(CurrentUser.user) || post.safeblocked?
 
     direction = (params[:seq] == "prev") ? :prev : :next
     found = PostNeighbors.new(post: post, tags: params[:q].presence || params[:tags]).run(direction, 1)[:ids].first

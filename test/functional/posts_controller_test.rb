@@ -585,18 +585,18 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
         # Safe mode withholds Questionable and Explicit, for the account's
         # own setting and the age-check lock alike (Developer, 2026-12-12,
         # safe-mode-sensitive).
-        should "draw a Sensitive post and hide a Questionable one" do
+        # A withheld post is absent, as if hidden (CONTENT_GATING.md 10):
+        # the page answers 404, as for any post the viewer may not open.
+        should "draw a Sensitive post and answer a Questionable one as absent" do
           sensitive, questionable = %w[s q].map { |rating| create(:post, rating: rating) }
 
           [create(:user, enable_safe_mode: true), create(:user, age_check_pending: true)].each do |user|
             get_auth post_path(sensitive), user
             assert_response :success
-            assert_select "p", text: /hidden by safe mode/, count: 0
             assert_select "#image", 1
 
             get_auth post_path(questionable), user
-            assert_response :success
-            assert_select "p", text: /hidden by safe mode/
+            assert_response 404
           end
         end
 
@@ -662,7 +662,9 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
       end
 
       should "be refused below full browsing" do
-        post = create(:post)
+        # General: safe mode answers a Restricted reader 404 for the factory's
+        # Questionable post before the browsing tier is asked.
+        post = create(:post, rating: "g")
 
         get show_seq_post_path(post.id), params: { seq: "next" }
         assert_response 410
@@ -703,22 +705,18 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
         assert_response :success
       end
 
-      should "hide an explicit post from a Restricted account, saying safe mode is always on for it" do
+      should "answer an explicit post as absent to a Restricted account" do
         post = create(:post, rating: "e")
         get_auth post_path(post), create(:restricted_user, enable_safe_mode: false)
 
-        assert_response :success
-        assert_select "#image", 0
-        assert_select "p", text: /always on for a Restricted account/
+        assert_response 404
       end
 
-      should "hide an explicit post from an account not yet age-checked, saying why" do
+      should "answer an explicit post as absent to an account not yet age-checked" do
         post = create(:post, rating: "e")
         get_auth post_path(post), create(:user, enable_safe_mode: false, age_check_pending: true)
 
-        assert_response :success
-        assert_select "#image", 0
-        assert_select "p", text: /always on until your account is age-checked/
+        assert_response 404
       end
 
       context "with everything" do

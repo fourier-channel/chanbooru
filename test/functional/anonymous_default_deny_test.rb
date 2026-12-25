@@ -598,7 +598,9 @@ class AnonymousDefaultDenyTest < ActionDispatch::IntegrationTest
 
   context "Signed in by other means" do
     setup do
-      @post = create(:post)
+      # General: a verified identity's new account starts in safe mode, which
+      # withholds the factory's Questionable post by every door.
+      @post = create(:post, rating: "g")
     end
 
     should "let a verified Matrix identity read as before, Technetium's tag read included" do

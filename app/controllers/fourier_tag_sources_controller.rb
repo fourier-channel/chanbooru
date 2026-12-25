@@ -115,6 +115,11 @@ class FourierTagSourcesController < ApplicationController
       jailed = post.jailed? || post.has_tag?(Danbooru.config.troll_jail_tag)
       return render json: { success: false, withheld: true, jailed: jailed, message: "This post is hidden from you, so its picture is too" }, status: 404
     end
+    # Safe mode withholds the post as the booru's own doors do (a plain 404,
+    # nothing to pop), except inside the reader's own rooms, where the room
+    # is the gate (CONTENT_GATING.md): Technetium reads the tags of an image
+    # its reader was shown in the room.
+    raise ActiveRecord::RecordNotFound if post.safeblocked? && !MediaDoorAsk.in_rooms_of?(post, CurrentUser.user)
     payload = if params[:scope] == "public"
                 FourierTagSource.matrix_projection(post)
               else

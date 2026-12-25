@@ -103,6 +103,17 @@ module MediaDoorAsk
     post.room_ids.empty? || (MatrixViewerRooms.placed_grant.exclude?(post.id) && !WaveboardStock.listed?(post))
   end
 
+  # Whether `user` reaches `post` through a room of their own: one of its
+  # rooms, or for a post that is not a Matrix post, a room a posting bot
+  # linked it into (PostRoomLink). Not a placement: a post placed on a public
+  # gallery is open outside its rooms, but that is not the reader's room.
+  def in_rooms_of?(post, user)
+    rooms = post.room_ids.to_a
+    return PostRoomLink.linked_for?(post, user) if rooms == [MatrixViewerRooms::NOT_MATRIX]
+
+    rooms.select(&:positive?).intersect?(MatrixViewerRooms.ids(user))
+  end
+
   # Whether `post`, already hidden from `user`, is a Matrix image the door
   # refuses them for its post, so Technetium pops it from the room
   # (FourierTagSourcesController#show answers `withheld`). Only a post placed

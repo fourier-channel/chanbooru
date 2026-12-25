@@ -23,6 +23,7 @@ class ModulationController < ApplicationController
     # troll jail exists so that there is nothing to point at.
     # One rule, Post#hidden_from?: gated, deleted or jailed, under a hidden creator prefix, hidden by its creator.
     raise ActiveRecord::RecordNotFound if post.hidden_from?(CurrentUser.user)
+    raise ActiveRecord::RecordNotFound if post.safeblocked?
     # Q2's log (CreatorVisibility.log_admin_view): the Modulation viewer
     # moves post to post without loading a page, so it says when it OPENS a
     # post -- ?opened=1, sent when it shows a post whose payload carried

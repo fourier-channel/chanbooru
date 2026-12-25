@@ -112,7 +112,9 @@ class TagGrantsTest < ActionDispatch::IntegrationTest
         as(@bot) do
           create(:tag, name: "kokuma", category: TagCategory::ARTIST)
           # A real md5 (the factory's is 64 hex digits), for the record below.
-          @granted_post = create(:post, uploader: @bot, tag_string: "41chan_alice kokuma plain", md5: SecureRandom.hex(16))
+          # General: alice's account, made by her Matrix identity, starts in
+          # safe mode, which withholds a Questionable post by every door.
+          @granted_post = create(:post, uploader: @bot, tag_string: "41chan_alice kokuma plain", rating: "g", md5: SecureRandom.hex(16))
           @other_post = create(:post, uploader: @bot, tag_string: "41chan_bob kokuma plain")
           FourierTagSource.record_partition!(@granted_post, { creator: ["secret_prompt"] }, @bot)
           FourierTagSource.record_partition!(@other_post, { creator: ["other_secret"] }, @bot)
