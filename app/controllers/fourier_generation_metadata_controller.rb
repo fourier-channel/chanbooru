@@ -28,7 +28,11 @@
 # GET /fourier/generation_metadata/raw/:raw_md5.json   builder+
 #   -> 200 { md5 } for the record an original was filed under, or 404. No
 #   field text. How the tunnel finds the post an original became, whatever
-#   the strip rules were when it was posted.
+#   the strip rules were when it was posted. The pipeline
+#   (TagBanishment.pipeline?) is answered { md5, poster }: the record's owner,
+#   or null for a record nobody owns, so a copy someone else posts first is
+#   recorded as the filer's post, not the sender's. No other caller, an admin
+#   included, is told who filed it.
 #
 # GET /posts/:post_id/generation_data.json   the browser read
 #   -> 200 { md5, source, fields, created_at, updated_at } for a viewer
@@ -80,12 +84,13 @@ class FourierGenerationMetadataController < ApplicationController
                      "send the md5 of the bytes as they arrived, before stripping, as lowercase hex")
     end
 
-    md5 = FourierGenerationMetadata.where(raw_md5: raw_md5).pick(:md5)
+    pipeline = TagBanishment.pipeline?(CurrentUser.user)
+    md5, poster = FourierGenerationMetadata.where(raw_md5: raw_md5).pick(:md5, :poster)
     # "This original was posted" names a post. Of a post hidden from the
     # caller it answers as for an original never filed (boo.122 R1), except
     # to the pipeline, which must still find a jailed post's duplicate. A post
     # made before stripping holds the raw_md5 itself (FourierGenerationMetadata.for_post).
-    md5 = nil if md5 && !TagBanishment.pipeline?(CurrentUser.user) && Post.where(md5: [md5, raw_md5]).any? { |post| post.hidden_from?(CurrentUser.user) }
+    md5 = nil if md5 && !pipeline && Post.where(md5: [md5, raw_md5]).any? { |post| post.hidden_from?(CurrentUser.user) }
     if md5.nil?
       return render json: {
         error: "no record for raw_md5 #{raw_md5}",
@@ -93,7 +98,7 @@ class FourierGenerationMetadataController < ApplicationController
       }, status: 404
     end
 
-    render json: { md5: md5 }, status: 200
+    render json: pipeline ? { md5: md5, poster: poster } : { md5: md5 }, status: 200
   end
 
   def create

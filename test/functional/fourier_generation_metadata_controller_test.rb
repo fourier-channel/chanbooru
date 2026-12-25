@@ -317,6 +317,34 @@ class FourierGenerationMetadataControllerTest < ActionDispatch::IntegrationTest
       assert_equal({ "md5" => @md5 }, response.parsed_body)
     end
 
+    # The pipeline is told who filed the original, so a copy posted first by
+    # someone else is recorded as the filer's post, not the sender's. Every
+    # other builder, an admin included, is told the md5 alone.
+    should "answer the pipeline with the record's poster as well, and any other builder with the md5 alone" do
+      tunnel = create(:builder_user, name: "tunnel")
+      CreatorPrefixes.reset!
+      get_auth "/fourier/generation_metadata/raw/#{@raw_md5}.json", tunnel
+      assert_response :success
+      assert_equal({ "md5" => @md5, "poster" => CREATOR }, response.parsed_body)
+
+      [@bot, create(:admin_user)].each do |caller|
+        get_auth "/fourier/generation_metadata/raw/#{@raw_md5}.json", caller
+        assert_response :success
+        assert_equal({ "md5" => @md5 }, response.parsed_body)
+        assert_not_includes response.body, CREATOR
+      end
+    end
+
+    should "answer the pipeline with a null poster for a record nobody owns" do
+      FourierGenerationMetadata.find_by!(md5: @md5).update!(poster: nil)
+      tunnel = create(:builder_user, name: "tunnel")
+      CreatorPrefixes.reset!
+      get_auth "/fourier/generation_metadata/raw/#{@raw_md5}.json", tunnel
+
+      assert_response :success
+      assert_equal({ "md5" => @md5, "poster" => nil }, response.parsed_body)
+    end
+
     should "answer an unknown original with 404, and a malformed one with 422" do
       get_auth "/fourier/generation_metadata/raw/#{SecureRandom.hex(16)}.json", @bot
       assert_response 404
@@ -352,7 +380,7 @@ class FourierGenerationMetadataControllerTest < ActionDispatch::IntegrationTest
       CreatorPrefixes.reset!
       get_auth "/fourier/generation_metadata/raw/#{@raw_md5}.json", tunnel
       assert_response :success
-      assert_equal({ "md5" => @md5 }, response.parsed_body)
+      assert_equal({ "md5" => @md5, "poster" => CREATOR }, response.parsed_body)
     end
 
     should "refuse a member and an anonymous caller" do
