@@ -558,6 +558,10 @@ class ModulationPresetTest < ActionDispatch::IntegrationTest
       setup do
         @restricted = create(:restricted_user)
         @member = create(:user)
+        # A restricted viewer is in safe mode, which withholds the factory's
+        # default rating from every single-post door; the tier is what these
+        # tests are about, so the post is one safe mode shows.
+        as(@user) { @post.update!(rating: "g") }
       end
 
       # A new account starts at Member (#1149), so it browses freely; what
