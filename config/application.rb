@@ -175,6 +175,19 @@ module Danbooru
     end
     config.middleware.insert_before 0, FrameAncestors
 
+    # A POST may name another method in `_method` or X-HTTP-Method-Override
+    # (Technetium sends its DELETEs that way, as CORS-simple POSTs). A read
+    # method is not honoured: turning a POST into a GET or HEAD would route a
+    # cross-site form post to a read action, past the forgery check its own
+    # POST action runs. The request stays a POST.
+    WriteMethodOverride = Class.new(Rack::MethodOverride) do
+      def method_override(env)
+        method = super
+        method unless %w[GET HEAD].include?(method)
+      end
+    end
+    config.middleware.swap Rack::MethodOverride, WriteMethodOverride
+
     # Disable the origin check to fix `HTTP Origin header didn't match request.base_url` errors when running behind a reverse
     # proxy. This is necessary because some reverse proxies (such as Github Codespaces) set the Origin header incorrectly.
     if ENV["DANBOORU_REVERSE_PROXY"] == "true"
