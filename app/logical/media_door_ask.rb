@@ -59,6 +59,10 @@ module MediaDoorAsk
   # page would treat them. Nothing is made, nobody is signed in and nothing is
   # recorded: this asks about a reader, it is not one.
   #
+  # Outside the rooms a reader in safe mode is also refused what safe mode
+  # withholds (see safe_mode_reader?). Inside a member's own rooms the room is
+  # the gate, so `hidden` does not read safe mode (CONTENT_GATING.md).
+  #
   # @return [Array<Hash>] {md5:, hidden:, hidden_outside_rooms:} for each post found
   def hidden_from_reader(tags, mxid)
     raise ActionController::BadRequest, "#{PARAM}=#{MATRIX_READER} asks about tags=md5:<md5>[,<md5>...] (up to 20), nothing else" unless tags.to_s.match?(MembersOnly::ANONYMOUS_MD5_QUERY)
@@ -67,10 +71,27 @@ module MediaDoorAsk
     reader = User.anonymous if reader.nil? || reader.is_deleted?
     md5s = tags.to_s.delete_prefix("md5:").downcase.split(",")
     Post.unscoped do
-      posts = Post.where(md5: md5s).select(:id, :md5, :is_banned, :bit_flags, :tag_string, :room_ids).to_a
+      posts = Post.where(md5: md5s).select(:id, :md5, :rating, :is_banned, :bit_flags, :tag_string, :room_ids).to_a
       hidden = withheld_ids(posts, reader)
-      posts.map { |post| { md5: post.md5, hidden: hidden.include?(post.id), hidden_outside_rooms: hidden.include?(post.id) || closed_outside_rooms?(post) } }
+      safe = safe_mode_reader?(reader)
+      posts.map do |post|
+        outside = hidden.include?(post.id) || closed_outside_rooms?(post) || (safe && safe_mode_withholds?(post))
+        { md5: post.md5, hidden: hidden.include?(post.id), hidden_outside_rooms: outside }
+      end
     end
+  end
+
+  # Whether the booru keeps `reader` in safe mode, as SessionLoader#set_safe_mode
+  # does for their own requests: their setting, the age-check lock or
+  # Restricted (safe_mode_locked?), or no booru account at all.
+  def safe_mode_reader?(reader)
+    reader.is_anonymous? || reader.enable_safe_mode? || reader.safe_mode_locked?
+  end
+
+  # What safe mode withholds: ratings q and e, and a post with a safe-mode tag
+  # (Post#safeblocked? for a viewer in safe mode).
+  def safe_mode_withholds?(post)
+    post.is_nsfw? || Danbooru.config.safe_mode_restricted_tags.any? { |tag| tag.in?(post.tag_array) }
   end
 
   # Whether Gate 3 hides `post` from a reader in none of its rooms: a Matrix

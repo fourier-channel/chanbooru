@@ -133,6 +133,56 @@ class MediaDoorMatrixReaderTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # SAFE MODE OUTSIDE THE ROOMS. A reader the booru keeps in safe mode (their
+  # own setting, the age-check lock, Restricted, or no booru account) is
+  # refused outside the post's rooms what their booru page would not show
+  # them: ratings q and e, and a post with a safe-mode tag. Inside a member's
+  # own rooms the room is the gate (CONTENT_GATING.md), so `hidden` is not
+  # touched by safe mode.
+  context "for a reader in safe mode" do
+    setup do
+      Danbooru.config.stubs(:safe_mode_restricted_tags).returns(["swimsuit"])
+      @nsfw, @general, @tagged = as(@tunnel) do
+        [
+          create(:post, uploader: @tunnel, md5: SecureRandom.hex(16), tag_string: "dusk", rating: "e"),
+          create(:post, uploader: @tunnel, md5: SecureRandom.hex(16), tag_string: "dusk", rating: "g"),
+          create(:post, uploader: @tunnel, md5: SecureRandom.hex(16), tag_string: "dusk swimsuit", rating: "g"),
+        ]
+      end
+      [@nsfw, @general, @tagged].each { |post| post.update_columns(room_ids: [MatrixViewerRooms::NOT_MATRIX]) } # rubocop:disable Rails/SkipsModelValidations -- not a Matrix post
+      @md5s = [@nsfw, @general, @tagged].map(&:md5)
+      @safe_outside = { @nsfw.md5 => true, @general.md5 => false, @tagged.md5 => true }
+    end
+
+    should "refuse q, e and safe-mode tags outside the rooms to an age-check-locked member" do
+      @member.update_columns(age_check_pending: true) # rubocop:disable Rails/SkipsModelValidations -- the state, not how it is reached
+      assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@member:41chan.net")))
+    end
+
+    should "refuse them to a member who turned safe mode on" do
+      @member.update!(enable_safe_mode: true)
+      assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@member:41chan.net")))
+    end
+
+    should "refuse them to a Restricted reader" do
+      create(:restricted_user, matrix_id: "@held:41chan.net")
+      assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@held:41chan.net")))
+    end
+
+    should "refuse them to a reader with no booru account" do
+      assert_equal(@safe_outside, outside(ask(@md5s, matrix_id: "@nobody:41chan.net")))
+    end
+
+    should "pass them to a member not in safe mode" do
+      assert_equal({ @nsfw.md5 => false, @general.md5 => false, @tagged.md5 => false }, outside(ask(@md5s, matrix_id: "@member:41chan.net")))
+    end
+
+    should "leave the in-room answer to the rooms" do
+      @member.update_columns(age_check_pending: true) # rubocop:disable Rails/SkipsModelValidations -- the state, not how it is reached
+      assert_equal({ @nsfw.md5 => false, @general.md5 => false, @tagged.md5 => false }, hidden(ask(@md5s, matrix_id: "@member:41chan.net")))
+    end
+  end
+
   should "refuse an ask that is not about md5s" do
     Danbooru.config.stubs(:anonymous_default_deny?).returns(false) # past the members-only gate, which refuses it first
     get posts_path(format: :json), params: { tags: "rain", media_door: "matrix_reader", matrix_id: "@gold:41chan.net" }
