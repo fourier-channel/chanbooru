@@ -193,6 +193,8 @@
         
         <input type="submit" name="commit" value="Login" class="button-primary" data-disable-with="Login" />
 </form>
+        <p class="w-full">You deactivated your booru account. It is still linked to your Matrix ID, @pvavail:41chan.net.</p>
+        <form class="w-full mb-4" method="post" action="/session"><button class="button-primary" type="submit">Bring back your booru account, pvavail</button><input type="hidden" name="matrix" value="1" /><input type="hidden" name="url" value="/" /></form>
       <p class="fineprint">
         Don't have an account? <a href="/users/new?url=%2F">Create a new account</a>.
       </p>

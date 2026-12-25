@@ -25,7 +25,7 @@ class InterfaceParityTest < ActionDispatch::IntegrationTest
     drawn["login_no_identity"] = draw(:get, "/login")
 
     # returning: an account the viewer made and then deleted themself stays
-    # linked, so the page offers to bring it back under its name.
+    # linked, so the page offers to bring it back under its name (a POST).
     become("signed_out")
     get "/fourier_identity.json", headers: identity.call("@pvavail:41chan.net")
     made = User.find_by!(matrix_id: "@pvavail:41chan.net")

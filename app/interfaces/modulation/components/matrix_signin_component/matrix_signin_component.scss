@@ -75,6 +75,19 @@
     color: var(--mod-accent, var(--link-color));
   }
 
+  // "Bring back your booru account" is a POST, so a button drawn as the link
+  // beside it.
+  button.mxsign-continue {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover { text-decoration: underline; }
+  }
+
   // --- the framed attempt -------------------------------------------------
   .mxsign-frame-wrap {
     border: 1px solid var(--mod-line, var(--default-border-color));

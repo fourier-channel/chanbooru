@@ -254,10 +254,10 @@
 
   <div class="mxsign-linked" data-region="linked" >
     <p class="mxsign-id" data-region="id">@pvgone:41chan.net</p>
-      <p class="mxsign-account">
+      <div class="mxsign-account">
           Your booru account was deactivated by the site staff, so Matrix does not sign you in to it. If you want it
           back, ask an administrator in the 41chan chat.
-      </p>
+      </div>
     <button type="button" class="mxsign-signout" data-act="logout">Sign out of Matrix</button>
   </div>
 

@@ -181,7 +181,7 @@
     </a>
     </div>
 
-    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:false,&quot;name&quot;:null,&quot;level&quot;:null,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:null,&quot;previous_session&quot;:null,&quot;account&quot;:{&quot;state&quot;:&quot;returning&quot;,&quot;name&quot;:&quot;pvavail&quot;,&quot;reason&quot;:null}},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:true,&quot;matrix_id&quot;:&quot;@pvavail:41chan.net&quot;,&quot;verified_at&quot;:1768478400,&quot;gate&quot;:&quot;linked&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
+    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;signed_in&quot;:false,&quot;name&quot;:null,&quot;level&quot;:null,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:null,&quot;previous_session&quot;:null,&quot;account&quot;:{&quot;state&quot;:&quot;two_factor&quot;,&quot;name&quot;:&quot;pvtotp&quot;,&quot;reason&quot;:null}},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:true,&quot;matrix_id&quot;:&quot;@pvtotp:41chan.net&quot;,&quot;verified_at&quot;:1768478400,&quot;gate&quot;:&quot;linked&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
          hidden>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">
@@ -227,12 +227,12 @@
     <div id="notice"
       class="notice flex fixed top-2 left-2 right-2 p-2 mx-auto max-w-720px max-h-150px thin-scrollbar z-9999 shadow-lg sm:text-sm"
       x-init="$root.notice = $data.notice"
-      x-data="{ notice: new Danbooru.Notice(&quot;Account deactivated&quot;) }"
+      x-data="{ notice: new Danbooru.Notice(null) }"
       x-bind:class="notice.type === 'error' ? 'notice-error' : 'notice-info'"
       x-show="notice.isOpen"
       x-transition.opacity.400ms
       x-cloak>
-  <span class="prose flex-1" x-html="notice.message">Account deactivated</span>
+  <span class="prose flex-1" x-html="notice.message"></span>
   <a href="javascript:void(0)" id="close-notice-link" class="flex self-center text-lg" data-shortcut="esc" x-on:click="notice.close()"><svg class="icon svg-icon close-icon" viewBox="0 0 320 512"><use fill="currentColor" href="/packs-test/static/icons-0757961b5dd359777160.svg#close" /></svg></a>
 </div>
 
@@ -253,11 +253,12 @@
   </div>
 
   <div class="mxsign-linked" data-region="linked" >
-    <p class="mxsign-id" data-region="id">@pvavail:41chan.net</p>
-      <p class="mxsign-account">
-          You deactivated your booru account. It is still linked to your Matrix ID.
-          <a class="mxsign-continue" href="/login?matrix=1&amp;url=%2F">Bring back your booru account, pvavail</a>
-      </p>
+    <p class="mxsign-id" data-region="id">@pvtotp:41chan.net</p>
+      <div class="mxsign-account">
+          Your booru account, <strong>pvtotp</strong>, has two-factor sign-in, so Matrix
+          does not sign it in alone.
+          <a class="mxsign-continue" href="/login?matrix=1&amp;url=%2F">Continue as pvtotp with your two-factor code</a>
+      </div>
     <button type="button" class="mxsign-signout" data-act="logout">Sign out of Matrix</button>
   </div>
 

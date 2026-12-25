@@ -8,7 +8,10 @@ class SessionsController < ApplicationController
   # password form, a failed attempt, and the 2FA prompt alike.
   layout -> { popup? ? "blank" : "default" }
 
-  verify_captcha only: :create
+  # Not for "Bring back your booru account" (#bring_back_matrix_account): it
+  # signs in with no password to guess, only for a viewer whose Matrix sign-in
+  # the proxy verified, and its form carries no captcha.
+  verify_captcha only: :create, unless: -> { params[:matrix].present? }
   skip_before_action :redirect_if_name_invalid?, only: [:confirm_password, :reauthenticate]
 
   rescue_from ActiveSupport::MessageVerifier::InvalidSignature do
@@ -48,8 +51,10 @@ class SessionsController < ApplicationController
   # Verify the user's password and either log them in, or show them the 2FA page if they have 2FA enabled.
   def create
     @session = authorize SessionLoader.new(request)
-    @user = @session.login(params.dig(:session, :name), params.dig(:session, :password))
     @url = params.dig(:session, :url).presence || params[:url].presence || root_path
+    return bring_back_matrix_account if params[:matrix].present?
+
+    @user = @session.login(params.dig(:session, :name), params.dig(:session, :password))
 
     if @user&.totp.present?
       render :confirm_totp
@@ -139,6 +144,42 @@ class SessionsController < ApplicationController
     return unless matrix_id.present? && (params.dig(:session, :link_matrix) || params.dig(:totp, :link_matrix)).to_s.truthy?
 
     MatrixAccount.new(request, matrix_id).link_signed_in(@user)
+  end
+
+  # Fork: "Bring back your booru account" on the login page. An account its
+  # owner deleted keeps its Matrix link (UserDeletion#reset_password), and this
+  # POST is the one way it comes back: it changes the account, so it carries
+  # the forgery check, and no request that merely carries the identity
+  # (SessionLoader#load_matrix_account) or link anyone can send (#new is a GET)
+  # does it. The request it redirects to signs the account in; one with
+  # two-factor sign-in is asked for its code here, as #new asks.
+  def bring_back_matrix_account
+    load_matrix_sign_in
+    @user = @matrix_account&.restore
+
+    if @user.nil?
+      flash.now[:notice] = bring_back_refusal
+      return render :new, status: 422
+    end
+
+    session.delete(:matrix_signed_out)
+    return render :confirm_totp if @user.totp.present? && @user.matrix_verified?(request)
+    redirect_to @url
+  end
+
+  # Why #bring_back_matrix_account brought nothing back, and what to do.
+  def bring_back_refusal
+    if !CurrentUser.user.is_anonymous?
+      "You are signed in to a booru account. Sign out of it first, then choose Bring back your booru account"
+    elsif @matrix_account.nil?
+      "Log in with your 41chan Matrix ID first, then choose Bring back your booru account"
+    elsif @matrix_account.state == "deleted"
+      "Your booru account was deactivated by the site staff, so it is not brought back here. If you want it back, ask an administrator in the 41chan chat"
+    elsif @matrix_account.state == "returning"
+      "Your booru account could not be brought back. Ask an administrator in the 41chan chat: the booru's log names the fix"
+    else
+      "Your Matrix ID has no deactivated booru account to bring back. Continue from the Matrix panel"
+    end
   end
 
   # Fork: the login page's Matrix panel -- the viewer's Matrix ID and, for a

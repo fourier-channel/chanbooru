@@ -16,6 +16,13 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
     { "X-Fourier-Identity" => mxid }
   end
 
+  # The forgery token the login page's "Bring back your booru account" form
+  # carries for this Matrix account.
+  def bring_back_token(mxid = "@alice:41chan.net")
+    get login_path(preset: "modulation"), headers: identity(mxid)
+    css_select(".mxsign-account form[action='#{session_path}'] input[name=authenticity_token]").first&.[]("value")
+  end
+
   # The booru session cookie's Set-Cookie line on the last response, or nil.
   def session_cookie
     Array(response.headers["Set-Cookie"]).flat_map { |line| line.split("\n") }.find { |line| line.start_with?("#{Danbooru.config.session_cookie_name}=") }
@@ -465,9 +472,10 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
     # Deletion asks for a fresh confirmation (requires_reauthentication), and
     # the Matrix sign-in gives it there too. The account keeps its Matrix link,
     # so the same Matrix account gets the same booru account back, with its
-    # level and the creators' blocks on it, rather than a new one; the browser
-    # that deleted it stays signed out until it asks for it back.
-    should "need no password, keep the link, and bring the account back only when asked" do
+    # level and the creators' blocks on it, rather than a new one -- but only
+    # when its owner posts for it from the login page. A request that merely
+    # carries the identity, or a link anyone can send (login?matrix=1), does not.
+    should "need no password, keep the link, and bring the account back only when its owner posts for it" do
       delete user_path(@alice), headers: identity("@alice:41chan.net")
       assert_redirected_to confirm_password_session_path(url: user_path(@alice))
       assert_equal(false, @alice.reload.is_deleted)
@@ -484,10 +492,20 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       assert_equal(true, @alice.reload.is_deleted)
 
       get login_path(preset: "modulation"), headers: identity("@alice:41chan.net")
-      assert_select ".mxsign-account a.mxsign-continue[href=?]", login_path(matrix: 1, url: root_path),
-                    text: "Bring back your booru account, alice"
+      assert_select ".mxsign-account a.mxsign-continue", count: 0
+      assert_select ".mxsign-account form[method=post][action=?]", session_path do
+        assert_select "input[type=hidden][name=matrix][value='1']"
+        assert_select "input[type=hidden][name=url][value=?]", root_path
+        assert_select "button.mxsign-continue", text: "Bring back your booru account, alice"
+      end
 
       get login_path(matrix: 1, url: root_path), headers: identity("@alice:41chan.net")
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_nil(session[:user_id], "fix: SessionLoader#load_matrix_account never brings an account back; only the login page's POST does")
+      assert_equal(true, @alice.reload.is_deleted)
+
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
+      assert_redirected_to root_path
       assert_no_difference("User.count") do
         get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
       end
@@ -509,17 +527,24 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "#a-deactivate .prose", text: /stays linked to your Matrix ID/
       assert_select "#a-deactivate .prose", text: /comes back under its name, at the same level/
+      assert_select "#a-deactivate .prose", text: /when you choose "Bring back your booru account" on the sign-in page/
+      assert_select "#a-deactivate .prose li", text: /two-factor sign-in/
       assert_select "#a-deactivate .prose", text: /cannot be undone|cannot be recovered/, count: 0
       assert_select "#a-deactivate input[type=submit][data-confirm=?]", "Are you sure you want to deactivate your account?"
     end
   end
 
   # Deleted by its owner, an account keeps its level and the creators' blocks
-  # on it: signing in with the same Matrix account from any browser brings that
-  # account back rather than making a fresh Member with no blocks.
+  # on it. It stays deleted, from every browser, until its owner chooses "Bring
+  # back your booru account" on the login page: a POST, with the forgery check,
+  # because it changes the account. A request that only carries the identity
+  # never brings it back -- Technetium open on another device would otherwise
+  # undo the deletion as soon as the deletion ended that device's session.
   context "an account its owner deleted, and the same Matrix account signing in again" do
     setup do
       @alice = create(:restricted_user, name: "alice", matrix_id: "@alice:41chan.net")
+      @search = create(:saved_search, user: @alice)
+      @key = create(:api_key, user: @alice)
       creator = create(:user)
       @gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-cv", user: creator)
       CreatorUserRule.set!(@gallery, @alice, rule: CreatorUserRule::BLOCK, by: creator)
@@ -531,10 +556,30 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       reset!
     end
 
-    teardown { CreatorPrefixes.reset! }
+    teardown do
+      CreatorPrefixes.reset!
+      ActionController::Base.allow_forgery_protection = false
+    end
 
-    should "be the same account, still Restricted, still blocked" do
+    should "stay deleted and signed out in a fresh browser that carries the identity" do
       assert_no_difference("User.count") do
+        get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+        get posts_path, headers: identity("@alice:41chan.net")
+      end
+
+      assert_nil(session[:user_id], "fix: SessionLoader#load_matrix_account never brings an account back")
+      assert_equal(true, @alice.reload.is_deleted)
+      assert_equal(0, UserEvent.where(user: @alice, category: "user_undeletion").count)
+    end
+
+    should "come back on its owner's POST, the same account, still Restricted, still blocked" do
+      ActionController::Base.allow_forgery_protection = true
+      token = bring_back_token
+      assert_not_nil(token, "the login page's Bring back form carries the forgery token")
+
+      assert_no_difference("User.count") do
+        post session_path, params: { matrix: 1, url: "/posts", authenticity_token: token }, headers: identity("@alice:41chan.net")
+        assert_redirected_to "/posts"
         get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
       end
 
@@ -544,11 +589,67 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       assert_equal([CreatorUserRule::BLOCK], CreatorUserRule.where(user: @alice).pluck(:rule))
     end
 
-    should "stay deleted once the site staff delete it after it came back" do
+    should "be offered on the classic login page too, outside the password form" do
+      get login_path(preset: "historical"), headers: identity("@alice:41chan.net")
+
+      assert_select "#a-new form[method=post][action=?]", session_path, count: 2
+      assert_select "#a-new form:has(input[name=matrix])" do
+        assert_select "input[name='session[password]']", count: 0
+        assert_select "button", text: "Bring back your booru account, alice"
+      end
+    end
+
+    should "not come back on a POST without the forgery token" do
+      ActionController::Base.allow_forgery_protection = true
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
+
+      assert_response 403
+      assert_equal(true, @alice.reload.is_deleted)
       get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_nil(session[:user_id])
+    end
+
+    should "not come back on a POST without the Matrix identity" do
+      post session_path, params: { matrix: 1, url: root_path }
+
+      assert_response 422
+      assert_equal(true, @alice.reload.is_deleted)
+      assert_nil(session[:user_id])
+    end
+
+    # The deletion's job may still be queued when the account comes back. The
+    # deactivate page promised that data would go, so the job still deletes
+    # it; it revokes the account's sessions, so the browser that brought it
+    # back is cleanly signed out and the next request signs it in afresh,
+    # never half signed in on a revoked session.
+    should "still lose what the deactivate page said would go when the deletion's job runs after it came back" do
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_equal(@alice.id, session[:user_id])
+      returned_login = session[:login_id]
+      @alice.reload.update_columns(totp_secret: "JBSWY3DPEHPK3PXP", backup_codes: [11_111_111]) # rubocop:disable Rails/SkipsModelValidations
+
+      perform_enqueued_jobs(only: DeleteUserJob)
+
+      @alice.reload
+      assert_equal([false, "alice"], [@alice.is_deleted, @alice.name])
+      assert_equal([0, 0], [SavedSearch.where(id: @search.id).count, ApiKey.where(id: @key.id).count])
+      assert_equal([nil, nil], [@alice.totp_secret, @alice.backup_codes], "two-factor sign-in is deleted, as the deactivate page says")
+      assert_equal(false, LoginSession.find_by!(login_id: returned_login).active?, "the job revokes the session the return made")
+
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_not_equal(returned_login, session[:login_id])
+      assert_equal(@alice.id, LoginSession.active.find_by!(login_id: session[:login_id]).user_id)
+      assert_equal(@alice.id, session[:user_id])
+    end
+
+    should "stay deleted once the site staff delete it after it came back" do
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
       UserDeletion.new(user: @alice.reload, deleter: create(:owner_user)).delete!
       reset!
 
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
+      assert_response 422
       get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
       assert_nil(session[:user_id])
       assert_equal(true, @alice.reload.is_deleted)
@@ -581,6 +682,17 @@ class MatrixAccountTest < ActionDispatch::IntegrationTest
       get login_path(preset: "modulation"), headers: identity("@alice:41chan.net")
       assert_select ".mxsign-account", text: /Your booru account was deactivated by the site staff/
       assert_select ".mxsign-account a.mxsign-continue", count: 0
+      assert_select ".mxsign-account form", count: 0
+    end
+
+    should "refuse its owner's POST to bring it back, and say why" do
+      post session_path, params: { matrix: 1, url: root_path }, headers: identity("@alice:41chan.net")
+
+      assert_response 422
+      assert_match(/deactivated by the site staff/, flash[:notice])
+      assert_equal(true, @alice.reload.is_deleted)
+      get fourier_identity_path(format: :json), headers: identity("@alice:41chan.net")
+      assert_nil(session[:user_id])
     end
   end
 

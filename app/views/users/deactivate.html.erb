@@ -16,7 +16,7 @@
 
           <ul>
             <li>Change your username to a generic username (<i>user_<%= @user.id %></i>).</li>
-            <li>Delete your password, email address, <%= link_to_wiki "API keys", "help:api" %>, and account settings.</li>
+            <li>Delete your password, email address, <%= link_to_wiki "API keys", "help:api" %>, two-factor sign-in, and account settings.</li>
             <li>Delete your <%= link_to_wiki "saved searches", "help:saved_searches" %>.</li>
             <li>Delete your <%= link_to_wiki "private favorite groups", "help:favorite_groups" %>.</li>
             <% if @user.enable_private_favorites %>
@@ -43,10 +43,11 @@
             <% elsif @user.totp.present? %>
               Enter the 6-digit code from your authenticator app below to deactivate your account.
             <% end %>
-            <%# Fork: a linked account keeps its link (UserDeletion#reset_password) and comes back when its owner signs in with Matrix again (MatrixAccount#restore). %>
+            <%# Fork: a linked account keeps its link (UserDeletion#reset_password) and comes back only when its owner asks for it on the login page (MatrixAccount#restore). %>
             <% if @user.matrix_id.present? %>
-              Your account stays linked to your Matrix ID. When you sign in to the booru with your Matrix ID again,
-              your account comes back under its name, at the same level, and creators who blocked it still block it.
+              Your account stays linked to your Matrix ID, and stays deactivated on every device until you ask for it back.
+              It comes back under its name, at the same level, and creators who blocked it still block it,
+              when you choose "Bring back your booru account" on the sign-in page while logged in with your Matrix ID.
               What deactivating deletes, listed above, does not come back.
             <% else %>
               This cannot be undone. Your account cannot be recovered after it is deactivated.
@@ -70,7 +71,7 @@
           <p>You are deactivating <%= link_to_user @user %>'s account.</p>
 
           <p>This will change their name to user_<%= @user.id %> and permanently delete their private account
-          information, including their password, email, account settings, favorites, etc, but it will not delete their
+          information, including their password, email, two-factor sign-in, account settings, favorites, etc, but it will not delete their
           contributions to the site, such as their posts, comments, forum posts, etc.</p>
         </div>
 

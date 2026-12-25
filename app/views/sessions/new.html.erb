@@ -21,6 +21,12 @@
         <%= f.submit "Login", class: "button-primary" %>
       <% end %>
 
+      <%# Fork: an account its owner deactivated comes back only on this POST
+          (SessionsController#create). Outside the password form: forms cannot nest. %>
+      <% if @matrix_account&.state == "returning" %>
+        <p class="w-full">You deactivated your booru account. It is still linked to your Matrix ID, <%= @matrix_account.matrix_id %>.</p>
+        <%= button_to "Bring back your booru account, #{@matrix_account.former_name}", session_path, params: { matrix: 1, url: @url }, class: "button-primary", form_class: "w-full mb-4" %>
+      <% end %>
       <p class="fineprint">
         Don't have an account? <%= link_to "Create a new account", new_user_path(url: @url) %>.
       </p>

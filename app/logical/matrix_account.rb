@@ -44,8 +44,9 @@ class MatrixAccount
 
   # Where this Matrix ID stands, for the login page and the session card:
   #
-  # - "returning": the account linked to it was deleted by its owner, and
-  #   signing in with this Matrix account brings it back (#restore)
+  # - "returning": the account linked to it was deleted by its owner, who can
+  #   bring it back from the login page (#restore); until then nothing is
+  #   signed in or made
   # - "deleted": the account linked to it was deleted by the site staff, or
   #   by nobody the records name, so nothing is signed in, brought back or made
   # - "linked": an account is linked to it
@@ -97,7 +98,9 @@ class MatrixAccount
   # name and with what the deletion kept: its level, its age-check lock and
   # the creators' blocks on it. The owner's own act, as the deletion was, so
   # it is recorded as a user event and not a mod action. An account the site
-  # staff deleted is never brought back here.
+  # staff deleted is never brought back here. Called only on its owner's POST
+  # from the login page (SessionsController#create), never for a request that
+  # merely carries the identity.
   #
   # @return [User, nil] the account, or nil when the state is not "returning"
   #   or the booru refused it (logged, with the remedy)

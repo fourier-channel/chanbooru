@@ -313,6 +313,11 @@ class SessionLoader
   #   continue from the login page, or the account has two-factor sign-in: its
   #   owner asked for a second factor, and a Matrix sign-in is only one, so
   #   continuing asks for the code (SessionsController#new).
+  # - Signed out, and the linked account deleted: the viewer stays signed out,
+  #   from every browser, and no account is made. One its owner deleted comes
+  #   back only when they ask for it on the login page, a POST
+  #   (SessionsController#create): a request that merely carries the identity
+  #   -- Technetium still open on another device -- must not undo a deletion.
   #
   # No identity changes nothing: a booru session outlives a Matrix sign-out.
   def load_matrix_account
@@ -328,7 +333,7 @@ class SessionLoader
 
     if user.is_anonymous? && session[:matrix_signed_out] != matrix_id
       account = MatrixAccount.new(request, matrix_id)
-      found = account.restore || account.linked_user || account.create
+      found = account.linked_user || account.create
       return if found.nil? || found.is_deleted? || found.totp.present?
 
       # A new account is signed in as it is saved (User, on create), so the
