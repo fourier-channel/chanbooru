@@ -125,7 +125,7 @@ test("leaves alone a file it did not get whole, and one that is not an alert", a
 
   assert.deepEqual(hub.calls, []);
   assert.equal(fs.existsSync(path.join(spool, ".8.json.tmp")), true);
-  assert.deepEqual(receipt(9), { id: 9, error: "9.json is not an alert the booru wrote: its to is not a Matrix ID" });
+  assert.deepEqual(receipt(9), { id: 9, error: "9.json is not a canary alert the booru wrote: its to is not a Matrix ID" });
   assert.match(logged.join("\n"), /9\.json/);
 });
 
@@ -143,6 +143,9 @@ const EVERY_KIND = [
   "Before you claimed your gallery, while it was held, admins opened it 3 times to set it up and made 0 changes. Each is in the booru's log.",
   "You replaced your gallery with the one held for you; it keeps your gallery's address. Carried over: nothing else, and the address maple. Gone with the old page: its look and title and its view counts.",
   "You replaced your gallery with the one held for you; it keeps your gallery's address. Carried over: 2 groups, 1 group member, and 4 Tuner channels, and the address maple-art. Gone with the old page: its look and title, 2 bands of chosen posts, and its view counts.",
+  `An admin changed your gallery at ${TIME}: they made a group in it.`,
+  `An admin opened your gallery's editor at ${TIME}. Nothing was changed by opening it; I'll tell you if anything is.`,
+  "You replaced your gallery with the one held for you; it keeps your gallery's address. Carried over: 2 groups, and its address. Gone with the old page: its look and title and its view counts.",
 ];
 
 test("sends every kind of alert the booru writes", async () => {
@@ -159,7 +162,7 @@ test("refuses an alert for an account on another homeserver", async () => {
   await send(hub, { log: () => {} });
 
   assert.deepEqual(hub.calls, []);
-  assert.deepEqual(receipt(1), { id: 1, error: "1.json is not an alert the booru wrote: its to is not an account on 41chan.net" });
+  assert.deepEqual(receipt(1), { id: 1, error: "1.json is not a canary alert the booru wrote: its to is not an account on 41chan.net" });
   assert.equal(fs.existsSync(path.join(spool, "1.json")), true);
 });
 
@@ -189,7 +192,7 @@ test("refuses a body that is not one of the booru's alerts, or that carries a li
 
   assert.deepEqual(hub.calls, []);
   bad.forEach(([, reason], i) => {
-    assert.equal(receipt(i + 1).error, `${i + 1}.json is not an alert the booru wrote: its body ${reason}`);
+    assert.equal(receipt(i + 1).error, `${i + 1}.json is not a canary alert the booru wrote: its body ${reason}`);
     assert.equal(fs.existsSync(path.join(spool, `${i + 1}.json`)), true);
   });
 });
@@ -234,7 +237,7 @@ test("login-help: sends auth's notices in their own room, and nothing the booru 
 
   assert.deepEqual(hub.calls[0], ["createRoom", { invite: ["@maple:41chan.net"], is_direct: true, preset: "trusted_private_chat", name: "Alerts about your account" }]);
   assert.deepEqual(hub.calls.filter((c) => c[0] === "say").map((c) => [c[2], c[3]]), LOGIN_HELP.map((body, i) => [body, `login-notice-${i + 1}`]));
-  assert.match(receipt(4).error, /^4\.json is not an alert the booru wrote: its body /);
+  assert.match(receipt(4).error, /^4\.json is not a login-help alert fourier-auth wrote: its body /);
 });
 
 test("login-help: the lamp's reading counts spool files alone; the booru keeps no count for it", () => {

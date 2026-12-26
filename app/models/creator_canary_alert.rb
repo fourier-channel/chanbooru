@@ -66,6 +66,18 @@ class CreatorCanaryAlert < ApplicationRecord
   }.freeze
   CATEGORIES = [:creator_hidden_post_view, *OPENED, *CHANGES.keys].map(&:to_s).freeze
 
+  # What the sender (script/creator-canary/send.mjs) refuses in any body, in
+  # its own patterns, and the admin name its texts take. A name the booru did
+  # not choose -- an admin's, a gallery address, a group's -- that the sender
+  # would refuse is left out of the alert, so no name can switch one off;
+  # test/unit/creator_canary_bodies_test.rb runs every body past the sender.
+  CONTROL = /[\p{Cc}\u200e\u200f\u2028-\u202e\u2066-\u2069]/
+  LINK = %r{://|www\.|@}i
+  DOMAIN = /(?:\A|[^\p{L}\p{N}_-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[A-Za-z]{2,}(?![\p{L}\p{N}])/
+  ADMIN_NAME = /\A[^\s,]{1,64}\z/
+  # The most group names one alert spells out; the rest are counted.
+  LISTED = 3
+
   validates :kind, inclusion: { in: KINDS }
   validates :state, inclusion: { in: STATES }
 
@@ -107,7 +119,26 @@ class CreatorCanaryAlert < ApplicationRecord
   # The creator replaced their gallery with a held one (redeem_claim_code!):
   # their own act, so not an event in CATEGORIES, but it moved everything
   # they own on the page, so they are told what carried over and what went.
-  def self.replaced!(gallery, body) = deliver!(gallery, "replaced", body)
+  #
+  # @param plan [CreatorGallery::HandoverPlan] what the replacement did
+  def self.replaced!(gallery, plan)
+    words = CreatorGallery.handover_words(plan, name_address: speakable?(plan.address))
+    deliver!(gallery, "replaced", "You replaced your gallery with the one held for you; it keeps your gallery's address. #{words}")
+  end
+
+  # Whether the sender would carry `text` inside an alert.
+  def self.speakable?(text) = [CONTROL, LINK, DOMAIN].none? { text.match?(it) }
+
+  # Group names as an alert lists them: at most LISTED, each one the sender
+  # would carry, and the rest counted ("A, B, C, and 2 more", or "2 groups"
+  # when none can be named).
+  def self.group_names(names)
+    shown = names.select { speakable?(it) }.first(LISTED)
+    rest = names.size - shown.size
+    return shown if rest.zero?
+
+    shown.empty? ? ["#{rest} #{"group".pluralize(rest)}"] : [*shown, "#{rest} more"]
+  end
 
   # Read the host unit's receipts: a sent alert keeps its event id, an unsent
   # one the reason the unit gave. Each receipt read is removed.
@@ -182,7 +213,7 @@ class CreatorCanaryAlert < ApplicationRecord
   end
 
   def self.body_for(action, actor)
-    who = "An admin, #{actor.name},"
+    who = (actor.name.match?(ADMIN_NAME) && speakable?(actor.name)) ? "An admin, #{actor.name}," : "An admin"
     at = say_time(action.created_at)
     case kind_of(action)
     when "hidden_post_view"

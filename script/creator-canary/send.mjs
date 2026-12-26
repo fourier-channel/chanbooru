@@ -49,8 +49,9 @@ export const HOURLY_LIMIT = 120;
 const HOUR_MS = 60 * 60_000;
 const MAX_BODY = 1000;
 
-// The pieces the texts are built from. NAME is a booru user name; TIME is
-// CreatorCanaryAlert.say_time; WHEN is login-help.js's time.
+// The pieces the texts are built from. NAME is a booru user name, which the
+// writer leaves out ("An admin opened ...") when this file would refuse it;
+// TIME is CreatorCanaryAlert.say_time; WHEN is login-help.js's time.
 const NAME = String.raw`[^\s,]{1,64}`;
 const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December";
 const TIME = String.raw`\d\d:\d\d UTC on \d{1,2} (?:${MONTHS})`;
@@ -59,24 +60,26 @@ const WHEN = String.raw`\d\d:\d\d UTC on \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|
 const CARRIED = String.raw`\d+ (?:claim on a creator tags?|original characters?|groups?|group members?|post with its own audiences?|person you let in or keep outs?|blog messages?|Tuner channels?)`;
 const whole = (source) => new RegExp(`^${source}$`, "u");
 
-const PROFILES = {
+export const PROFILES = {
   canary: {
     dmName: "Alerts about your posts and gallery",
+    writer: "the booru",
     txn: "creator-canary-",
     counted: true,
     shapes: [
-      whole(String.raw`An admin, ${NAME}, opened your post #\d+, which you hid from them, at ${TIME}\. Admins may open a hidden post; each time one does, it is logged and I tell you\.`),
-      whole(String.raw`An admin, ${NAME}, opened your gallery's editor at ${TIME}\. Nothing was changed by opening it; I'll tell you if anything is\.`),
+      whole(String.raw`An admin(?:, ${NAME},)? opened your post #\d+, which you hid from them, at ${TIME}\. Admins may open a hidden post; each time one does, it is logged and I tell you\.`),
+      whole(String.raw`An admin(?:, ${NAME},)? opened your gallery's editor at ${TIME}\. Nothing was changed by opening it; I'll tell you if anything is\.`),
       // What was changed is the booru's own phrase, which can carry a group
       // label; the rules every body passes still hold for it.
-      whole(String.raw`An admin, ${NAME}, changed your gallery at ${TIME}: they .{1,600}\.`),
+      whole(String.raw`An admin(?:, ${NAME},)? changed your gallery at ${TIME}: they .{1,600}\.`),
       whole(String.raw`This is the test you asked for at ${TIME}\. If you can read it, alerts about your posts and gallery reach you\.`),
       whole(String.raw`Before you claimed your gallery, while it was held, admins opened it (?:once|\d+ times) to set it up and made \d+ changes?\. Each is in the booru's log\.`),
-      whole(String.raw`You replaced your gallery with the one held for you; it keeps your gallery's address\. Carried over: (?:nothing else|${CARRIED}(?:(?:, | and |, and )${CARRIED})*), and the address [a-z0-9._=\/-]+\. Gone with the old page: its look and title(?:, \d+ bands? of chosen posts,)? and its view counts\.`),
+      whole(String.raw`You replaced your gallery with the one held for you; it keeps your gallery's address\. Carried over: (?:nothing else|${CARRIED}(?:(?:, | and |, and )${CARRIED})*), and (?:the address [a-z0-9._=\/-]+|its address)\. Gone with the old page: its look and title(?:, \d+ bands? of chosen posts,)? and its view counts\.`),
     ],
   },
   "login-help": {
     dmName: "Alerts about your account",
+    writer: "fourier-auth",
     txn: "login-notice-",
     counted: false,
     shapes: [
@@ -92,7 +95,7 @@ const LINK = /:\/\/|www\.|@/iu;
 const DOMAIN = /(?:^|[^\p{L}\p{N}_-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[A-Za-z]{2,}(?![\p{L}\p{N}])/u;
 
 // Why this body may not be sent, or null.
-function bodyRefusal(body, shapes) {
+export function bodyRefusal(body, shapes) {
   if (!(typeof body === "string" && body.length > 0)) return "it has no body";
   if (body.length > MAX_BODY) return `its body is longer than ${MAX_BODY} characters`;
   if (CONTROL.test(body)) return "its body holds a control character or a line break";
@@ -182,7 +185,7 @@ export async function sendSpool({ spool, state, hub, server, profile, now = Date
       : !alert.to.endsWith(`:${server}`) ? `its to is not an account on ${server}`
       : bodyRefusal(alert.body, kind.shapes);
     if (wrong) {
-      const reason = `${name} is not an alert the booru wrote: ${wrong}`;
+      const reason = `${name} is not a ${profile} alert ${kind.writer} wrote: ${wrong}`;
       log(`creator canary: ${reason}; left in place`);
       receipt({ error: reason });
       continue;

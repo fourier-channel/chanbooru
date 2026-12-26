@@ -194,7 +194,7 @@ class CreatorGallery < ApplicationRecord
         next "Your Matrix account already has a gallery, #{mine.slug}. Entering the code shows what replacing it with this one would do; confirm there to replace it."
       end
 
-      taken, words = mine ? take_place_of!(mine, user: user, keep_harmonics: keep_harmonics) : {}
+      taken, plan = mine ? take_place_of!(mine, user: user, keep_harmonics: keep_harmonics) : {}
       next taken if taken.is_a?(String)
 
       update!(matrix_id: matrix_id, user: user, held_since: nil, claim_code_digest: nil, claim_code_expires_at: nil, **taken)
@@ -202,7 +202,7 @@ class CreatorGallery < ApplicationRecord
       ModAction.log("claimed the held gallery #{held_slug} with its claim code#{replacing}: it is #{matrix_id}'s now, with its claim on #{artist_claims.approved.pluck(:tag_name).join(", ")}",
                     :creator_gallery_claim, subject: user, user: user)
       CreatorCanaryAlert.handover!(self)
-      CreatorCanaryAlert.replaced!(self, "You replaced your gallery with the one held for you; it keeps your gallery's address. #{words}") if mine
+      CreatorCanaryAlert.replaced!(self, plan) if mine
       nil
     end
   end
@@ -250,8 +250,9 @@ class CreatorGallery < ApplicationRecord
   end
 
   # The plan in words, counts only: the confirm page's summary and the
-  # creator's canary message.
-  def self.handover_words(plan)
+  # creator's canary message, which says "its address" for an address the
+  # sender would refuse (`name_address: false`).
+  def self.handover_words(plan, name_address: true)
     c = plan.carried
     carried = [
       ["claim on a creator tag", c[:claims]], ["original character", c[:characters]], ["group", c[:groups]], ["group member", c[:members]],
@@ -259,7 +260,8 @@ class CreatorGallery < ApplicationRecord
       ["Tuner channel", c[:harmonics]],
     ].reject { _2.zero? }.map { |what, n| "#{n} #{what.pluralize(n)}" }
     gone = ["its look and title", ("#{plan.replaced[:bands]} #{"band".pluralize(plan.replaced[:bands])} of chosen posts" if plan.replaced[:bands].positive?), "its view counts"].compact
-    "Carried over: #{carried.any? ? carried.to_sentence : "nothing else"}, and the address #{plan.address}. Gone with the old page: #{gone.to_sentence}."
+    address = name_address ? "the address #{plan.address}" : "its address"
+    "Carried over: #{carried.any? ? carried.to_sentence : "nothing else"}, and #{address}. Gone with the old page: #{gone.to_sentence}."
   end
 
   # How many harmonics this page may show: its owner's, perks included; the
@@ -327,7 +329,7 @@ class CreatorGallery < ApplicationRecord
       update!(default_audience: audience)
       names = CreatorAudienceGroup.replace!(self, nil, audience, group_ids)
       ModAction.log("set the default audience of creator #{handle} to #{audience}#{" (groups: #{names.join(", ")})" if names.any?}",
-                    :creator_audience_update, subject: self, user: by, canary: "set your default audience to #{CreatorGallery.audience_words(audience, names)}")
+                    :creator_audience_update, subject: self, user: by, canary: "set your default audience to #{CreatorGallery.audience_words(audience, CreatorCanaryAlert.group_names(names))}")
       names
     end
   end
@@ -362,7 +364,7 @@ class CreatorGallery < ApplicationRecord
       show_contact: old.show_contact,
       promoted_at: promoted_at || old.promoted_at,
       featured_at: featured_at || old.featured_at,
-    }, self.class.handover_words(plan)]
+    }, plan]
   end
 
   # A group another creator made in this creator's name before the booru
