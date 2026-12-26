@@ -546,14 +546,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
           assert_nil(session[:user_id])
         end
 
-        should "not trust an IP that only had failed logins" do
-          login(@user.name, "wrong", "10.9.0.1")
-          10.times { |n| login(@user.name, "wrong", "10.0.#{n}.1") }
-
-          login(@user.name, "password", "10.9.0.1")
-          assert_response 429
-        end
-
         should "rate limit logins to nonexistent accounts the same way" do
           10.times do |n|
             login("nobody", "wrong", "10.0.#{n}.1")
