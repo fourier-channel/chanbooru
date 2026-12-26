@@ -80,9 +80,19 @@ class SafeModeSinglePostDoorsTest < ActionDispatch::IntegrationTest
       assert_response :success
     end
 
-    should "answer a locked member for an explicit post linked into their room" do
+    # A link is not the post's room: the door refuses this reader the picture
+    # (hidden_outside_rooms reads safe mode), so the tags are refused too.
+    should "refuse a locked member an explicit non-Matrix post a bot linked into their room" do
       PostRoomLink.record!(@explicit, @room.room_id)
+      assert PostRoomLink.linked_for?(@explicit, @locked), "the reader is in the linked room"
       get_auth "/posts/#{@explicit.id}/tag_sources.json", @locked
+      assert_response 404
+      assert_nil response.parsed_body["withheld"], "safe mode is not the room's withholding: nothing pops"
+    end
+
+    should "answer that linked post to a member of the room out of safe mode" do
+      PostRoomLink.record!(@explicit, @room.room_id)
+      get_auth "/posts/#{@explicit.id}/tag_sources.json", create(:user)
       assert_response :success
     end
 
