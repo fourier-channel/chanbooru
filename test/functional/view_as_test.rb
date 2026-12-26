@@ -15,6 +15,19 @@ class ViewAsTest < ActionDispatch::IntegrationTest
     JSON.parse(css_select(".modulation").first["data-payload"])
   end
 
+  def tunnel_post(tags, creator: nil)
+    post = as(@tunnel) { as_the_jail { create(:post, uploader: @tunnel, tag_string: tags, rating: "g", md5: SecureRandom.hex(16)) } }
+    FourierPostCreator.create!(post: post, mxid: creator, recorded_by: @tunnel.id) if creator
+    post
+  end
+
+  # Every neighbour the post view's payload hands this viewer.
+  def candidate_ids(post, user, **params)
+    get_auth post_modulation_path(post, format: :json, **params), user
+    assert_response :success
+    response.parsed_body.fetch("candidates").keys.map(&:to_i)
+  end
+
   setup do
     @post = create(:post, rating: "g")
     FourierPostCreator.create!(post: @post, mxid: CREATOR, recorded_by: @post.uploader_id)
@@ -109,19 +122,16 @@ class ViewAsTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # Safe mode draws an Explicit post's page with the picture withheld; as a
+    # Safe mode withholds an Explicit post by every single-post door; as a
     # member stand-in, a locked account keeps its safe mode and the post is
     # not drawn at all.
     should "never see a post they could not see without it" do
       locked = create(:user, age_check_pending: true)
       nsfw = create(:post, rating: "e")
       get_auth post_modulation_path(nsfw), locked, as: :json
-      assert_response :success
-      assert_nil response.parsed_body.dig("media", "src"), "control: safe mode withholds the picture"
+      assert_response 404, "control: safe mode withholds the post"
       get_auth post_path(nsfw, preset: "modulation", view_as: "member"), locked
-      assert_response :success
-      assert_select ".modulation", 0
-      assert_select ".view-as-absent", text: /its rating is Explicit, and safe mode shows General and Sensitive posts only/
+      assert_response 404
       get_auth post_modulation_path(nsfw, view_as: "member"), locked, as: :json
       assert_response 404
     end
@@ -132,6 +142,70 @@ class ViewAsTest < ActionDispatch::IntegrationTest
       assert view_as.run { CurrentUser.safe_mode? }
       assert_nil view_as.viewer.id
       assert_operator view_as.viewer.level, :<=, User::Levels::MEMBER
+    end
+  end
+
+  # The member stand-in has no id. Every relation a creator keeps is by
+  # account id, so the stand-in must neither escape a rule that names the
+  # asker (a creator-wide block) nor match the galleries no account is
+  # linked to (user_id NULL), as their owner.
+  context "the neighbours drawn for a member stand-in" do
+    setup do
+      CreatorPrefixes.reset!
+      @tunnel = create(:builder_user, name: "tunnel")
+      @admin = create(:admin_user)
+      @asker = create(:user)
+      @before = tunnel_post("vanb")
+    end
+
+    teardown do
+      CreatorPrefixes.reset!
+    end
+
+    should "leave out every post of a creator who blocked the asker" do
+      maple = create(:user)
+      gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-va", user: maple)
+      blocked = tunnel_post("vanb", creator: "@maple:41chan.net")
+      centre = tunnel_post("vanb")
+      CreatorVisibility.forget!
+      assert_includes candidate_ids(centre, @asker, view_as: "member"), blocked.id, "control: unblocked, it is a neighbour"
+
+      CreatorUserRule.set!(gallery, @asker, rule: CreatorUserRule::BLOCK, by: maple)
+      CreatorVisibility.forget!
+      assert_not_includes candidate_ids(centre, @asker), blocked.id, "control: the asker's own view leaves it out"
+      ids = candidate_ids(centre, @asker, view_as: "member")
+      assert_includes ids, @before.id, "fixture: the neighbours were built"
+      assert_not_includes ids, blocked.id
+
+      view_as = ViewAs.for("member", viewer: @asker, request: ActionDispatch::TestRequest.create, safe_mode: false)
+      assert view_as.run { blocked.hidden_from?(CurrentUser.user) }, "every list hidden_from? guards drops it, the family strip included"
+      assert_not view_as.run { @before.hidden_from?(CurrentUser.user) }
+    end
+
+    should "leave out what a gallery no account is linked to holds, and own nothing" do
+      fern = CreatorGallery.create!(matrix_id: "@fern:41chan.net", slug: "fern-va")
+      fern.set_default_audience!("private", by: @admin)
+      private_post = tunnel_post("vanb", creator: "@fern:41chan.net")
+      CreatorGallery.create!(matrix_id: "@reed:41chan.net", slug: "reed-va")
+      gated = tunnel_post("vanb child", creator: "@reed:41chan.net")
+      held = CreatorGallery.create!(matrix_id: "@rain:41chan.net", slug: "rain-va")
+      artist = as(@admin) { create(:artist, name: "aichan_rain") }
+      ArtistClaim.create!(artist: artist, creator_gallery: held, by_review: true).tap { it.approve!(by: @admin) }
+      prefixed = tunnel_post("vanb aichan_rain")
+      centre = tunnel_post("vanb")
+      CreatorVisibility.forget!
+      withheld = [private_post.id, gated.id, prefixed.id]
+
+      assert_empty candidate_ids(centre, @asker) & withheld, "control: the asker's own view leaves them out"
+      ids = candidate_ids(centre, @asker, view_as: "member")
+      assert_includes ids, @before.id, "fixture: the neighbours were built"
+      assert_empty ids & withheld
+
+      stand_in = ViewAs.for("member", viewer: @asker, request: ActionDispatch::TestRequest.create, safe_mode: false).viewer
+      assert_empty ArtistClaim.held_by(stand_in)
+      assert_empty CreatorTagRelease.owned_names(stand_in)
+      assert_empty CreatorVisibility.widened_post_ids_for(stand_in)
+      assert_equal CreatorVisibility::HIDDEN, CreatorVisibility.decide(private_post, stand_in)
     end
   end
 

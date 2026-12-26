@@ -17,6 +17,9 @@ class CurrentUser < ActiveSupport::CurrentAttributes
   # The mode a page is drawn in when its viewer asked to see it as others do
   # (ViewAs): "member", "visitor", or nil.
   attribute :view_as
+  # The account asking for that drawing: the stand-in it is drawn for never
+  # sees a post hidden from this account (Post#hidden_from?).
+  attribute :view_as_asker
 
   alias_method :safe_mode?, :safe_mode
   delegate :id, to: :user, allow_nil: true

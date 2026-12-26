@@ -58,7 +58,7 @@ class ViewAs
 
   # Run the block as the stand-in.
   def run(&)
-    CurrentUser.set(user: viewer, safe_mode: @safe_mode, request: @request, view_as: mode, &)
+    CurrentUser.set(user: viewer, safe_mode: @safe_mode, request: @request, view_as: mode, view_as_asker: @asker, &)
   end
 
   # Why the stand-in cannot open `post`, in the banner's words; nil when it

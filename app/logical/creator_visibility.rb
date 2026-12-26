@@ -555,7 +555,9 @@ module CreatorVisibility
     (owned + grouped + named).uniq
   end
 
-  def signed_in?(viewer) = viewer.present? && !viewer.is_anonymous?
+  # An account with no id (the ?view_as=member stand-in) owns, joins and is
+  # named by nothing: user_id IS NULL is every gallery no account is linked to.
+  def signed_in?(viewer) = viewer.present? && !viewer.is_anonymous? && viewer.id.present?
 
   # Admins and the posting bots. The editors are read through the visibility
   # copy of the list, which keeps the last good one when the file breaks.

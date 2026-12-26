@@ -75,8 +75,17 @@ class ArtistClaim < ApplicationRecord
   scope :pending, -> { where(status: PENDING) }
   # Claims filed by galleries linked to this booru account.
   # A held gallery's build viewer holds that gallery's claims and no other's
-  # (CreatorGalleryBuildViewer).
-  scope :held_by, ->(user) { user.is_a?(CreatorGalleryBuildViewer) ? where(creator_gallery_id: user.gallery.id) : where(creator_gallery_id: CreatorGallery.where(user_id: user.id).select(:id)) }
+  # (CreatorGalleryBuildViewer). An account with no id (the ?view_as=member
+  # stand-in) holds none: user_id IS NULL is every gallery no account is linked to.
+  scope :held_by, lambda { |user|
+    if user.is_a?(CreatorGalleryBuildViewer)
+      where(creator_gallery_id: user.gallery.id)
+    elsif user.id.nil?
+      none
+    else
+      where(creator_gallery_id: CreatorGallery.where(user_id: user.id).select(:id))
+    end
+  }
 
   def pending? = status == PENDING
   def approved? = status == APPROVED

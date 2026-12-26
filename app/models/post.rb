@@ -2525,8 +2525,16 @@ class Post < ApplicationRecord
   # Whether this post does not exist for `user`: deleted/jailed past what they
   # may see, or hidden for any other reason -- the one question a door asks
   # about a post it is about to name.
+  #
+  # Under ?view_as (ViewAs) the page is drawn for a stand-in that never has
+  # more than the account asking, so a post hidden from the asker is hidden
+  # from the stand-in too: a creator's block names the asker's id, which the
+  # stand-in does not have.
   def hidden_from?(user = CurrentUser.user)
-    hidden_as_deleted?(user) || hidden_beyond_deletion?(user)
+    return true if hidden_as_deleted?(user) || hidden_beyond_deletion?(user)
+
+    asker = CurrentUser.view_as_asker
+    asker.present? && user.equal?(CurrentUser.user) && !asker.equal?(user) && hidden_from?(asker)
   end
 
   # Every reason this post does not exist for `user` other than deletion:
