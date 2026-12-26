@@ -299,6 +299,40 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", creator_gallery_path("gccode_beta")
     end
 
+    should "list a private page under a hidden creator tag to a viewer the page lets in" do
+      beta = CreatorGallery.create!(slug: "gccode_beta", matrix_id: "@beta:41chan.net", page_private: true)
+      CreatorUserRule.set!(beta, @member, rule: CreatorUserRule::ALLOW, by: @owner)
+
+      get_auth creator_galleries_path, @member
+
+      assert_select "a[href=?]", creator_gallery_path("gccode_beta")
+    end
+
+    should "refuse a request carrying an API key as a claim identity, on the page and on the redeem" do
+      code = issue!
+      key = create(:api_key, user: @creator)
+      reset!
+
+      by_key = { login: @creator.name, api_key: key.key }
+      identity = { "X-Fourier-Identity" => MXID }
+
+      # A key is refused on an HTML page before the gallery is asked, and
+      # the JSON page answers as an address with no gallery.
+      get creator_gallery_path(@gallery), params: by_key, headers: identity
+      assert_response 401
+      assert_select "input[name=redeem_claim_code]", 0
+
+      get creator_gallery_path(@gallery, format: :json), params: by_key, headers: identity
+      assert_response 404
+
+      # The key goes in the query string, where the session loader reads it:
+      # in the body it is no API request at all, only a signed-out one.
+      put creator_gallery_path(@gallery, format: :json, **by_key), params: { redeem_claim_code: code }, headers: identity
+      assert_response 403
+      assert_equal "Sign in with Matrix, as the account this gallery is for, and to the booru, then enter the code again.", response.parsed_body["message"]
+      assert(@gallery.reload.held?)
+    end
+
     should "answer every page as an address with no gallery does" do
       [nil, @member, @admin, @creator].each do |viewer|
         %w[gccode_alpha gccode_nobody].each do |slug|
