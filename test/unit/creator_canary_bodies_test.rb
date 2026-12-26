@@ -112,6 +112,11 @@ class CreatorCanaryBodiesTest < ActiveSupport::TestCase
                  "Admins may open a hidden post; each time one does, it is logged and I tell you.", body_for("creator_hidden_post_view", dotted))
     assert_equal("An admin, rowan, opened your gallery's editor at 22:40 UTC on 13 December. Nothing was changed by opening it; I'll tell you if anything is.",
                  body_for("creator_gallery_editor_open", @admin))
+    %W[row\u200ean row\u200fan row\u2066an row\u2069an row\u202ean row\u0007an].each do |name|
+      assert_equal("An admin changed your gallery at 22:40 UTC on 13 December: they made a group in it.",
+                   body_for("creator_group_create", build(:admin_user, name: name)), name.dump)
+    end
+    assert_equal(["maple_a", "3 more"], CreatorCanaryAlert.group_names(%W[maple_a maple\u200eb maple\u2067c maple\u0007d]))
   end
 
   should "write audience alerts the sender sends, however many groups and whatever they are called" do
