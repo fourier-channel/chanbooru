@@ -342,7 +342,7 @@ class User < ApplicationRecord
     def name_is_not_pinned
       return unless User.normalize_name(name.to_s).in?(User.pinned_names)
 
-      errors.add(:name, "is reserved for the booru accounts that run the jail panel, the posting bots and the system user. Choose another name. If you are setting up that account itself, the site owner renames an existing account onto the name")
+      errors.add(:name, "is reserved for the booru accounts that run the jail panel, the posting bots, the coding sessions' board and the system user. Choose another name. If you are setting up that account itself, the site owner renames an existing account onto the name")
     end
   end
 

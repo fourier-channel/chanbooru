@@ -124,6 +124,32 @@ class BoardAccountsTest < ActiveSupport::TestCase
       assert_empty stranger.api_keys
     end
 
+    # fourier is the one name made linked to a Matrix account; a stranger's
+    # account of that name is still not hers until it holds the board key.
+    should "refuse a stranger's account named fourier, writing nothing" do
+      stranger = create(:user, name: "fourier")
+
+      assert_no_difference(["User.count", "ApiKey.count"]) do
+        error = assert_raises(BoardAccounts::Refused) { apply }
+        assert_match(/fourier \(##{stranger.id}\)/, error.message)
+      end
+      assert_empty stranger.api_keys
+      assert_nil stranger.reload.matrix_id
+    end
+
+    # Only a key named KEY_NAME shows apply! made the account; a stranger's
+    # own key under any other name proves nothing.
+    should "refuse a stranger's account that holds a key under another name, writing nothing" do
+      stranger = create(:user, name: "domain-agent")
+      own = create(:api_key, user: stranger, name: "uploads", request: nil)
+
+      assert_no_difference(["User.count", "ApiKey.count"]) do
+        error = assert_raises(BoardAccounts::Refused) { apply }
+        assert_match(/domain-agent \(##{stranger.id}\)/, error.message)
+      end
+      assert_equal [own.id], stranger.api_keys.reload.map(&:id)
+    end
+
     should "reuse tunnel's own account, as it does sample's" do
       tunnel = create(:user, name: "tunnel", level: User::Levels::CONTRIBUTOR)
 
@@ -137,11 +163,12 @@ class BoardAccountsTest < ActiveSupport::TestCase
 
       signup = User.new(name: "domain-agent", password: "password", password_confirmation: "password")
       assert_not signup.valid?(:signup)
-      assert_match(/reserved/, signup.errors[:name].join)
+      assert_match(/reserved .*the coding sessions' board/, signup.errors[:name].join)
 
       member = create(:member_user)
       rename = UserNameChangeRequest.new(user: member, updater: member, original_name: member.name, desired_name: "domain-agent")
       assert_not rename.valid?
+      assert_match(/a board account/, rename.errors[:base].join)
     end
 
     should "write nothing when one account is refused" do

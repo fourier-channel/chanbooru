@@ -57,7 +57,7 @@ class UserNameChangeRequest < ApplicationRecord
     taken = [user&.name, original_name, desired_name].compact.map { |name| User.normalize_name(name) }.find { |name| name.in?(pinned) }
     return if taken.nil?
 
-    errors.add(:base, "#{taken} is one of the booru's own account names (the jail panel, a posting bot or the system user): only the site owner renames that account or gives its name to another. Ask the site owner")
+    errors.add(:base, "#{taken} is one of the booru's own account names (the jail panel, a posting bot, a board account or the system user): only the site owner renames that account or gives its name to another. Ask the site owner")
   end
 
   def not_limited
