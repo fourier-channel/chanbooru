@@ -535,24 +535,15 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
           assert_response 429
         end
 
-        context "from an IP the user has logged in from before" do
-          setup do
-            login(@user.name, "password", "10.9.0.1")
-            10.times { |n| login(@user.name, "wrong", "10.0.#{n}.1") }
-          end
+        # Every address the booru sees is a shared proxy edge, so an address
+        # the user logged in from before says nothing about who is asking.
+        should "count attempts from an IP the user has logged in from before" do
+          login(@user.name, "password", "10.9.0.1")
+          10.times { |n| login(@user.name, "wrong", "10.0.#{n}.1") }
 
-          should "not be blocked by attempts from other IPs" do
-            login(@user.name, "password", "10.9.0.1")
-            assert_redirected_to root_path
-            assert_equal(@user.id, session[:user_id])
-          end
-
-          should "be blocked if the IP is a proxy" do
-            Danbooru::IpAddress.any_instance.stubs(:is_proxy?).returns(true)
-
-            login(@user.name, "password", "10.9.0.1")
-            assert_response 429
-          end
+          login(@user.name, "password", "10.9.0.1")
+          assert_response 429
+          assert_nil(session[:user_id])
         end
 
         should "not trust an IP that only had failed logins" do
