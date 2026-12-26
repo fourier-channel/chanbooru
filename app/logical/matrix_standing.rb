@@ -14,7 +14,9 @@
 # The door, per request (SessionLoader): a stored locked, deactivated or gone
 # refuses however old it is -- a cookie login is ended, an API key gets a 403
 # with REFUSED's line for the state and its row is left as it is, so a later
-# good lets it in again. good, never-known and no answer yet let in. Admins
+# good lets it in again. A cookie login whose request carries the account's
+# own verified identity stays: fourier-auth vouched for it just now, a newer
+# answer than the stored one. good, never-known and no answer yet let in. Admins
 # follow the same rule. Two consequences are accepted:
 #   1. The first request after a lock still passes: the door decides on the
 #      stored answer, and only then asks fourier-auth again.
@@ -49,11 +51,13 @@ module MatrixStanding
     REFUSED[user.matrix_standing]
   end
 
-  # Enqueue one ask unless one was made in the last ASK_EVERY. The claim is a
+  # Enqueue one ask unless one was made in the last ASK_EVERY. The loaded row
+  # is read first, so a request that is not due sends no UPDATE. The claim is a
   # single UPDATE, so two requests at once enqueue one job; GoodJob's
   # concurrency key on the job is the backstop.
   def ask_soon(user)
     return unless in_scope?(user)
+    return if user.matrix_standing_asked_at&.after?(ASK_EVERY.ago)
 
     claimed = User.where(id: user.id).where("matrix_standing_asked_at IS NULL OR matrix_standing_asked_at < ?", ASK_EVERY.ago)
                   .update_all(matrix_standing_asked_at: Time.zone.now) == 1 # rubocop:disable Rails/SkipsModelValidations -- the claim alone, in one statement

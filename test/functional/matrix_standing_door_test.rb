@@ -90,6 +90,51 @@ class MatrixStandingDoorTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # A lock MAS has just lifted: fourier-auth lets the member in at once, while
+  # the stored answer can still say locked for up to ASK_EVERY. The verified
+  # identity on the request is the newer answer, so the cookie login stays.
+  context "a stored lock, and fourier-auth vouching for the account on the same request" do
+    setup do
+      @user.update_columns(matrix_standing: "locked", matrix_standing_asked_at: 6.minutes.ago) # rubocop:disable Rails/SkipsModelValidations
+      login_as(@user)
+      @login = @user.login_sessions.active.last
+    end
+
+    should "keep the cookie login signed in on the same login session, make none, and ask as usual" do
+      assert_no_difference(-> { @user.login_sessions.count }) do
+        assert_enqueued_with(job: MatrixStandingJob, args: [@user.id]) do
+          get profile_path, headers: { "X-Fourier-Identity" => @user.matrix_id }
+        end
+      end
+
+      assert_response(200)
+      assert_equal(@user.id, session[:user_id])
+      assert_equal(@login.login_id, session[:login_id])
+      assert_not(@login.reload.revoked?)
+    end
+
+    should "refuse the cookie login without the identity" do
+      get profile_path
+
+      assert_redirected_to(login_path(url: profile_path))
+      assert_nil(session[:user_id])
+      assert(@login.reload.revoked?)
+    end
+
+    should "refuse the cookie login with someone else's identity" do
+      get profile_path, headers: { "X-Fourier-Identity" => "@someoneelse:41chan.net" }
+
+      assert_not_equal(@user.id, session[:user_id])
+      assert(@login.reload.revoked?)
+    end
+
+    should "still refuse the API key, which never stands for the identity" do
+      get profile_path(login: @user.name, api_key: @key.key), as: :json, headers: { "X-Fourier-Identity" => @user.matrix_id }
+
+      assert_response(403)
+    end
+  end
+
   context "a lock stored while a request of the same user is running" do
     should "let that request finish and refuse the next one, by cookie" do
       LoginHelp.any_instance.stubs(:standing).returns(answer("locked"))

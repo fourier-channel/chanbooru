@@ -299,9 +299,14 @@ class SessionLoader
       request.reset_session
     elsif user.is_deleted?
       logout(user)
-    elsif matrix_standing_refusal(user)
+    elsif matrix_standing_refusal(user) && FourierIdentity.current(request)&.downcase != user.matrix_id.downcase
       # The Matrix account is locked, deactivated or gone: this booru login
-      # ends as a revoked one, and the request goes on signed out.
+      # ends as a revoked one, and the request goes on signed out. Unless the
+      # request carries the account's own verified identity: fourier-auth has
+      # just vouched for it (a lock MAS lifted inside ASK_EVERY), a newer
+      # answer than the stored one, so the login stays while the job asks.
+      # No identity, or another one, is refused. An API key never stands for
+      # the identity, so the key door (authenticate_api_key) does not look.
       login_session.revoke!
       request.reset_session
     else

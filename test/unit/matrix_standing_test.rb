@@ -57,13 +57,24 @@ class MatrixStandingTest < ActiveSupport::TestCase
 
   context "asking soon" do
     should "enqueue one job for two requests in the same second, and another once the answer is 5 minutes old" do
+      # Both rows were loaded before either request claimed the ask, so both
+      # say it is due: the claim alone keeps it to one job.
+      other_request = User.find(@user.id)
       assert_enqueued_jobs(1, only: MatrixStandingJob) do
         MatrixStanding.ask_soon(@user)
-        MatrixStanding.ask_soon(User.find(@user.id))
+        MatrixStanding.ask_soon(other_request)
       end
 
       travel(MatrixStanding::ASK_EVERY + 1.second) do
         assert_enqueued_with(job: MatrixStandingJob, args: [@user.id]) { MatrixStanding.ask_soon(@user) }
+      end
+    end
+
+    should "send no UPDATE when the loaded row says the last ask is under 5 minutes old" do
+      @user.update_columns(matrix_standing_asked_at: 1.minute.ago) # rubocop:disable Rails/SkipsModelValidations
+
+      assert_no_queries_match(/UPDATE/i) do
+        assert_no_enqueued_jobs(only: MatrixStandingJob) { MatrixStanding.ask_soon(@user) }
       end
     end
   end
