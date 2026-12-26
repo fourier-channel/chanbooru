@@ -40,9 +40,21 @@ class HealthControllerTest < ActionDispatch::IntegrationTest
         assert_response 503
       end
 
-      should "return 503 if Redis refuses the booru" do
+      # The errors the client really raises, as a password-protected Redis
+      # answered them: no password sent is a CommandError, a wrong one a
+      # CannotConnectError.
+      should "return 503 if Redis asks for a password the booru did not send" do
         pool = Object.new
-        def pool.with = raise(RedisConnection::Refused, "Redis refused the booru (WRONGPASS)")
+        def pool.with = raise(Redis::CommandError, "NOAUTH Authentication required.")
+        Rails.cache.stubs(:redis).returns(pool)
+        get "/up/redis"
+
+        assert_response 503
+      end
+
+      should "return 503 if Redis refuses the booru's password" do
+        pool = Object.new
+        def pool.with = raise(Redis::CannotConnectError, "WRONGPASS invalid username-password pair or user is disabled.")
         Rails.cache.stubs(:redis).returns(pool)
         get "/up/redis"
 

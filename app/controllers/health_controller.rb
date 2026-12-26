@@ -32,10 +32,12 @@ class HealthController < ApplicationController
   # 503, as one with no cache configured does, instead of an error page. The
   # booru keeps serving while Redis is unreachable (every cache read a miss),
   # so this door, read by coherence's chanbooru-redis lamp, is where it shows.
+  # It calls the raw client, so it sees the client's own errors: a wrong
+  # password is a CannotConnectError, no password sent a CommandError (NOAUTH).
   def redis
     status = ServerStatus.new.redis_up? ? 204 : 503
     head status
-  rescue Redis::BaseConnectionError, RedisConnection::Refused => e
+  rescue Redis::BaseError => e
     Rails.logger.warn("/up/redis: #{e.class}: #{e.message}")
     head 503
   end
