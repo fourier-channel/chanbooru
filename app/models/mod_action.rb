@@ -49,6 +49,8 @@ class ModAction < ApplicationRecord
     user_restricted_posts_clear
     user_age_check_lift
     user_age_check_lock
+    user_matrix_standing_refused
+    user_matrix_standing_restored
     creator_gallery_build_as
     creator_gallery_gift
     creator_gallery_claim
@@ -255,6 +257,8 @@ class ModAction < ApplicationRecord
     # other category logs: its page fields, the editor's layout, a band's
     # posts, a blog message (CreatorGalleriesController; #1785).
     creator_gallery_change: 1138,
+    user_matrix_standing_refused: 1139,
+    user_matrix_standing_restored: 1140,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

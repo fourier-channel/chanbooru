@@ -1216,6 +1216,14 @@ module Danbooru
       "http://fourier-auth:8010"
     end
 
+    # fourier-auth's internal Login Help door on the booru's Docker network:
+    # LoginHelp POSTs <this>/login, every op (aids, issue, standing), with the
+    # shared secret in X-Fourier-Login-Help. It answers only calls that carry
+    # that header.
+    def fourier_auth_login_help_url
+      "http://fourier-auth:8012"
+    end
+
     # LOGIN HELP (LoginHelp, LoginHelpRequest): the secret the booru sends
     # fourier-auth in X-Fourier-Login-Help, the same value as fourier-auth's
     # LOGIN_HELP_SECRET (declared in fourier-secrets). A secret: set

@@ -2,8 +2,9 @@
 
 require "test_helper"
 
-# LoginHelp: the booru's two calls to fourier-auth for Login Help (contract,
-# board #535): aids when staff open a request, issue when an admin approves.
+# LoginHelp: the booru's calls to fourier-auth for Login Help (contract,
+# board #535): aids when staff open a request, issue when an admin approves,
+# standing when MatrixStanding asks whether a linked Matrix account still works.
 class LoginHelpTest < ActiveSupport::TestCase
   BASE = "http://fourier-auth:8010"
   SECRET = "test-login-help-secret"
@@ -52,6 +53,38 @@ class LoginHelpTest < ActiveSupport::TestCase
 
       assert_includes(error.message, said, "status #{status}")
     end
+  end
+
+  should "ask for an account's standing with a 3 second timeout, and hand back what fourier-auth answered" do
+    @http.expects(:timeout).with(LoginHelp::STANDING_TIMEOUT).returns(@http)
+    @http.answer({ standing: "good", confirmed_at: "2026-12-06T21:55:00Z", age_s: 300, source: "mas" })
+    standing = @help.standing("walkprobe")
+
+    assert_equal(3, LoginHelp::STANDING_TIMEOUT)
+    assert_equal(["good", Time.zone.parse("2026-12-06T21:55:00Z"), "mas"], [standing.standing, standing.confirmed_at, standing.source])
+    call = @http.calls.sole
+    assert_equal([:post, "#{BASE}/login", { op: "standing", username: "walkprobe" }], [call[:method], call[:url], call[:options][:json]])
+    assert_equal(SECRET, call[:headers]["X-Fourier-Login-Help"])
+  end
+
+  should "hand back an unknown standing with no time or source" do
+    @http.answer({ standing: "unknown", confirmed_at: nil, age_s: nil, source: nil })
+    standing = @help.standing("walkprobe")
+
+    assert_equal(["unknown", nil, nil], [standing.standing, standing.confirmed_at, standing.source])
+  end
+
+  should "refuse a standing answer without the standing key" do
+    @http.answer({ state: "good" })
+
+    assert_match(/without a standing/, assert_raises(LoginHelp::Failure) { @help.standing("walkprobe") }.message)
+  end
+
+  should "ask fourier-auth's internal Login Help door by default" do
+    @http.answer({ standing: "good", confirmed_at: nil, age_s: nil, source: "mas" })
+    LoginHelp.new(secret: SECRET, http: @http).standing("walkprobe")
+
+    assert_equal("http://fourier-auth:8012/login", @http.calls.sole[:url])
   end
 
   should "say fourier-auth did not answer when the connection fails" do

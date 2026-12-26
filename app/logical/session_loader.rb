@@ -268,6 +268,13 @@ class SessionLoader
   def authenticate_api_key(name, key)
     user, api_key = User.find_by_name(name)&.authenticate_api_key(key)
     raise AuthenticationFailure, "Invalid API key" if user.blank?
+
+    # A Matrix account that is locked, deactivated or gone: the key is refused
+    # with the state's line and its row is left untouched (no use counted), so
+    # a later good answer lets the same key in again (MatrixStanding).
+    refusal = matrix_standing_refusal(user)
+    raise User::PrivilegeError, refusal if refusal
+
     update_api_key(api_key)
     raise User::PrivilegeError if !api_key.has_permission?(request.remote_ip, request.params[:controller], request.params[:action])
     CurrentUser.user = user
@@ -292,6 +299,11 @@ class SessionLoader
       request.reset_session
     elsif user.is_deleted?
       logout(user)
+    elsif matrix_standing_refusal(user)
+      # The Matrix account is locked, deactivated or gone: this booru login
+      # ends as a revoked one, and the request goes on signed out.
+      login_session.revoke!
+      request.reset_session
     else
       CurrentUser.user = user
       login_session.update!(last_seen_at: Time.zone.now) if !login_session.last_seen_at&.after?(1.hour.ago)
@@ -354,6 +366,21 @@ class SessionLoader
     return if CurrentUser.is_anonymous?
     return if CurrentUser.user.last_ip_addr == @request.remote_ip
     CurrentUser.user.update_attribute(:last_ip_addr, @request.remote_ip)
+  end
+
+  # The door MatrixStanding keeps, for an account linked to a Matrix account
+  # on this homeserver: decide on the STORED answer (a refusing state refuses
+  # however old it is), then ask fourier-auth again in a job if the answer is
+  # due. Never asked inline. Admins follow the same rule. Accepted: the first
+  # request after a lock still passes (the stored answer was good), and a
+  # lock is acted on only when the account comes back.
+  # @return [String, nil] the refusal's line, or nil to let the user in
+  def matrix_standing_refusal(user)
+    return unless MatrixStanding.in_scope?(user)
+
+    refusal = MatrixStanding.refusal(user)
+    MatrixStanding.ask_soon(user)
+    refusal
   end
 
   def update_api_key(api_key)
