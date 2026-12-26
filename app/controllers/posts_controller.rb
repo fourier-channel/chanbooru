@@ -124,7 +124,15 @@ class PostsController < ApplicationController
 
     if @post.errors.none?
       notice = @post.warnings.full_messages.join(".\n \n") if @post.warnings.any?
-      respond_with(@post, notice: notice)
+      # Fork: the post page answers not found to this uploader when safe mode
+      # hides the post (#show), so an HTML upload goes back to the upload page
+      # and says where it went. JSON callers get the post as before.
+      if request.format.html? && @post.safeblocked?
+        hidden = "Uploaded as post ##{@post.id}. Safe mode hides it from you because it is rated #{@post.pretty_rating}."
+        redirect_to new_upload_path, notice: [hidden, notice].compact.join("\n \n")
+      else
+        respond_with(@post, notice: notice)
+      end
     elsif @post.errors.of_kind?(:md5, :taken)
       @original_post = Post.find_by!(md5: @post.md5)
       # Fork: a post this uploader may not see is neither changed nor named

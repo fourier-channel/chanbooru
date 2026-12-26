@@ -943,6 +943,44 @@ class PostsControllerTest < ActionDispatch::IntegrationTest
         assert_equal("test", @post.tag_string)
       end
 
+      # The post page answers not found to a viewer in safe mode for a post
+      # rated q or e, so an HTML upload of one goes back to the upload page
+      # and says where the post went. The JSON answer is unchanged.
+      context "by a member in safe mode" do
+        should "send a Questionable upload back to the upload page with a notice" do
+          assert_difference("Post.count", 1) do
+            @post = create_post!(user: create(:user, enable_safe_mode: true), rating: "q")
+          end
+
+          assert_redirected_to new_upload_path
+          assert(flash[:notice].start_with?("Uploaded as post ##{@post.id}. Safe mode hides it from you because it is rated Questionable.\n"), flash[:notice])
+        end
+
+        should "name the Explicit rating for an account locked by the age check" do
+          @post = create_post!(user: create(:user, age_check_pending: true), rating: "e")
+
+          assert_redirected_to new_upload_path
+          assert(flash[:notice].start_with?("Uploaded as post ##{@post.id}. Safe mode hides it from you because it is rated Explicit.\n"), flash[:notice])
+        end
+
+        should "go to the post as before for a rating safe mode shows" do
+          @post = create_post!(user: create(:user, enable_safe_mode: true), rating: "s")
+
+          assert_redirected_to @post
+          assert_no_match(/Safe mode/, flash[:notice])
+        end
+
+        should "answer a JSON upload with the post as before" do
+          user = create(:user, enable_safe_mode: true)
+          upload = build(:upload, uploader: user, media_asset_count: 1, status: "completed")
+          asset = create(:upload_media_asset, upload: upload, media_asset: build(:media_asset))
+          post_auth posts_path(format: :json), user, params: { upload_media_asset_id: asset.id, post: { rating: "e", source: asset.canonical_url, tag_string: "tagme" }}
+
+          assert_response 201
+          assert_equal(Post.last.id, response.parsed_body["id"])
+        end
+      end
+
       should "keep the original date a sender gives, as exact" do
         @post = create_post!(source_created_at: "2019-03-04T05:06:07Z")
 
