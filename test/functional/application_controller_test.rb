@@ -27,16 +27,16 @@ class ApplicationControllerTest < ActionDispatch::IntegrationTest
       assert_equal("Request body not allowed for GET request", response.parsed_body["message"])
     end
 
-    # fourier: upstream posts this to root_path, which upstream routes to the
-    # post listing. This fork's root is the landing page (landing#show), which
-    # answers HTML only, so a JSON request to it is 406 whatever the method
-    # override does. What the test guards -- X-Http-Method-Override turning a
-    # POST into a GET -- is checked against the post listing it meant, signed
-    # in, since listings are members-only here (2026-10-10).
-    should "return 200 OK for a POST request overridden to be a GET request" do
+    # fourier: upstream turns a POST overridden to GET into a GET, and its
+    # tests here expected the post listing. This fork does not honour a
+    # GET or HEAD override (WriteMethodOverride in config/application.rb;
+    # test/functional/method_override_test.rb): the request stays a POST and
+    # reaches posts#create, whose 404 is the upload it was not given. The
+    # listing would answer 200.
+    should "keep a POST with X-Http-Method-Override: GET a POST" do
       post_auth posts_path, create(:user), headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "X-Http-Method-Override": "GET" }, env: { RAW_POST_DATA: "tags=touhou" }
 
-      assert_response 200
+      assert_response 404
     end
 
     should "return 422 for an oversized param on a GET request" do
@@ -46,11 +46,13 @@ class ApplicationControllerTest < ActionDispatch::IntegrationTest
       assert_equal("ApplicationController::ParamTooLongError", response.parsed_body["error"])
     end
 
-    should "return 422 for an oversized param on a POST request overridden to GET" do
+    # fourier: the GET parameter limit applies to real GETs only; a POST with
+    # _method=GET stays a POST (see above), so it reaches posts#create.
+    should "not apply the GET parameter limit to a POST with _method=GET" do
       post posts_path(format: :json), params: { _method: "GET", foo: "a" * (ApplicationController::MAX_GET_PARAMETER_LENGTH + 1) }
 
-      assert_response 422
-      assert_equal("ApplicationController::ParamTooLongError", response.parsed_body["error"])
+      assert_response 404
+      assert_not_equal("ApplicationController::ParamTooLongError", response.parsed_body["error"])
     end
 
     should "not restrict parameter size for normal POST requests" do
@@ -613,8 +615,11 @@ class ApplicationControllerTest < ActionDispatch::IntegrationTest
         assert_equal("ParameterBuilder::Error", response.parsed_body["error"])
       end
 
-      should "return a param length error for field lists that are too long using a POST request with _method=GET" do
-        post posts_path(format: :json), params: { _method: "GET", limit: 1, only: "id," * ParameterBuilder::MAX_LENGTH }, as: :url_encoded
+      # fourier: upstream sent this as a POST with _method=GET, which this
+      # fork keeps a POST (WriteMethodOverride); the field list it checks is
+      # short enough for a GET.
+      should "return a param length error for field lists of MAX_LENGTH fields" do
+        get posts_path(limit: 1, only: "id," * ParameterBuilder::MAX_LENGTH), as: :json
 
         assert_response 422
         assert_equal("ParameterBuilder::Error", response.parsed_body["error"])
@@ -641,11 +646,13 @@ class ApplicationControllerTest < ActionDispatch::IntegrationTest
         assert_equal("ParameterBuilder::Error", response.parsed_body["error"])
       end
 
-      should "support POST requests overridden to GET" do
+      # fourier: upstream answers this with the listing. This fork keeps a
+      # POST with _method=GET a POST (WriteMethodOverride), so it reaches
+      # posts#create, whose 404 is the upload it was not given.
+      should "not answer a POST with _method=GET with the listing" do
         post posts_path(format: :json), params: { _method: "GET", limit: 1, only: "id,rating,score" }, as: :url_encoded
 
-        assert_response :success
-        assert_equal(%w[id rating score].sort, response.parsed_body.sole.keys.sort)
+        assert_response 404
       end
 
       should "support nested fields" do
