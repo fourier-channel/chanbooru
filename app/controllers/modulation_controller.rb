@@ -64,14 +64,18 @@ class ModulationController < ApplicationController
   end
 
   # The creator lamps' re-read: which of the named artist tags are active
-  # now (CreatorActivity). Open to signed-out callers -- it discloses only
-  # that a post which exists FOR THE CALLER was created recently, which
-  # /posts already shows them (CreatorActivity counts nothing hidden from
-  # them, 2026-10-08) -- and bounded: a hundred names a call, one range scan
-  # however many are asked.
+  # now (CreatorActivity). It counts only posts that exist for the caller
+  # (nothing hidden from them, nothing safe mode withholds) and answers only
+  # for artist tags. A signed-out caller is answered only for the creators the
+  # front page features (MembersOnly.anonymous_featured_tags): the hero band
+  # is the only page that draws lamps for them, and a lamp on any other name
+  # would tell a visitor when a creator the operator did not choose to show
+  # them last posted. Bounded: a hundred names a call, one range scan however
+  # many are asked.
   def creator_activity
     skip_authorization
     names = params[:tags].to_s.split(",").map(&:strip).reject(&:blank?).first(CreatorActivity::MAX_NAMES)
+    names &= MembersOnly.anonymous_featured_tags.to_a if MembersOnly.signed_out?(CurrentUser.user, request)
     render json: { active: CreatorActivity.active(names, viewer: CurrentUser.user), window: Danbooru.config.creator_active_window.to_i }, status: :ok
   end
 

@@ -23,11 +23,17 @@
 # something private, and the poll confirmed tag names that exist only on
 # hidden posts, which autocomplete and the tag index withhold.
 #
+# ARTIST TAGS ONLY, AND SAFE MODE (2026-12-26). A lamp sits on an artist pill,
+# so only a name in the artist category is answered: before this any tag name
+# was, which made the poll an oracle for "is this tag on a post made in the
+# last few minutes". A viewer in safe mode (signed out, locked, or by choice)
+# is not shown Questionable or Explicit posts, so those light no lamp for them.
+#
 # Cost: one indexed range scan on posts.created_at (the window is minutes, so
 # tens to a few hundred rows), one query for which of those are hidden from
 # the viewer, and one lookup of their uploaders. No per-tag search, no
 # tag_match, so a page with three artist tags costs the same as a page with
-# one.
+# one; plus one lookup of which asked names are artist tags.
 module CreatorActivity
   TUNNEL_PREFIX = "41chan_"
   # How many names one ask may carry. The cost above does not grow with the
@@ -42,16 +48,21 @@ module CreatorActivity
 
   # @param names [Array<String>] artist tag names
   # @param viewer [User] whose lamps these are: only posts that exist for them count
+  # @param safe_mode [Boolean] leave out Questionable and Explicit posts
   # @return [Array<String>] the subset that is active now, in the order given
-  def self.active(names, viewer:)
+  def self.active(names, viewer:, safe_mode: CurrentUser.safe_mode?)
     names = Array(names).map(&:to_s).reject(&:blank?).uniq
     return [] if names.empty?
 
-    rows = Post.where("posts.created_at > ?", window.ago).pluck(:id, :tag_string, :uploader_id)
+    posts = Post.where("posts.created_at > ?", window.ago)
+    posts = posts.where(rating: Post::RATING_ALIASES[:sfw]) if safe_mode
+    rows = posts.pluck(:id, :tag_string, :uploader_id)
     hidden = Post.hidden_ids_among(rows.map(&:first), viewer)
     recent = rows.reject { |id, _, _| hidden.include?(id) }.map { |_, tag_string, uploader_id| [tag_string, uploader_id] }
     return [] if recent.empty?
 
+    artists = Tag.where(name: names, category: Tag.categories.artist).pluck(:name).to_set
+    names = names.select { |name| artists.include?(name) }
     tagged = recent.flat_map { |tag_string, _| tag_string.to_s.split }.to_set
     uploaders = User.where(id: recent.map(&:last).uniq).pluck(:name).map(&:downcase).to_set
 

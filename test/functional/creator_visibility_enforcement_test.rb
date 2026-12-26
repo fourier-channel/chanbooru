@@ -818,6 +818,7 @@ class CreatorVisibilityEnforcementTest < ActionDispatch::IntegrationTest
     # post lit its creator's lamp for everyone and the poll confirmed tag
     # names that exist only on hidden posts.
     should "light a creator's lamp only for a post that exists for the viewer" do
+      %w[cvlamp_secret cvlamp_shown].each { |name| create(:artist_tag, name: name) }
       secret = maple_post("cvlamp_secret")
       CreatorPostAudience.set!(secret, gallery: @gallery, audience: "private", by: @maple)
       CreatorUserRule.set!(@gallery, @named, rule: "allow", by: @maple, post: secret)
