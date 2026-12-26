@@ -141,6 +141,23 @@ class ActiveSupport::TestCase
   end
 end
 
+# Rails sends `get path, params:, as: :json` as a POST carrying
+# X-Http-Method-Override: GET, for any params given, `{}` included. The app
+# ignores that header (a POST stays a POST), so such a request would reach the
+# create action instead. Send it as the GET it is written as, its params in
+# the query string.
+module JsonGetIsSentAsGet
+  def process(method, path, **options)
+    params = options[:params]
+    if method == :get && options[:as] == :json && params
+      path = "#{path}#{path.to_s.include?("?") ? "&" : "?"}#{params.to_query}" if params.present?
+      options = options.merge(params: nil)
+    end
+    super
+  end
+end
+ActionDispatch::Integration::Session.prepend(JsonGetIsSentAsGet)
+
 class ActionDispatch::IntegrationTest
   extend ControllerHelper
 
