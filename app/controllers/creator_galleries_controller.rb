@@ -107,9 +107,17 @@ class CreatorGalleriesController < ApplicationController
 
   # A list, so at most the viewer's page (User#listing_per_page_limit;
   # ACCOUNT_LIMITS.md 2.4): 60 for a full account, one page below.
+  #
+  # A held gallery is listed to the Owner alone (load_gallery). A private
+  # page this viewer is not let in to, whose address is a creator tag hidden
+  # from them (CreatorPrefixes.hidden_for?), is left out: its address alone
+  # would name the tag.
   def index
     skip_authorization
-    @galleries = CreatorGallery.order(updated_at: :desc).limit([60, CurrentUser.user.listing_per_page_limit].min)
+    viewer = CurrentUser.user
+    galleries = CreatorGallery.order(updated_at: :desc).limit([60, viewer.listing_per_page_limit].min)
+    galleries = galleries.where(held_since: nil) unless viewer.is_owner?
+    @galleries = galleries.reject { |g| !g.page_open_to?(viewer, request) && CreatorPrefixes.hidden_for?(g.slug, viewer) }
   end
 
   # The visitor's own standing with this creator's groups, and nothing else:
@@ -656,12 +664,8 @@ class CreatorGalleriesController < ApplicationController
   # booru's own session, never an API key) and to the booru, unbanned -- the
   # two sessions linking an account needs. The gallery takes that identity.
   def redeem_claim_code
-    verified = api_request? ? nil : FourierIdentity.current(request)
+    verified = claim_identity!
     user = CurrentUser.user
-    if verified.blank? || user.is_anonymous? || user.is_banned?
-      raise User::PrivilegeError, "Sign in with Matrix, as the account this gallery is for, and to the booru, then enter the code again."
-    end
-
     code = params[:redeem_claim_code].to_s
     mine = CreatorGallery.where.not(id: @gallery.id).find_by(matrix_id: verified)
     return render_replace_confirm(mine, code, user) if mine && !params[:confirm_replace] && @gallery.claim_code_live?(code)
@@ -996,8 +1000,45 @@ class CreatorGalleriesController < ApplicationController
     raise Refused, "Write the date as YYYY-MM-DD, or leave it empty for no end."
   end
 
+  # A held gallery is the Owner's alone until its creator claims it. To anyone
+  # else it is not there: every action answers exactly as an address with no
+  # gallery does, so its page cannot be found by guessing addresses. The one
+  # way in is a claim code, entered at the gallery's address; at an address
+  # with no gallery a code is refused as a wrong one, after the same sign-in
+  # check. A visitor signed in with Matrix finds the code box on the page an
+  # address with no gallery answers, held or not.
   def load_gallery
-    @gallery = CreatorGallery.find_by!(slug: params.expect(:slug))
+    slug = params.expect(:slug)
+    @gallery = CreatorGallery.find_by(slug: slug)
+    return if @gallery && (!@gallery.held? || CurrentUser.user.is_owner? || claim_redemption?)
+
+    if claim_redemption?
+      claim_identity!
+      skip_authorization
+      redirect_to creator_gallery_path(slug), notice: CreatorGallery::CLAIM_CODE_REFUSED
+    elsif action_name == "show" && request.format.html? && claim_identity.present?
+      skip_authorization
+      @slug = slug
+      render :unclaimed, status: 404
+    else
+      raise ActiveRecord::RecordNotFound
+    end
+  end
+
+  # The verified Matrix identity a claim code is entered under: from the
+  # booru's own session, never an API key (see the header).
+  def claim_identity = (FourierIdentity.current(request) unless api_request?)
+
+  # Redeeming a code needs both sessions linking an account needs: Matrix and
+  # the booru, unbanned.
+  def claim_identity!
+    verified = claim_identity
+    user = CurrentUser.user
+    if verified.blank? || user.is_anonymous? || user.is_banned?
+      raise User::PrivilegeError, "Sign in with Matrix, as the account this gallery is for, and to the booru, then enter the code again."
+    end
+
+    verified
   end
 
   # The write gate: the request's VERIFIED Matrix identity must match this page's

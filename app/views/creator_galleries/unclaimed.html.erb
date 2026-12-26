@@ -1,0 +1,10 @@
+<%# The 404 an address with no gallery answers to a visitor signed in with
+    Matrix, held gallery or none (CreatorGalleriesController#load_gallery). %>
+<% content_for(:content) do %>
+  <section class="modcreator-unclaimed">
+    <h1>Not found</h1>
+    <p>That record was not found.</p>
+  </section>
+  <%= render "creator_galleries/claim", slug: @slug %>
+<% end %>
+<% content_for(:html_header) do %><% page_title "Not found" %><% end %>

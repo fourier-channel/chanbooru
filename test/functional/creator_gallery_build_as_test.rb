@@ -146,12 +146,12 @@ class CreatorGalleryBuildAsTest < ActionDispatch::IntegrationTest
       assert_empty(@gallery.creator_gallery_posts)
     end
 
-    should "be the Owner's alone" do
+    should "be the Owner's alone, answering an admin as an address with no gallery does" do
       get_auth edit_creator_gallery_path(@gallery), @admin
-      assert_response 403
+      assert_response 404
 
       post_auth creator_gallery_add_post_path(@gallery), @admin, params: { post_id: @own_g.id, band: "hero", format: :json }
-      assert_response 403
+      assert_response 404
       assert_empty(@gallery.creator_gallery_posts)
     end
 

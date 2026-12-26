@@ -45,6 +45,14 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
     put_auth creator_gallery_path(@gallery), user, params: { redeem_claim_code: code, **extra }, headers: headers
   end
 
+  # A nil viewer is a signed-out visitor: the setup signed the Owner in.
+  def visit_as(viewer, path)
+    return get_auth(path, viewer) if viewer
+
+    reset!
+    get(path)
+  end
+
   def harmonic(gallery, name)
     gallery.creator_gallery_harmonics.create!(site: "civitai", url: "https://civitai.com/user/#{name}", title: name, places: CreatorGalleryHarmonic::CONFIG["presets"].first.last)
   end
@@ -87,7 +95,7 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
 
     should "be the Owner's alone" do
       assert_nil(issue!(@admin))
-      assert_response 403
+      assert_response 404
       assert_nil(@gallery.reload.claim_code_digest)
     end
 
@@ -255,19 +263,101 @@ class CreatorGalleryClaimCodeTest < ActionDispatch::IntegrationTest
     end
   end
 
-  context "A held gallery's page" do
-    should "offer the code box to a visitor signed in with Matrix" do
-      get_auth creator_gallery_path(@gallery), @creator, headers: { "X-Fourier-Identity" => MXID }
-
-      assert_response :success
-      assert_select "form input[name=redeem_claim_code]"
+  # To anyone but the Owner a held gallery is not there: every action answers
+  # exactly as a slug with no gallery does, and the list leaves it out. A
+  # visitor signed in with Matrix gets that same answer with the claim box on
+  # it, at any address, so the creator can claim and a stranger learns nothing.
+  context "A held gallery, to anyone but the Owner" do
+    setup do
+      @member = create(:user)
+      @open = CreatorGallery.create!(slug: "maple", matrix_id: "@maple:41chan.net", title: "Maple")
     end
 
-    should "not offer it to a visitor without a Matrix identity" do
-      get_auth creator_gallery_path(@gallery), @creator
+    should "be left out of the list, which still lists the rest" do
+      [nil, @member, @admin, @creator].each do |viewer|
+        visit_as(viewer, creator_galleries_path)
+
+        assert_response :success
+        assert_no_match(/gccode_alpha/, response.body, "listed to #{viewer&.level_string || "a signed-out visitor"}")
+        assert_select "a[href=?]", creator_gallery_path(@open)
+      end
+    end
+
+    should "be listed to the Owner" do
+      get_auth creator_galleries_path, @owner
+
+      assert_select "a[href=?]", creator_gallery_path(@gallery)
+    end
+
+    should "leave out a private page under a creator tag hidden from the viewer" do
+      CreatorGallery.create!(slug: "gccode_beta", matrix_id: "@beta:41chan.net", page_private: true)
+
+      get_auth creator_galleries_path, @member
+      assert_no_match(/gccode_beta/, response.body)
+
+      get_auth creator_galleries_path, @admin
+      assert_select "a[href=?]", creator_gallery_path("gccode_beta")
+    end
+
+    should "answer every page as an address with no gallery does" do
+      [nil, @member, @admin, @creator].each do |viewer|
+        %w[gccode_alpha gccode_nobody].each do |slug|
+          visit_as(viewer, creator_gallery_path(slug))
+
+          assert_response 404
+          assert_select "input[name=redeem_claim_code]", 0
+        end
+      end
+    end
+
+    should "answer the editor, a write and a join request as an address with no gallery does" do
+      get_auth edit_creator_gallery_path(@gallery), @admin
+      assert_response 404
+
+      post_auth creator_gallery_add_post_path(@gallery), @admin, params: { post_id: 1, band: "hero", format: :json }
+      assert_response 404
+
+      put_auth creator_gallery_path(@gallery), @member, params: { join_group: 1 }
+      assert_response 404
+    end
+
+    should "offer the code box at any address to a visitor signed in with Matrix, still as a 404" do
+      %w[gccode_alpha gccode_nobody].each do |slug|
+        get_auth creator_gallery_path(slug), @creator, headers: { "X-Fourier-Identity" => MXID }
+
+        assert_response 404
+        assert_select "form[action=?] input[name=redeem_claim_code]", creator_gallery_path(slug)
+        assert_no_match(/Alpha/, response.body)
+      end
+    end
+
+    should "open to the Owner" do
+      get_auth creator_gallery_path(@gallery), @owner
 
       assert_response :success
-      assert_select "input[name=redeem_claim_code]", 0
+    end
+
+    should "be claimed from the code box like any gallery" do
+      code = issue!
+      redeem(code)
+
+      assert_not(@gallery.reload.held?)
+    end
+
+    should "refuse a code entered at an address with no gallery as a wrong one" do
+      code = issue!
+      put_auth creator_gallery_path("gccode_nobody"), @creator, params: { redeem_claim_code: code }, headers: { "X-Fourier-Identity" => MXID }
+
+      assert_redirected_to creator_gallery_path("gccode_nobody")
+      assert_equal(CreatorGallery::CLAIM_CODE_REFUSED, flash[:notice])
+      assert(@gallery.reload.held?)
+    end
+
+    should "ask for Matrix and the booru at an address with no gallery as at a held one" do
+      put_auth creator_gallery_path("gccode_nobody"), @creator, params: { redeem_claim_code: "AAAAA-AAAAA-AAAAA-AAAAA" }
+
+      assert_response 403
+      assert_match(/Sign in with Matrix, as the account this gallery is for/, response.body)
     end
   end
 end
