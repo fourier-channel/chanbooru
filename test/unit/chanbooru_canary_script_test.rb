@@ -60,6 +60,33 @@ class ChanbooruCanaryScriptTest < ActiveSupport::TestCase
     assert_match(/^StateDirectoryMode=0755$/, service, "the lamp's reading, unsent.json, is read from the state directory by the coherence agent")
     assert_match(/^PathChanged=#{Regexp.escape(spool)}$/, unit("fourier-creator-canary.path"))
     assert_equal("fourier-guide", script_constant("SPOOL_GROUP"))
+    assert_match(/^ExecStart=.* --profile canary --server 41chan\.net$/, service, "the sender refuses to run without a profile and a server")
+  end
+
+  # The sign-in service's Login Help notices (fourier-auth) are spooled into
+  # its own folder; a second instance of the same sender drains it as
+  # fourier-guide, under its own room name and state, through the group the
+  # folder belongs to. The folder and the group are made on the box, not here.
+  should "drain the login-notice spool with a second sender, skipped until the folder exists" do
+    spool = "/var/spool/fourier-login-notices"
+    service = unit("fourier-login-notices.service")
+
+    assert_match(/^User=fourier-guide$/, service)
+    assert_match(/^Group=fourier-guide$/, service)
+    assert_match(/^SupplementaryGroups=auth-notices$/, service)
+    assert_match(/^UMask=0022$/, service)
+    assert_match(/^StateDirectory=fourier-login-notices$/, service)
+    assert_match(%r{^ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send\.mjs #{spool} /var/lib/fourier-login-notices/rooms\.json --profile login-help --server 41chan\.net$}, service)
+    assert_match(%r{^ReadWritePaths=#{spool} /run/fourier-hub$}, service)
+    assert_match(/^ConditionPathIsDirectory=#{spool}$/, service)
+    %w[NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes].each { |line| assert_match(/^#{line}$/, service) }
+    assert_match(/^PathChanged=#{spool}$/, unit("fourier-login-notices.path"))
+    assert_match(/^Unit=fourier-login-notices\.service$/, unit("fourier-login-notices.timer"))
+
+    out, _err, st = Open3.capture3("bash", "-c", 'source "$1"; printf "%s\n" "${UNITS[@]}"', "bash", SCRIPT)
+    assert st.success?, "could not source #{SCRIPT}"
+    units = out.split
+    %w[fourier-login-notices.service fourier-login-notices.path fourier-login-notices.timer].each { |name| assert_includes(units, name, "the install and the deploy's check carry every unit") }
   end
 
   context "the check" do

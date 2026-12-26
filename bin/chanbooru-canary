@@ -30,7 +30,8 @@ SPOOL_DIR="/var/spool/fourier-canary"
 SPOOL_UID=1000
 SPOOL_GROUP="fourier-guide"
 SPOOL_MODE=2770
-UNITS=(fourier-creator-canary.service fourier-creator-canary.path fourier-creator-canary.timer)
+UNITS=(fourier-creator-canary.service fourier-creator-canary.path fourier-creator-canary.timer
+       fourier-login-notices.service fourier-login-notices.path fourier-login-notices.timer)
 UNIT_SRC="script/creator-canary"
 UNIT_DIR="/etc/systemd/system"
 # An alert older than this and unsent is what the lamp counts (CreatorCanaryAlert::LATE).
@@ -100,8 +101,8 @@ install_units() {
     install -m 644 "$UNIT_SRC/$unit" "$UNIT_DIR/$unit" || { fail "could not install $UNIT_DIR/$unit." "run as root, in the deploy checkout: sudo bin/chanbooru-canary install"; return 1; }
   done
   systemctl daemon-reload || { fail "systemctl daemon-reload failed." "read: systemctl status"; return 1; }
-  systemctl enable --now fourier-creator-canary.path fourier-creator-canary.timer ||
-    { fail "could not enable the canary's path and timer units." "read: systemctl status fourier-creator-canary.path fourier-creator-canary.timer"; return 1; }
+  systemctl enable --now fourier-creator-canary.path fourier-creator-canary.timer fourier-login-notices.path fourier-login-notices.timer ||
+    { fail "could not enable the senders' path and timer units." "read: systemctl status fourier-creator-canary.path fourier-creator-canary.timer fourier-login-notices.path fourier-login-notices.timer"; return 1; }
   echo "installed and started: ${UNITS[*]}"
 }
 

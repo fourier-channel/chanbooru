@@ -1,0 +1,12 @@
+# Starts the Login Help notice sender as soon as the sign-in service spools a
+# notice (written whole under a dot name, then renamed into place). Installed
+# by bin/chanbooru-canary install.
+[Unit]
+Description=Login Help notices: send when the sign-in service spools one
+
+[Path]
+PathChanged=/var/spool/fourier-login-notices
+Unit=fourier-login-notices.service
+
+[Install]
+WantedBy=multi-user.target

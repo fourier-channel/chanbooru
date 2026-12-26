@@ -1,0 +1,13 @@
+# Retries the Login Help notice sender every two minutes: a notice whose send
+# failed, or that waits for the hour's limit, stays in the spool, and the path
+# unit only fires on a change. Installed by bin/chanbooru-canary install.
+[Unit]
+Description=Login Help notices: retry unsent notices
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=fourier-login-notices.service
+
+[Install]
+WantedBy=timers.target

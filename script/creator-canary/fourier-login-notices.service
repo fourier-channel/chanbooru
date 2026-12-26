@@ -1,0 +1,31 @@
+# The sign-in service's Login Help notices (fourier-auth): it spools each one
+# into /var/spool/fourier-login-notices, and this sender, the same send.mjs
+# the creator-data canary uses, sends it as Fourier-chan in the account's own
+# "Alerts about your account" room, then writes the receipt. It runs as
+# fourier-guide, the one user who may open her hub socket; the folder belongs
+# to the sign-in service's container user and group auth-notices, mode 2770,
+# so this unit enters it through that group. The folder and the group are
+# made on the box, not by this repo: until the folder exists, every run is
+# skipped, not failed. The login-help profile carries only the notice texts
+# the sign-in service writes, keeps no hourly count file, and keeps its rooms
+# in its own state directory. Installed by bin/chanbooru-canary install.
+[Unit]
+Description=Login Help notices: send spooled notices as Fourier-chan
+After=fourier-hub.service
+ConditionPathExists=/srv/danbooru/current/script/creator-canary/send.mjs
+ConditionPathIsDirectory=/var/spool/fourier-login-notices
+
+[Service]
+Type=oneshot
+User=fourier-guide
+Group=fourier-guide
+SupplementaryGroups=auth-notices
+UMask=0022
+StateDirectory=fourier-login-notices
+StateDirectoryMode=0755
+ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send.mjs /var/spool/fourier-login-notices /var/lib/fourier-login-notices/rooms.json --profile login-help --server 41chan.net
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/spool/fourier-login-notices /run/fourier-hub
