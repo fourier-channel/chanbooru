@@ -179,6 +179,17 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
         assert_operator(IpDataPruner::MAX_AGE + 1.hour, :<=, 7.days)
       end
 
+      should "not name an email address, which no account here can hold, and close every paragraph it opens" do
+        [@user, create(:owner)].each do |viewer|
+          get_auth deactivate_user_path(@user), viewer, reauthenticate: true
+
+          assert_response :success
+          page = response.body[/<div id="a-deactivate">.*?<form/m]
+          assert_no_match(/email/i, page)
+          assert_equal(page.scan(/<p[\s>]/).size, page.scan(%r{</p>}).size)
+        end
+      end
+
       should "render /users/:id/deactivate for the Owner user" do
         get_auth deactivate_user_path(@user), create(:owner), reauthenticate: true
         assert_response :success
