@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { sendSpool, writeStatus, HOURLY_LIMIT } from "../../script/creator-canary/send.mjs";
 
 let dir;
@@ -243,6 +244,27 @@ test("login-help: sends auth's notices in their own room, and nothing the booru 
   assert.deepEqual(hub.calls.filter((c) => c[0] === "say").map((c) => [c[2], c[3]]), LOGIN_HELP.map((body, i) => [body, `login-notice-${i + 1}`]));
   assert.match(receipt(4).error, /^4\.json is not a login-help alert fourier-auth wrote: its body /);
 });
+
+// receipts/ is made by whoever owns the spool, with the spool's owner, group
+// and mode, so that owner can sweep what the sender writes there. A sender
+// that sent first and then found no folder for the receipt would leave the
+// notice in place and send it again on the next run.
+for (const [what, breakIt] of [
+  ["missing", () => fs.rmSync(path.join(spool, "receipts"), { recursive: true })],
+  ["a file", () => { fs.rmSync(path.join(spool, "receipts"), { recursive: true }); fs.writeFileSync(path.join(spool, "receipts"), "", { mode: 0o755 }); }],
+  ["not writable by the sender", () => fs.chmodSync(path.join(spool, "receipts"), 0o555)],
+]) {
+  // Root writes through any mode, so the last case means nothing as root.
+  const skip = what.startsWith("not writable") && process.getuid?.() === 0 && "root ignores the folder's mode";
+  test(`a spool whose receipts folder is ${what} sends nothing and names the fix`, { skip }, async () => {
+    spoolAlert(1, "@maple:41chan.net", LOGIN_HELP[0]);
+    breakIt();
+    const hub = fakeHub();
+    await assert.rejects(send(hub, { profile: "login-help", log: () => {} }), /receipts.*nothing was sent\. Fix: make receipts\/ inside the spool/);
+    assert.deepEqual(hub.calls, []);
+    assert.ok(fs.existsSync(path.join(spool, "1.json")), "the notice stays for the next run");
+  });
+}
 
 test("login-help: the lamp's reading counts spool files alone; the booru keeps no count for it", () => {
   spoolAlert(1, "@maple:41chan.net", LOGIN_HELP[0]);

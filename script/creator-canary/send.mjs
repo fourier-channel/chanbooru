@@ -163,6 +163,15 @@ export async function sendSpool({ spool, state, hub, server, profile, now = Date
   const kind = Object.hasOwn(PROFILES, profile ?? "") ? PROFILES[profile] : null;
   if (!kind) throw new Error(`no profile ${JSON.stringify(profile)}: pass --profile ${Object.keys(PROFILES).join(" or ")}`);
   const receipts = path.join(spool, "receipts");
+  // Checked before anything is sent: a receipt that cannot be written after a
+  // send leaves the alert in place, and the next run would send it again.
+  // The sender never makes the folder, so the spool's owner can sweep it.
+  try {
+    if (!fs.statSync(receipts).isDirectory()) throw new Error("it is not a folder");
+    fs.accessSync(receipts, fs.constants.W_OK | fs.constants.X_OK);
+  } catch (err) {
+    throw new Error(`${receipts} cannot take receipts (${err.code ?? err.message}), so nothing was sent. Fix: make receipts/ inside the spool with the spool's own owner, group and mode, writable by this user`, { cause: err });
+  }
   const rooms = readState(state);
   // Send times in the last hour, kept beside the room map across runs.
   const budgetFile = path.join(path.dirname(state), "budget.json");
