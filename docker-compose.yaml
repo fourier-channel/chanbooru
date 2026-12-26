@@ -275,9 +275,13 @@ services:
     # killer steps in. Measured on production 2026-12-22: 3.4 MB in 17.9k keys,
     # nearly all Rails.cache tag entries (~190 bytes each, one per tag), so 512 MB
     # holds the whole tag cache at over 100 times today's 20k tags and is a few
-    # percent of the box's free memory. Everything here rebuilds from Postgres or
-    # is a short-lived PasswordReveal token, so allkeys-lru drops the coldest
-    # entry and costs a recompute, never a record. Each value is written as
+    # percent of the box's free memory. Everything here rebuilds from Postgres,
+    # is a creator-membership webhook replay key (kept 10 minutes; a signature
+    # older than 300 s is refused anyway), or is a short-lived PasswordReveal
+    # token, so allkeys-lru drops the coldest entry and costs a recompute, never
+    # a record. /data is an anonymous volume: a recreate keeps it, but `down`
+    # then `up` (danbooru.service across a reboot) starts redis empty, and an
+    # unshown PasswordReveal link stops working. Each value is written as
     # CONFIG GET prints it; bin/chanbooru-deploy reads them back.
     #
     # Fork: Redis asks every client for a password. Its requirepass line is in the

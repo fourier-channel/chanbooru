@@ -3,8 +3,9 @@ require "test_helper"
 # The booru's Redis is bounded (coordinator #2935, roadmap ops.53): it ran with
 # no cap and noeviction, so a keyspace that grows with traffic would grow until
 # the box's OOM killer stepped in. Everything in it is a cache that rebuilds
-# from Postgres or a short-lived token (PasswordReveal), so evicting the least
-# recently used key is a recompute, never a loss of record.
+# from Postgres, a webhook replay key, or a short-lived token (PasswordReveal),
+# so evicting the least recently used key is a recompute, never a loss of
+# record.
 class ChanbooruRedisBoundTest < ActiveSupport::TestCase
   COMPOSE = Rails.root.join("docker-compose.yaml").to_s
   DEPLOY = Rails.root.join("bin/chanbooru-deploy").to_s
