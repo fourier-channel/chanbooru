@@ -257,8 +257,9 @@ DECLARE
   n bigint;
   t text;
 BEGIN
-  IF EXISTS (SELECT 1 FROM users WHERE totp_secret IS NOT NULL OR backup_codes IS NOT NULL OR last_ip_addr IS NOT NULL OR custom_style IS NOT NULL) THEN
-    RAISE EXCEPTION 'users: a 2FA secret, address or custom style survived';
+  IF EXISTS (SELECT 1 FROM users WHERE totp_secret IS NOT NULL OR backup_codes IS NOT NULL OR last_ip_addr IS NOT NULL OR custom_style IS NOT NULL
+                OR matrix_standing IS NOT NULL) THEN
+    RAISE EXCEPTION 'users: a 2FA secret, address, custom style or Matrix standing survived';
   END IF;
   IF EXISTS (SELECT 1 FROM email_addresses WHERE address !~ '^u[0-9]+@example\.invalid$' OR normalized_address <> address OR is_deliverable) THEN
     RAISE EXCEPTION 'email_addresses: an address is not u<id>@example.invalid, or is deliverable';
@@ -510,10 +511,10 @@ BEGIN
   INSERT INTO users (created_at, updated_at, name, level, last_logged_in_at, post_upload_count, post_update_count, note_update_count,
                      favorite_count, comment_threshold, default_image_size, favorite_tags, blacklisted_tags, time_zone,
                      bcrypt_password_hash, per_page, custom_style, bit_prefs, last_ip_addr, unread_dmail_count, theme, upload_points,
-                     totp_secret, backup_codes)
+                     totp_secret, backup_codes, matrix_standing)
   VALUES (now(), now(), nm, 20, now(), 0, 0, 0, 0, -8, 'large', t1, t2 || E'\nuser:' || nm, 'UTC',
           crypt('canary-' || tok, gen_salt('bf', 4)), 20, 'body{background:url(https://css.example.invalid/' || nm || ')}', 0,
-          '192.0.2.77', 0, 0, 0, 'CNRY' || upper(tok), '{12345678}')
+          '192.0.2.77', 0, 0, 0, 'CNRY' || upper(tok), '{12345678}', 'gone')
   RETURNING id INTO uid;
   INSERT INTO anon_snapshot.canary_rows (tbl, keycol, val) VALUES ('users', 'id', uid);
 

@@ -810,7 +810,7 @@ module AnonStream
       "uploads" => %w[source referer_url error],
       "user_feedback" => %w[body],
       "user_name_change_requests" => %w[original_name desired_name],
-      "users" => %w[name favorite_tags blacklisted_tags time_zone bcrypt_password_hash custom_style last_ip_addr totp_secret backup_codes matrix_id],
+      "users" => %w[name favorite_tags blacklisted_tags time_zone bcrypt_password_hash custom_style last_ip_addr totp_secret backup_codes matrix_id matrix_standing],
       "wiki_page_versions" => %w[title body other_names],
       "wiki_pages" => %w[title body other_names],
     }.freeze
@@ -1037,6 +1037,7 @@ module AnonStream
       r["totp_secret"] = nil
       r["backup_codes"] = nil
       r["matrix_id"] = mx(r["matrix_id"])
+      r["matrix_standing"] = nil
       r["last_ip_addr"] = nil
       r["custom_style"] = nil
       r["time_zone"] = "Eastern Time (US & Canada)"
