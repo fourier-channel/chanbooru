@@ -28,7 +28,7 @@ class ChanbooruRedisBoundTest < ActiveSupport::TestCase
     should "read every declared redis setting back from the running server" do
       deploy = File.read(DEPLOY)
       assert_includes deploy, '["services"]["redis"]["command"]'
-      assert_includes deploy, 'redis-cli CONFIG GET "$REDIS_NAME"'
+      assert_includes deploy, 'redis_cli CONFIG GET "$REDIS_NAME"'
       assert_includes deploy, '[[ "$REDIS_HAVE" == "$REDIS_WANT" ]]'
       assert_operator deploy.index("REDIS_DECLARED="), :>, deploy.index("front page 200"), "the booru is verified first"
     end

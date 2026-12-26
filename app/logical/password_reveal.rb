@@ -69,7 +69,7 @@ class PasswordReveal
     url = Danbooru.config.redis_url
     raise Unavailable, "PasswordReveal keeps the password in the booru's Redis, and Danbooru.config.redis_url is blank. Fix: set DANBOORU_REDIS_URL (docker-compose.yaml sets redis://redis:6379) and restart the danbooru container." if url.blank?
 
-    ::Redis.new(url: url)
+    RedisConnection.client
   end
 
   # Set a new random password on the account, seal it for one showing, and

@@ -37,7 +37,7 @@ class SavedSearch < ApplicationRecord
 
       def redis
         return nil if Danbooru.config.redis_url.blank?
-        ::Redis.new(url: Danbooru.config.redis_url)
+        RedisConnection.client
       end
       memoize :redis
 

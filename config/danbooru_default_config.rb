@@ -1475,6 +1475,11 @@ module Danbooru
       # "redis://localhost:6379"
     end
 
+    # The password the booru's Redis asks for (its requirepass line), sent
+    # beside redis_url, never in it. Set DANBOORU_REDIS_PASSWORD in .env.local.
+    def redis_password
+    end
+
     # True if the Winter Sale is active.
     def is_promotion?
       false

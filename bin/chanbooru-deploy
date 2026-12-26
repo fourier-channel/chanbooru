@@ -388,6 +388,73 @@ BOARD_ERR="$(root_file_check "$FOURIER_CONFIG_DIR/board_accounts" "the board's a
 SETTINGS_ERR="$(root_file_check "$FOURIER_CONFIG_DIR/settings.yml" "the live settings file" "fix: install it as root from fourier-basis ops/hetzner/danbooru/settings.yml, then chown it to root and chmod 644 it.")" \
   || die "$SETTINGS_ERR The booru would stop on its first request. Nothing was built or restarted."
 
+# --- 1b-4. the service passwords ----------------------------------------
+# Postgres asks every network connection for the role's password
+# (config/postgres/pg_hba.conf) and Redis asks every client for its
+# requirepass. Both live in gitignored files beside docker-compose.yaml, and
+# compose refuses to start without them; this names the fix first, and checks
+# what compose cannot: the owner, the mode, and that the booru's copy of the
+# Redis password (.env.local) is the one Redis holds. No value is printed.
+step "checking the service passwords"
+secret_file_check() {
+  local file="$1" group="$2" line="$3" fix="$4"
+  if [[ ! -f "$file" ]]; then
+    echo "$file is missing. $fix"
+    return 1
+  fi
+  local owner grp mode
+  owner="$(stat -c %u "$file")"
+  grp="$(stat -c %g "$file")"
+  mode="$(stat -c %a "$file")"
+  if [[ "$owner" != 0 ]] || [[ "$grp" != "$group" ]] || (( (8#$mode & 8#37) != 0 )); then
+    echo "$file is uid $owner, gid $grp, mode $mode; it must be root's, group $group, and readable by no one else (chown 0:$group, chmod 640). $fix"
+    return 1
+  fi
+  if ! grep -Eq "$line" "$file"; then
+    echo "$file has no line matching $line. $fix"
+    return 1
+  fi
+}
+PG_SECRET_ERR="$(secret_file_check .env.postgres 0 '^PGPASSWORD=[0-9a-f]{32,}$' "fix: as root, read -s PW (the danbooru role's password), printf 'PGPASSWORD=%s\\n' \"\$PW\" > .env.postgres, chown 0:0 and chmod 640 it.")" \
+  || die "$PG_SECRET_ERR Nothing was built or restarted."
+REDIS_SECRET_ERR="$(secret_file_check redis-auth.conf 999 '^requirepass [0-9a-f]{32,}$' "fix: as root, read -s PW, printf 'requirepass %s\\n' \"\$PW\" > redis-auth.conf, chown 0:999 and chmod 640 it, and set DANBOORU_REDIS_PASSWORD to the same value in .env.local.")" \
+  || die "$REDIS_SECRET_ERR Nothing was built or restarted."
+[[ "$(sed -n 's/^requirepass //p' redis-auth.conf)" == "$(sed -n 's/^DANBOORU_REDIS_PASSWORD=//p' .env.local)" ]] \
+  || die "DANBOORU_REDIS_PASSWORD in .env.local is not the requirepass of redis-auth.conf, so Redis would refuse the booru and the booru would stop. Fix: set it in .env.local to the same value. Nothing was built or restarted."
+
+# The file can hold a password the role does not. Asked of the running
+# postgres before anything restarts: over its socket, that the role has a
+# password at all (under the old rules a network login needs none, so the
+# second question alone would pass), then over the network with the file's
+# password, as the booru will connect. Rails names a refused password
+# "Database not found: danbooru" (the database and the role share the name),
+# so this says what it is. The password goes by environment, never argv.
+pg_password_check() {
+  local fix="Fix: as root, read -s PW (the value in .env.postgres), then printf \"ALTER ROLE danbooru PASSWORD '%s';\\n\" \"\$PW\" | docker compose exec -T postgres psql -U danbooru -d postgres -q -v ON_ERROR_STOP=1 (over the container's socket, which keeps trust), and rerun the deploy."
+  if [[ -z "$(docker compose ps -q postgres)" ]]; then
+    echo "postgres is not running, so the danbooru role's password cannot be checked. Fix: docker compose up -d postgres, then rerun the deploy."
+    return 1
+  fi
+  local has login
+  has="$(docker compose exec -T postgres psql -U danbooru -d postgres -qAt -c "SELECT rolpassword IS NOT NULL FROM pg_authid WHERE rolname = 'danbooru'" < /dev/null 2>&1)"
+  if [[ "$has" != "t" ]]; then
+    echo "the danbooru role has no password (postgres answered: $has), and config/postgres/pg_hba.conf asks every network connection for one, so the booru would stop. $fix"
+    return 1
+  fi
+  login="$(PGPASSWORD="$(sed -n 's/^PGPASSWORD=//p' .env.postgres)" docker compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U danbooru -d postgres -w -qAt -c 'SELECT 1' < /dev/null 2>&1)"
+  if [[ "$login" != "1" ]]; then
+    echo "postgres refused the password in .env.postgres (postgres answered: $login), so the booru would stop, and Rails would report it as 'Database not found: danbooru'. $fix"
+    return 1
+  fi
+}
+PG_ROLE_ERR="$(pg_password_check)" || die "$PG_ROLE_ERR Nothing was built or restarted."
+
+# Redis asks for its password, so every redis-cli here runs inside the
+# container with it read from the mounted file there: it never crosses argv.
+redis_cli() {
+  docker compose exec -T redis sh -c 'REDISCLI_AUTH="$(sed -n "s/^requirepass //p" /usr/local/etc/redis/auth.conf)" exec redis-cli "$@"' redis-cli "$@" < /dev/null
+}
+
 # --- 1c. promoted images ------------------------------------------------
 # The chanbooru-* images compose names (archives, elasticmq) are built on the
 # workstation from docker/<name> and loaded here by bin/chanbooru-image; compose
@@ -569,7 +636,7 @@ step "starting containers"
 # Either up recreates redis when its config changed (an image bump), and a
 # recreated redis starts from its last dump: so it dumps now.
 if [[ -n "$(docker compose ps -q redis)" ]]; then
-  [[ "$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')" == OK ]] || die "redis-cli SAVE did not answer OK, and compose may recreate redis from an older dump. Nothing was restarted. docker compose exec redis redis-cli SAVE, then rerun the deploy."
+  [[ "$(redis_cli SAVE | tr -d '\r')" == OK ]] || die "redis-cli SAVE did not answer OK, and compose may recreate redis from an older dump. Nothing was restarted. docker compose exec redis sh -c 'REDISCLI_AUTH=\"\$(sed -n \"s/^requirepass //p\" /usr/local/etc/redis/auth.conf)\" redis-cli SAVE' to see why, then rerun the deploy."
 fi
 docker compose --progress quiet up -d --force-recreate danbooru cron jobs nginx || die "compose up failed for the app services"
 docker compose --progress quiet up -d || die "compose up failed"
@@ -640,19 +707,29 @@ echo "   postgres settings all live ($(wc -l <<< "$PG_DECLARED") declared, each 
 
 # The same for redis: its memory cap and eviction policy, read back from the
 # running server (CONFIG GET prints a name line, then the value).
-REDIS_DECLARED="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; c = json.load(sys.stdin)["services"]["redis"]["command"]; print("\n".join(f[2:] + "=" + v for f, v in zip(c[1::2], c[2::2])))')"
+REDIS_DECLARED="$(docker compose config --format json < /dev/null | python3 -c 'import json, sys; c = json.load(sys.stdin)["services"]["redis"]["command"]; print("\n".join(f[2:] + "=" + v for f, v in zip(c[1::2], c[2::2]) if f != "--include"))')"
 [[ -n "$REDIS_DECLARED" ]] \
   || die "could not read the redis settings from docker compose config; the booru itself is serving. docker compose config, then rerun the deploy."
 REDIS_DIFF=""
 while IFS='=' read -r REDIS_NAME REDIS_WANT; do
   [[ "$REDIS_NAME" =~ ^[a-z-]+$ ]] \
     || die "redis setting '${REDIS_NAME}' in docker-compose.yaml is not a plain setting name; the booru itself is serving. Fix the redis command, then rerun the deploy."
-  REDIS_HAVE="$(docker compose exec -T redis redis-cli CONFIG GET "$REDIS_NAME" < /dev/null | tr -d '\r' | sed -n 2p)"
+  REDIS_HAVE="$(redis_cli CONFIG GET "$REDIS_NAME" | tr -d '\r' | sed -n 2p)"
   [[ "$REDIS_HAVE" == "$REDIS_WANT" ]] || REDIS_DIFF+=" ${REDIS_NAME}=${REDIS_HAVE:-unreadable} (declared ${REDIS_WANT})"
 done <<< "$REDIS_DECLARED"
 [[ -z "$REDIS_DIFF" ]] \
-  || die "redis is not running the settings docker-compose.yaml declares:${REDIS_DIFF}. The booru itself is serving. docker compose exec redis redis-cli SAVE, then docker compose up -d redis recreates it from the file, then rerun the deploy."
+  || die "redis is not running the settings docker-compose.yaml declares:${REDIS_DIFF}. The booru itself is serving. docker compose exec redis sh -c 'REDISCLI_AUTH=\"\$(sed -n \"s/^requirepass //p\" /usr/local/etc/redis/auth.conf)\" redis-cli SAVE', then docker compose up -d redis recreates it from the file, then rerun the deploy."
 echo "   redis settings all live ($(wc -l <<< "$REDIS_DECLARED") declared, each read back with CONFIG GET)"
+
+# Both servers refuse a client with no password. The booru answering above
+# proves it holds the right ones; these prove the servers ask at all.
+REDIS_NOAUTH="$(docker compose exec -T redis redis-cli PING < /dev/null 2>&1 | tr -d '\r')"
+[[ "$REDIS_NOAUTH" == NOAUTH* ]] \
+  || die "redis answered a client with no password with '${REDIS_NOAUTH}', not NOAUTH: it is not asking for its password. The booru itself is serving. docker compose up -d redis recreates it with the --include of redis-auth.conf, then rerun the deploy."
+PG_NOAUTH="$(docker compose exec -T postgres psql -h 127.0.0.1 -U danbooru -d postgres -w -qAt -c 'SELECT 1' < /dev/null 2>&1 | tr -d '\r')"
+[[ "$PG_NOAUTH" == *"no password supplied"* ]] \
+  || die "postgres answered a network connection with no password with '${PG_NOAUTH}', not a refusal: it is not running config/postgres/pg_hba.conf. The booru itself is serving. docker compose up -d postgres recreates it from the file (a database restart), then rerun the deploy."
+echo "   redis and postgres both refuse a client with no password"
 
 FINISHED_AT=$(date +%s)
 

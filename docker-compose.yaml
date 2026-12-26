@@ -222,6 +222,13 @@ x-base-template: &base-template
     - source: env_local
       target: /danbooru/.env.local
 
+  # Fork: PGPASSWORD for DATABASE_URL's role, from the gitignored .env.postgres
+  # beside this file (one line, PGPASSWORD=<hex>). Postgres asks every network
+  # connection for it (config/postgres/pg_hba.conf), and libpq reads it from the
+  # environment, so no password is ever written into DATABASE_URL.
+  env_file:
+    - .env.postgres
+
 services:
   danbooru:
     <<: *base-template
@@ -272,7 +279,16 @@ services:
     # is a short-lived PasswordReveal token, so allkeys-lru drops the coldest
     # entry and costs a recompute, never a record. Each value is written as
     # CONFIG GET prints it; bin/chanbooru-deploy reads them back.
-    command: ["redis-server", "--maxmemory", "536870912", "--maxmemory-policy", "allkeys-lru"]
+    #
+    # Fork: Redis asks every client for a password. Its requirepass line is in the
+    # gitignored redis-auth.conf beside this file, mounted read-only and included
+    # first; the booru sends the same value as DANBOORU_REDIS_PASSWORD (.env.local),
+    # beside the URL, never in it. On the box the file is 0640 root:999, so only
+    # root and the redis user in the container can read it.
+    command: ["redis-server", "--include", "/usr/local/etc/redis/auth.conf", "--maxmemory", "536870912", "--maxmemory-policy", "allkeys-lru"]
+    configs:
+      - source: redis_auth
+        target: /usr/local/etc/redis/auth.conf
     restart: unless-stopped
 
   # Fork: stock postgres, not upstream's ghcr.io/danbooru/postgres:16.1 (stock 16.1
@@ -334,8 +350,17 @@ services:
       - track_io_timing=on
       - -c
       - idle_in_transaction_session_timeout=10min
+      # Fork: who may connect, and how: the local socket trusted, every network
+      # connection by password (the file says why).
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    configs:
+      - source: postgres_hba
+        target: /etc/postgresql/pg_hba.conf
     environment:
       POSTGRES_USER: danbooru
+      # Read only when the data directory is first made (initdb); the running
+      # server's rules are hba_file's above.
       POSTGRES_HOST_AUTH_METHOD: trust
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "danbooru"]
@@ -422,12 +447,17 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_DB: danbooru
       POSTGRES_USER: danbooru
-      # POSTGRES_PASSWORD=
+    # Fork: the role's password, which Postgres asks of every network connection.
+    # The service reads POSTGRES_PASSWORD; .env.postgres holds PGPASSWORD, and the
+    # command below hands it over. Only this file, not .env.local: the archives
+    # service has no use for the booru's other secrets.
+    env_file:
+      - .env.postgres
     # Fork: upstream's scripts/docker-bootstrap.sh, with exec. Its shell ran the
     # processor as a child and never passed SIGTERM on, so every stop waited out
     # the grace period and was killed wherever it was; the processor traps TERM and
     # stops between polls, which take up to 20s.
-    command: ["sh", "-c", "bundle exec ruby scripts/create_elasticmq_queue.rb && sleep 1 && exec bundle exec ruby services/sqs_processor.rb"]
+    command: ["sh", "-c", "bundle exec ruby scripts/create_elasticmq_queue.rb && sleep 1 && POSTGRES_PASSWORD=\"$$PGPASSWORD\" exec bundle exec ruby services/sqs_processor.rb"]
     stop_grace_period: 30s
     restart: unless-stopped
     stdin_open: true
@@ -436,6 +466,10 @@ services:
 configs:
   danbooru_local_config:
     file: config/danbooru_local_config.rb
+  postgres_hba:
+    file: config/postgres/pg_hba.conf
+  redis_auth:
+    file: redis-auth.conf
   env_local:
     file: .env.local
   nginx:
