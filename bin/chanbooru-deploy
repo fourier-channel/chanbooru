@@ -423,24 +423,69 @@ REDIS_SECRET_ERR="$(secret_file_check redis-auth.conf 999 '^requirepass [0-9a-f]
   || die "DANBOORU_REDIS_PASSWORD in .env.local is not the requirepass of redis-auth.conf, so Redis would refuse the booru and the booru would stop. Fix: set it in .env.local to the same value. Nothing was built or restarted."
 
 # The file can hold a password the role does not. Asked of the running
-# postgres before anything restarts: over its socket, that the role has a
-# password at all (under the old rules a network login needs none, so the
-# second question alone would pass), then over the network with the file's
-# password, as the booru will connect. Rails names a refused password
-# "Database not found: danbooru" (the database and the role share the name),
-# so this says what it is. The password goes by environment, never argv.
+# postgres before anything restarts, in two questions. First, inside the
+# container: the role's stored SCRAM verifier, read over the socket, is
+# checked against the file's password (PBKDF2-SHA-256 with the verifier's own
+# salt and count, RFC 5802). This is the question that counts on the first
+# rollout, when the running server still trusts every network connection and
+# would take any password at all. The verifier never leaves the container.
+# Second, a network login with the file's password, as the booru will
+# connect. Rails names a refused password "Database not found: danbooru" (the
+# database and the role share the name), so this says what it is. The
+# password goes by environment, never argv.
 pg_password_check() {
-  local fix="Fix: as root, read -s PW (the value in .env.postgres), then printf \"ALTER ROLE danbooru PASSWORD '%s';\\n\" \"\$PW\" | docker compose exec -T postgres psql -U danbooru -d postgres -q -v ON_ERROR_STOP=1 (over the container's socket, which keeps trust), and rerun the deploy."
+  local fix="Fix: as root, read -s PW (the value in .env.postgres), then printf \"SET log_min_error_statement = panic;\\nALTER ROLE danbooru PASSWORD '%s';\\n\" \"\$PW\" | docker compose exec -T postgres psql -U danbooru -d postgres -q -v ON_ERROR_STOP=1 (over the container's socket, which keeps trust; the SET keeps a mistyped line out of postgres's log), and rerun the deploy."
   if [[ -z "$(docker compose ps -q postgres)" ]]; then
     echo "postgres is not running, so the danbooru role's password cannot be checked. Fix: docker compose up -d postgres, then rerun the deploy."
     return 1
   fi
-  local has login
-  has="$(docker compose exec -T postgres psql -U danbooru -d postgres -qAt -c "SELECT rolpassword IS NOT NULL FROM pg_authid WHERE rolname = 'danbooru'" < /dev/null 2>&1)"
-  if [[ "$has" != "t" ]]; then
-    echo "the danbooru role has no password (postgres answered: $has), and config/postgres/pg_hba.conf asks every network connection for one, so the booru would stop. $fix"
-    return 1
-  fi
+  local stored login
+  stored="$(PGPASSWORD="$(sed -n 's/^PGPASSWORD=//p' .env.postgres)" docker compose exec -T -e PGPASSWORD postgres sh <<'SH' 2>&1
+    if ! v="$(psql -U danbooru -d postgres -qAt -c "SELECT coalesce(rolpassword, '') FROM pg_authid WHERE rolname = 'danbooru'" 2>&1)"; then
+      echo "psql-failed $v"
+      exit 0
+    fi
+    PG_VERIFIER="$v" exec perl -e '
+      use strict; use warnings;
+      use Digest::SHA qw(hmac_sha256 sha256);
+      use MIME::Base64 qw(decode_base64);
+      my ($v, $p) = ($ENV{PG_VERIFIER}, $ENV{PGPASSWORD} // "");
+      if ($v eq "") { print "none\n"; exit 0; }
+      if ($v =~ /^md5/) { print "md5\n"; exit 0; }
+      if ($p =~ /[^\x20-\x7e]/) { print "not-ascii\n"; exit 0; }
+      my $b64 = qr{[A-Za-z0-9+/]+=*};
+      my ($count, $salt, $stored_key, $server_key) = $v =~ m{^SCRAM-SHA-256\$([0-9]{1,7}):($b64)\$($b64):($b64)$};
+      if (!defined $count || $count < 1) { print "unreadable\n"; exit 0; }
+      my $u = hmac_sha256(decode_base64($salt) . pack("N", 1), $p);
+      my $salted = $u;
+      for (2 .. $count) { $u = hmac_sha256($u, $p); $salted ^= $u; }
+      my $same = sha256(hmac_sha256("Client Key", $salted)) eq decode_base64($stored_key)
+        && hmac_sha256("Server Key", $salted) eq decode_base64($server_key);
+      print $same ? "match\n" : "mismatch\n";
+    '
+SH
+)"
+  case "$stored" in
+    match) ;;
+    none)
+      echo "the danbooru role has no password, and config/postgres/pg_hba.conf asks every network connection for one, so the booru would stop. $fix"
+      return 1 ;;
+    md5)
+      echo "the danbooru role's password is stored as md5, and config/postgres/pg_hba.conf asks for scram-sha-256, which an md5 password cannot answer, so the booru would stop. Setting it again stores it as SCRAM (postgres 16's default). $fix"
+      return 1 ;;
+    not-ascii)
+      echo "the password in .env.postgres holds characters outside printable ASCII, which this check cannot compare with the role's (postgres would normalise them first). Fix: a password of printable ASCII in .env.postgres and on the role, then rerun the deploy."
+      return 1 ;;
+    mismatch)
+      echo "the password in .env.postgres is not the danbooru role's (checked against the role's stored SCRAM verifier, since the running server may still take any password over the network), so the booru would stop once postgres asks for it. $fix"
+      return 1 ;;
+    psql-failed*)
+      echo "could not read the danbooru role's password over postgres's socket (psql answered: ${stored#psql-failed }). Fix: see why psql refused, in docker compose logs postgres, then rerun the deploy."
+      return 1 ;;
+    *)
+      echo "the danbooru role's password is stored in a form this check cannot read (not shown), so it cannot say the booru would connect. Fix: set it again so postgres stores a SCRAM-SHA-256 verifier. $fix"
+      return 1 ;;
+  esac
   login="$(PGPASSWORD="$(sed -n 's/^PGPASSWORD=//p' .env.postgres)" docker compose exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U danbooru -d postgres -w -qAt -c 'SELECT 1' < /dev/null 2>&1)"
   if [[ "$login" != "1" ]]; then
     echo "postgres refused the password in .env.postgres (postgres answered: $login), so the booru would stop, and Rails would report it as 'Database not found: danbooru'. $fix"

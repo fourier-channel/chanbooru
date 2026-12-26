@@ -123,20 +123,39 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     end
   end
 
-  # pg_password_check run alone, with docker answering as the box would: the
-  # role's password state over the socket, and a network login that succeeds
-  # only with the role's password. Returns the status, what it printed, and
-  # every docker command line it ran.
-  def pg_check(role_has: "t", role_password: "ab" * 16, file_password: "ab" * 16, running: true)
+  # What a real postgres 16 stored for the made-up password "ab" * 16: the
+  # check is held to postgres's own verifier, not only to the one #scram makes.
+  POSTGRES_VERIFIER = "SCRAM-SHA-256$4096:4romqXvAbe7/WvYf/e21GQ==$25Dgulpc0sq7LKC9x+1H6prYs+9Ywwcn5HxV8m6nIA0=:7nAC0lu5lZ2foB0c/py69PCcaBTCo9e0nKz+tu03pCk="
+
+  # A SCRAM-SHA-256 verifier as postgres stores one (RFC 5802, RFC 7677).
+  def scram(password, salt: "made-up-salt-16b", iterations: 4096)
+    salted = OpenSSL::KDF.pbkdf2_hmac(password, salt: salt, iterations: iterations, length: 32, hash: "sha256")
+    client = OpenSSL::HMAC.digest("SHA256", salted, "Client Key")
+    server = OpenSSL::HMAC.digest("SHA256", salted, "Server Key")
+    "SCRAM-SHA-256$#{iterations}:#{Base64.strict_encode64(salt)}$#{Base64.strict_encode64(OpenSSL::Digest::SHA256.digest(client))}:#{Base64.strict_encode64(server)}"
+  end
+
+  # pg_password_check run alone, with docker answering as the box would. The
+  # script it sends into the postgres container runs here with the real perl,
+  # and a stand-in psql answering the role's stored password. The network
+  # login takes only the role's password, or any password when the server
+  # still trusts everyone (trusting:), as production's does before the
+  # rollout. Returns the status, what it printed, and every docker command
+  # line it ran.
+  def pg_check(role_password: "ab" * 16, role_stored: scram(role_password), file_password: "ab" * 16, running: true, trusting: false, psql_fails: false)
     Dir.mktmpdir do |dir|
       File.write("#{dir}/.env.postgres", "PGPASSWORD=#{file_password}\n")
+      File.write("#{dir}/stored", role_stored)
+      FileUtils.mkdir("#{dir}/bin")
+      File.write("#{dir}/bin/psql", psql_fails ? "#!/bin/sh\necho 'psql: error: connection to server on socket failed'\nexit 2\n" : "#!/bin/sh\ncat '#{dir}/stored'\n")
+      File.chmod(0o755, "#{dir}/bin/psql")
       stub = <<~SH
         docker() {
           echo "$*" >> argv.log
           case "$*" in
             "compose ps -q postgres") #{running ? "echo abc123" : "true"} ;;
-            *pg_authid*) echo "#{role_has}" ;;
-            *127.0.0.1*) if [[ "$PGPASSWORD" == "#{role_password}" ]]; then echo 1; else echo 'psql: error: FATAL:  password authentication failed for user "danbooru"'; fi ;;
+            "compose exec -T -e PGPASSWORD postgres sh") PATH="$PWD/bin:$PATH" sh ;;
+            *127.0.0.1*) if #{trusting ? "true" : "false"} || [[ "$PGPASSWORD" == "#{role_password}" ]]; then echo 1; else echo 'psql: error: FATAL:  password authentication failed for user "danbooru"'; fi ;;
           esac
         }
       SH
@@ -147,24 +166,65 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
   end
 
   context "the deploy's role-password check" do
-    should "pass when the role has a password and postgres takes the one in .env.postgres" do
+    should "pass when the role's stored password is the one in .env.postgres and postgres takes it" do
       status, out, = pg_check
       assert_equal [0, ""], [status, out]
     end
 
+    should "pass against the verifier a real postgres stored" do
+      status, out, = pg_check(role_stored: POSTGRES_VERIFIER, trusting: true)
+      assert_equal [0, ""], [status, out]
+    end
+
+    should "refuse a wrong file even while the server still trusts every connection" do
+      [scram("cd" * 16), POSTGRES_VERIFIER].each do |stored|
+        status, out, = pg_check(role_stored: stored, file_password: "ef" * 16, trusting: true)
+        assert_equal 1, status
+        assert_match(/the password in \.env\.postgres is not the danbooru role's/, out)
+        assert_match(/ALTER ROLE danbooru PASSWORD/, out)
+      end
+    end
+
     should "refuse a role with no password, naming the ALTER ROLE line" do
-      status, out, = pg_check(role_has: "f")
+      status, out, = pg_check(role_stored: "", trusting: true)
       assert_equal 1, status
       assert_match(/the danbooru role has no password/, out)
       assert_match(/ALTER ROLE danbooru PASSWORD/, out)
     end
 
-    should "refuse when postgres does not take the password in .env.postgres, naming the fix" do
-      status, out, = pg_check(role_password: "cd" * 16)
+    should "refuse a password stored as md5, naming it" do
+      status, out, = pg_check(role_stored: "md5#{"0" * 32}", trusting: true)
+      assert_equal 1, status
+      assert_match(/stored as md5/, out)
+      assert_match(/ALTER ROLE danbooru PASSWORD/, out)
+    end
+
+    should "refuse a stored password it cannot read, naming that and not printing it" do
+      ["SCRAM-SHA-256$4096:not base64!$x:y", "SCRAM-SHA-1$4096:abc=$def=:ghi=", "something else"].each do |stored|
+        status, out, = pg_check(role_stored: stored, trusting: true)
+        assert_equal 1, status, stored
+        assert_match(/in a form this check cannot read/, out)
+        assert_not_includes out, stored
+      end
+    end
+
+    should "refuse a password outside printable ASCII, which it cannot compare" do
+      status, out, = pg_check(role_password: "caf\u00e9" * 8, file_password: "caf\u00e9" * 8, trusting: true)
+      assert_equal 1, status
+      assert_match(/printable ASCII/, out)
+    end
+
+    should "refuse when the socket question fails, saying what psql answered" do
+      status, out, = pg_check(psql_fails: true)
+      assert_equal 1, status
+      assert_match(/could not read the danbooru role's password.*connection to server on socket failed/, out)
+    end
+
+    should "refuse when the stored password matches but postgres does not take it over the network" do
+      status, out, = pg_check(role_password: "cd" * 16, role_stored: scram("ab" * 16))
       assert_equal 1, status
       assert_match(/postgres refused the password in \.env\.postgres/, out)
       assert_match(/password authentication failed/, out)
-      assert_match(/ALTER ROLE danbooru PASSWORD/, out)
     end
 
     should "refuse when postgres is not running, rather than pass" do
@@ -173,11 +233,19 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       assert_match(/postgres is not running/, out)
     end
 
-    should "never put the password on a command line or in its output" do
-      [{}, { role_has: "f" }, { role_password: "cd" * 16 }].each do |state|
+    should "name a fix that keeps a mistyped line out of postgres's log" do
+      _, out, = pg_check(role_stored: "")
+      assert_match(/SET log_min_error_statement = panic;\\nALTER ROLE danbooru PASSWORD/, out)
+    end
+
+    should "never put the password or the stored verifier on a command line or in its output" do
+      [{}, { role_stored: "" }, { role_password: "cd" * 16 }, { trusting: true, role_password: "cd" * 16 }].each do |state|
+        stored = state.fetch(:role_stored) { scram(state.fetch(:role_password, "ab" * 16)) }
         _, out, argv = pg_check(**state, file_password: "ef" * 16)
-        assert_no_match(/(ef){16}/, out, state.inspect)
-        assert_no_match(/(ef){16}/, argv, state.inspect)
+        [out, argv].each do |text|
+          assert_no_match(/(ef){16}/, text, state.inspect)
+          assert_not_includes text, stored.split("$").last, state.inspect if stored.present?
+        end
       end
     end
   end
