@@ -399,8 +399,8 @@ class ApplicationController < ActionController::Base
     end
   end
 
-  # Reject GET parameter values that are too long. Normally GET parameters limited by the overall URL length, but
-  # it's possible to use POST with `X-HTTP-Method-Override: GET` to send oversized parameters in the request body.
+  # Reject GET parameter values that are too long. GET parameters are already limited by the overall URL length (a POST
+  # cannot become a GET: the method override ignores GET and HEAD); this caps each value as well.
   def check_oversized_get_params
     return unless request.get? || request.head?
 

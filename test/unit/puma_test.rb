@@ -191,9 +191,11 @@ class PumaTest < ActiveSupport::TestCase
     TCPServer.open("localhost", 0) { |server| server.addr[1] }
   end
 
+  # A read path that answers both GET and POST with 200, so a request the limits let through is accepted either way. A
+  # POST cannot be turned into a GET here: the method override ignores GET and HEAD (config/application.rb).
   def request_status(verb, uri, headers: {}, **options)
-    headers = { "Accept" => "application/json", "X-Http-Method-Override" => "GET", **headers }
-    Danbooru::Http.public_send(verb, "#{uri}/posts", headers: headers, **options).status.to_i
+    headers = { "Accept" => "application/json", **headers }
+    Danbooru::Http.public_send(verb, "#{uri}/mock/iqdb/query", headers: headers, **options).status.to_i
   end
 
   def wait_for_server(uri, pid)
