@@ -67,7 +67,7 @@ class ChanbooruImageStorageTest < ActiveSupport::TestCase
         end
       end
 
-      assert_equal %w[cron danbooru jobs nginx], mounts.map(&:first).sort
+      assert_equal %w[cron danbooru jobs], mounts.map(&:first).sort
       mounts.each do |name, v|
         assert_kind_of Hash, v, "#{name}: short-syntax mount #{v.inspect} creates a missing host path"
         assert_equal "bind", v["type"], name

@@ -168,7 +168,7 @@ x-base-template: &base-template
   # as a booru with no images on the root disk and every check green
   # (installed-locations audit 2026-10-04). The directory is made by
   # `sudo bin/chanbooru-storage install` and nothing else; the same path is
-  # in nginx below and in that script, and a test holds the three together.
+  # in that script, and a test holds the two together.
   volumes:
     - type: bind
       source: /mnt/storage/danbooru-images
@@ -393,14 +393,11 @@ services:
     configs:
       - source: nginx
         target: /usr/local/nginx/conf/nginx.conf
-    # Same mounts, same rules as the base template above: nginx serves
-    # /danbooru/public (the compiled assets) from the release.
+    # Same rules as the base template above: nginx serves /danbooru/public
+    # (the compiled assets) from the release. It gets no /images: media is in
+    # R2 and served through the gate, and nginx answers 404 at /data unless
+    # DANBOORU_SERVE_LOCAL_IMAGES is "true", which only development sets.
     volumes:
-      - type: bind
-        source: /mnt/storage/danbooru-images
-        target: /images
-        bind:
-          create_host_path: false
       - type: bind
         source: ${CHANBOORU_RELEASES_ROOT:-/srv/danbooru}/current
         target: /danbooru

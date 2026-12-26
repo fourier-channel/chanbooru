@@ -234,6 +234,10 @@ services:
 
       # Used by Nginx to determine the root directory if we're running in a subdirectory (e.g. http://example.com/danbooru).
       DANBOORU_CANONICAL_URL: ${DANBOORU_CANONICAL_URL:-}
+
+      # Fork: dev keeps images on the danbooru-images volume, so nginx serves /data from it. Production does not set
+      # this and answers 404 there (config/nginx.conf).
+      DANBOORU_SERVE_LOCAL_IMAGES: "true"
     ports:
       - "${DANBOORU_PORT:-3000}:3000"
     depends_on:

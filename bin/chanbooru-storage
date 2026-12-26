@@ -6,8 +6,8 @@
 #   cd /opt/danbooru && sudo bin/chanbooru-storage install   # once, and after a drive swap
 #   cd /opt/danbooru && bin/chanbooru-storage check          # bin/chanbooru-deploy runs this
 #
-# WHY THIS EXISTS. docker-compose.yaml bind-mounts IMAGES_DIR into the app and
-# nginx. Written the short way (`host:/images`), compose CREATES a missing host
+# WHY THIS EXISTS. docker-compose.yaml bind-mounts IMAGES_DIR into the app, its
+# jobs and cron. Written the short way (`host:/images`), compose CREATES a missing host
 # path as an empty root-owned directory and starts the service against it. So a
 # storage drive that did not come back after a reboot, or a mistyped path,
 # produced a booru that came up, passed the deploy's checks (right revision,
@@ -26,8 +26,9 @@
 #     group or other -- naming the path and the step that fixes it.
 #
 # The constants below are the one statement of where and whose. The compose
-# file names the same path twice; test/unit/chanbooru_image_storage_test.rb
-# reads both files and fails if they disagree.
+# file names the same path once, in the template the app, jobs and cron share;
+# test/unit/chanbooru_image_storage_test.rb reads both files and fails if they
+# disagree. nginx does not mount it: media is served from R2 through the gate.
 set -uo pipefail
 
 IMAGES_DIR="/mnt/storage/danbooru-images"
@@ -36,7 +37,7 @@ IMAGES_DIR="/mnt/storage/danbooru-images"
 # against anything else.
 IMAGES_UID=1000
 IMAGES_GID=1000
-# Owner writes; nginx and the app read. Never group- or world-writable: anyone
+# Owner writes; the containers read. Never group- or world-writable: anyone
 # who can write here is an author of what the booru serves.
 IMAGES_MODE=755
 
