@@ -28,9 +28,15 @@ class HealthController < ApplicationController
     head status
   end
 
-  # /up/redis
+  # /up/redis. Fork: a Redis that cannot be reached or refuses the booru answers
+  # 503, as one with no cache configured does, instead of an error page. The
+  # booru keeps serving while Redis is unreachable (every cache read a miss),
+  # so this door, read by coherence's chanbooru-redis lamp, is where it shows.
   def redis
     status = ServerStatus.new.redis_up? ? 204 : 503
     head status
+  rescue Redis::BaseConnectionError, RedisConnection::Refused => e
+    Rails.logger.warn("/up/redis: #{e.class}: #{e.message}")
+    head 503
   end
 end

@@ -39,6 +39,24 @@ class HealthControllerTest < ActionDispatch::IntegrationTest
 
         assert_response 503
       end
+
+      should "return 503 if Redis refuses the booru" do
+        pool = Object.new
+        def pool.with = raise(RedisConnection::Refused, "Redis refused the booru (WRONGPASS)")
+        Rails.cache.stubs(:redis).returns(pool)
+        get "/up/redis"
+
+        assert_response 503
+      end
+
+      should "return 503 if Redis cannot be reached" do
+        pool = Object.new
+        def pool.with = raise(Redis::CannotConnectError, "Error connecting to Redis on redis:6379 (Errno::ECONNREFUSED)")
+        Rails.cache.stubs(:redis).returns(pool)
+        get "/up/redis"
+
+        assert_response 503
+      end
     end
   end
 end
