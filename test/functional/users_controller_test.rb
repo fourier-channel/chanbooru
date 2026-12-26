@@ -169,6 +169,16 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
         assert_response :success
       end
 
+      should "say that the addresses kept with login history are deleted within 7 days" do
+        get_auth deactivate_user_path(@user), @user, reauthenticate: true
+
+        assert_response :success
+        assert_match(/Your login history\. The IP address, browser and location recorded with each login are deleted within 7 days\./, response.body)
+        assert_no_match(/kept for moderation purposes/, response.body)
+        # The page's number holds only while the pruner's period plus its hourly run fits inside it.
+        assert_operator(IpDataPruner::MAX_AGE + 1.hour, :<=, 7.days)
+      end
+
       should "render /users/:id/deactivate for the Owner user" do
         get_auth deactivate_user_path(@user), create(:owner), reauthenticate: true
         assert_response :success

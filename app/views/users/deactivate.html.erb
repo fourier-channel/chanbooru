@@ -32,7 +32,8 @@
             <li>Posts you've uploaded.</li>
             <li>Your comments, forum posts, and private messages.</li>
             <li>Your tag edits, wiki edits, translation notes, and any other contributions you've made to the site.</li>
-            <li>Your login history, including your IP address and geographic location. This is kept for moderation purposes.</li>
+            <%# Fork: IpDataPruner clears addresses, user agents and their locations hourly once IpDataPruner::MAX_AGE old, so none outlives 7 days. %>
+            <li>Your login history. The IP address, browser and location recorded with each login are deleted within 7 days.</li>
           </ul>
 
           <p>If you just want to change your username, you can <%= link_to "change your name here", change_name_user_path(@user) %>.</p>
