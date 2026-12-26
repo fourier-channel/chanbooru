@@ -175,7 +175,8 @@ class IqdbQueriesControllerTest < ActionDispatch::IntegrationTest
           assert_select "#notice", /File is corrupt/
         end
 
-        should "fail for an invalid ugoira without extracting it" do
+        # Fork: a search by file takes still images only, so an ugoira is refused before it is opened as one.
+        should "fail for an ugoira without extracting it" do
           Danbooru::Archive.any_instance.expects(:extract!).never
           IqdbClient.any_instance.expects(:request).never
 
@@ -183,7 +184,48 @@ class IqdbQueriesControllerTest < ActionDispatch::IntegrationTest
           post_auth iqdb_queries_path, @user, params: { search: { file: file }}
 
           assert_response :success
-          assert_select "#notice", /ugoira must not be compressed/
+          assert_select "#notice", /Search by a still image/
+        end
+
+        should "refuse a video without probing or decoding it" do
+          MediaAsset.expects(:validate_media_file!).never
+          MediaFile::Video.any_instance.expects(:preview!).never
+          IqdbClient.any_instance.expects(:request).never
+
+          file = Rack::Test::UploadedFile.new("test/files/mp4/test-300x300.mp4")
+          post_auth iqdb_queries_path, @user, params: { search: { file: file }}
+
+          assert_response :success
+          assert_select "#notice", /Search by a still image/
+        end
+
+        should "refuse a file over the size limit before opening it" do
+          MediaFile.expects(:open).never
+          IqdbClient.any_instance.expects(:request).never
+
+          Tempfile.create(["iqdb-large", ".jpg"]) do |large|
+            large.truncate(IqdbClient::MAX_QUERY_FILE_SIZE + 1)
+            post_auth iqdb_queries_path, @user, params: { search: { file: Rack::Test::UploadedFile.new(large.path, "image/jpeg") }}
+          end
+
+          assert_response :success
+          assert_select "#notice", /File is too large to search by/
+        end
+
+        should "use its own smaller rate limit, apart from searches by post" do
+          Danbooru.config.stubs(:rate_limits_enabled?).returns(true)
+          freeze_time
+          mock_iqdb_matches([{ post_id: @post.id, score: 90.0 }])
+
+          statuses = 4.times.map do
+            post_auth iqdb_queries_path(format: :json), @user, params: { search: { file: Rack::Test::UploadedFile.new("test/files/jpg/test.jpg") }}
+            response.status
+          end
+          assert_equal([201, 201, 201, 429], statuses)
+
+          Post.any_instance.stubs(:file).returns(File.open("test/files/jpg/test.jpg"))
+          post_auth iqdb_queries_path(format: :json), @user, params: { search: { post_id: @post.id }}
+          assert_response :success
         end
       end
     end

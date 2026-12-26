@@ -321,6 +321,9 @@ module Danbooru
 
     # Sections this fork does not run, matched against controller_name by
     # FourierRetiredSections, which 404s them for everyone but the owner.
+    # Un-retiring `emails` also wakes SessionLoader#login's new-login-location check (a Builder signing in from an
+    # unrecognised address is sent an email instead of being signed in), which no account reaches while none can
+    # store an address; decide whether it should come back with them.
     def retired_sections
       return [] if Rails.env.test?
 

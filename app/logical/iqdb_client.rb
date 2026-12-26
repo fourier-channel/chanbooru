@@ -6,6 +6,10 @@
 # @see https://github.com/danbooru/iqdb
 class IqdbClient
   class Error < StandardError; end
+
+  # Fork: a search by file is read and decoded inside the web request, so it is capped well below the upload limit.
+  MAX_QUERY_FILE_SIZE = 10.megabytes
+
   attr_reader :iqdb_url, :http
 
   # Create a new IQDB API client.
@@ -135,7 +139,11 @@ class IqdbClient
     # Search for an image file in IQDB.
     # @param file [File] the image to search
     def query_file(file, limit: 20)
+      # Fork: refuse before anything is decoded. MediaFile.open only reads the file's leading bytes to name its type;
+      # validating a video or an ugoira probes and decodes the whole of it.
+      raise Error, "File is too large to search by (max size: #{MAX_QUERY_FILE_SIZE.to_fs(:human_size)}). Search by a smaller copy, or by post." if file.size > MAX_QUERY_FILE_SIZE
       media_file = MediaFile.open(file)
+      raise Error, "Search by a still image (JPEG, PNG, GIF, WebP or AVIF), or by post." unless media_file.is_image?
       MediaAsset.validate_media_file!(media_file, CurrentUser.user)
 
       preview = media_file.preview!(180, 180)
