@@ -44,7 +44,7 @@
   
 </head>
 
-<body lang="en" class="c-posts a-show flex flex-col" spellcheck="false" data-controller="posts" data-action="show" data-layout="sidebar" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-mod-tag-border="off" data-current-user-id="50007" data-current-user-name="pv_owner" data-current-user-level="60" data-current-user-level-string="Owner" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="true" data-current-user-is-anonymous="false" data-current-user-is-approver="true" data-current-user-is-builder="true" data-current-user-is-contributor="true" data-current-user-is-gold="true" data-current-user-is-member="true" data-current-user-is-moderator="true" data-current-user-is-owner="true" data-current-user-is-platinum="true" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null" data-post-id="50005" data-post-created-at="2026-01-15T07:00:00.000000-05:00" data-post-updated-at="2026-01-15T07:00:00.000000-05:00" data-post-up-score="0" data-post-down-score="0" data-post-score="0" data-post-is-pending="false" data-post-is-flagged="false" data-post-is-deleted="false" data-post-uploader-id="50000" data-post-approver-id="null" data-post-last-noted-at="null" data-post-last-comment-bumped-at="null" data-post-fav-count="0" data-post-tag-count="2" data-post-tag-count-general="1" data-post-tag-count-artist="1" data-post-tag-count-character="0" data-post-tag-count-copyright="0" data-post-file-size="123456" data-post-image-width="1200" data-post-image-height="900" data-post-parent-id="null" data-post-has-children="false" data-post-is-banned="false" data-post-pixiv-id="null" data-post-last-commented-at="null" data-post-has-active-children="false" data-post-bit-flags="0" data-post-tag-count-meta="0" data-post-source-created-at="2026-01-15T07:00:00.000000-05:00" data-post-has-large="true" data-post-current-image-size="large">
+<body lang="en" class="c-posts a-show flex flex-col" spellcheck="false" data-controller="posts" data-action="show" data-layout="sidebar" data-current-user-ip-addr="127.0.0.1" data-current-user-save-data="false" data-preset="modulation" data-mod-tag-border="off" data-current-user-id="50006" data-current-user-name="pv_admin" data-current-user-level="50" data-current-user-level-string="Admin" data-current-user-theme="auto" data-current-user-comment-threshold="-8" data-current-user-default-image-size="large" data-current-user-time-zone="Eastern Time (US &amp; Canada)" data-current-user-per-page="20" data-current-user-is-banned="false" data-current-user-receive-email-notifications="false" data-current-user-new-post-navigation-layout="true" data-current-user-enable-private-favorites="false" data-current-user-show-deleted-children="false" data-current-user-disable-categorized-saved-searches="false" data-current-user-disable-tagged-filenames="false" data-current-user-disable-mobile-gestures="false" data-current-user-enable-safe-mode="false" data-current-user-enable-desktop-mode="false" data-current-user-disable-post-tooltips="false" data-current-user-requires-verification="false" data-current-user-is-verified="false" data-current-user-show-deleted-posts="false" data-current-user-is-admin="true" data-current-user-is-anonymous="false" data-current-user-is-approver="true" data-current-user-is-builder="true" data-current-user-is-contributor="true" data-current-user-is-gold="true" data-current-user-is-member="true" data-current-user-is-moderator="true" data-current-user-is-owner="false" data-current-user-is-platinum="true" data-current-user-is-restricted="false" data-cookie-news-ticker="null" data-cookie-hide-upgrade-account-notice="null" data-cookie-hide-dmail-notice="null" data-cookie-dab="null" data-cookie-show-relationship-previews="null" data-cookie-post-preview-size="null" data-cookie-post-preview-show-votes="null" data-post-id="50005" data-post-created-at="2026-01-15T07:00:00.000000-05:00" data-post-updated-at="2026-01-15T07:00:00.000000-05:00" data-post-up-score="0" data-post-down-score="0" data-post-score="0" data-post-is-pending="false" data-post-is-flagged="false" data-post-is-deleted="false" data-post-uploader-id="50000" data-post-approver-id="null" data-post-last-noted-at="null" data-post-last-comment-bumped-at="null" data-post-fav-count="0" data-post-tag-count="2" data-post-tag-count-general="1" data-post-tag-count-artist="1" data-post-tag-count-character="0" data-post-tag-count-copyright="0" data-post-file-size="123456" data-post-image-width="1200" data-post-image-height="900" data-post-parent-id="null" data-post-has-children="false" data-post-is-banned="false" data-post-pixiv-id="null" data-post-last-commented-at="null" data-post-has-active-children="false" data-post-bit-flags="0" data-post-tag-count-meta="0" data-post-source-created-at="2026-01-15T07:00:00.000000-05:00" data-post-has-large="true" data-post-current-image-size="large">
   
 
     <header id="top" class="modnav" x-data="{ menuOpen: false }">
@@ -72,9 +72,6 @@
               
 </a>            <a id="modnav-wiki" class="modnav-pill modnav-pill--general" href="/wiki_pages">
               <span class="modnav-pill-dot" aria-hidden="true"></span>Wiki
-              
-</a>            <a id="modnav-sample" class="modnav-pill modnav-pill--meta" href="https://sample.41chan.net/">
-              <span class="modnav-pill-dot" aria-hidden="true"></span>Sample
               
 </a>            <a id="modnav-reports" class="modnav-pill modnav-pill--meta" href="/moderation_reports">
               <span class="modnav-pill-dot" aria-hidden="true"></span>Reports
@@ -199,7 +196,7 @@
     </a>
     </div>
 
-    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pv_owner&quot;,&quot;level&quot;:&quot;Owner&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:false,&quot;matrix_id&quot;:null,&quot;verified_at&quot;:null,&quot;gate&quot;:&quot;absent&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
+    <div class="modnav-session" id="modnav-session" data-observation="{&quot;booru&quot;:{&quot;expect&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;observed&quot;:&quot;cookie:_danbooru2_session&quot;,&quot;digest&quot;:&quot;SESSION&quot;,&quot;signed_in&quot;:true,&quot;name&quot;:&quot;pv_admin&quot;,&quot;level&quot;:&quot;Admin&quot;,&quot;started_at&quot;:1768478400,&quot;authenticated_at&quot;:null,&quot;current_session&quot;:{&quot;digest&quot;:&quot;SESSION&quot;,&quot;seen_at&quot;:1768478400},&quot;previous_session&quot;:null,&quot;account&quot;:null},&quot;matrix&quot;:{&quot;expect&quot;:&quot;cookie:fourier_session&quot;,&quot;observed&quot;:null,&quot;digest&quot;:null,&quot;linked&quot;:false,&quot;matrix_id&quot;:null,&quot;verified_at&quot;:null,&quot;gate&quot;:&quot;absent&quot;,&quot;info&quot;:null},&quot;now&quot;:1768478400}"
          hidden>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">
@@ -236,7 +233,7 @@
         <p>
           Because you have a privileged account, you must enable two-factor authentication to ensure your account is secure.
         </p>
-        <div><a href="/users/50007/totp/edit">Enable two-factor authentication</a></div>
+        <div><a href="/users/50006/totp/edit">Enable two-factor authentication</a></div>
       </div>
 
 
@@ -468,6 +465,10 @@
       try { return new URL(h, location.href).origin === location.origin ? "" : ' target="_blank"'; }
       catch (e) { return ""; }
     };
+    // Every href a payload carries is written through linkable: an address
+    // that is not http(s) or a path on this site is drawn as text, or left
+    // out (window.FourierPayloads.webHref).
+    const linkable = (h) => window.FourierPayloads.webHref(h, location.href);
 
     const region = (n) => root.querySelector('[data-region="' + n + '"]');
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -501,7 +502,7 @@
 
       const fields = region("meta");
       fields.innerHTML = (cur.meta || []).map(f =>
-        f.href ? '<span class="mod-meta-field"><a class="mod-link" href="' + esc(f.href) + '"' + outward(f.href) + ' rel="nofollow noreferrer">' + esc(f.text) + "</a></span>"
+        linkable(f.href) ? '<span class="mod-meta-field"><a class="mod-link" href="' + esc(f.href) + '"' + outward(f.href) + ' rel="nofollow noreferrer">' + esc(f.text) + "</a></span>"
                : '<span class="mod-meta-field">' + esc(f.text) + "</span>").join("");
       // The line never wraps (the stylesheet), so the whole of it is also its
       // title, and a new post starts from its first field.
@@ -530,7 +531,7 @@
       if (!m || !m.src) return '<div class="mod-frame mod-image mod-image--placeholder">media gated</div>';
       if (m.kind === "video") return '<div class="mod-frame"><video class="mod-image" data-error-card src="' + esc(m.src) + '" poster="' + esc(m.poster) + '" controls loop playsinline></video></div>';
       if (m.kind === "audio") return '<div class="mod-frame mod-frame--audio"><img class="mod-image" data-error-card src="' + esc(m.poster) + '" alt="waveform"><audio class="mod-audio" src="' + esc(m.src) + '" controls preload="none"></audio></div>';
-      if (m.kind === "other") return '<div class="mod-frame"><a href="' + esc(m.href || "#") + '"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></a></div>';
+      if (m.kind === "other") return '<div class="mod-frame"><a href="' + esc(linkable(m.href) || "#") + '"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></a></div>';
       return '<div class="mod-frame"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></div>';
     }
     // A deleted post's image is greyed and blurred until asked for. Reaching a
@@ -986,7 +987,7 @@
       const o = (cur.oc_owners || {})[tag];
       if (!o) return "";
       const words = "by " + esc(o.name);
-      return o.href ? '<a class="mod-oc-owner" href="' + esc(o.href) + '">' + words + "</a>" : '<span class="mod-oc-owner">' + words + "</span>";
+      return linkable(o.href) ? '<a class="mod-oc-owner" href="' + esc(o.href) + '">' + words + "</a>" : '<span class="mod-oc-owner">' + words + "</span>";
     };
     function catBucketHTML(t, cats) {
       const bucketOf = {};
@@ -1097,7 +1098,7 @@
       return '<div class="mod-notices" data-region="notices"' + (ns.length ? "" : " hidden") + ">" + ns.map(n =>
         '<div class="mod-notice mod-notice--' + esc(n.kind) + '">' +
           '<span class="mod-notice-text">' + esc(n.text) + "</span>" +
-          (n.href ? '<a class="mod-notice-link" href="' + esc(n.href) + '"' + outward(n.href) + ' rel="noopener">' + esc(n.label || "view") + "</a>" : "") +
+          (linkable(n.href) ? '<a class="mod-notice-link" href="' + esc(n.href) + '"' + outward(n.href) + ' rel="noopener">' + esc(n.label || "view") + "</a>" : "") +
         "</div>").join("") + "</div>";
     }
 
@@ -1117,7 +1118,7 @@
         capBtn("none", "natural", "Each picture at its own size, with no fixed window: the page below it moves from post to post") + "</div>";
       return '<div class="mod-more"' + (moreOpen ? "" : " hidden") + ">" + groups.map(g =>
         '<div class="mod-more-group"><span class="mod-more-label">' + esc(g.label) + "</span>" +
-          (g.links || []).map(l => '<a class="mod-more-link" href="' + esc(l.href) + '"' +
+          (g.links || []).filter(l => linkable(l.href)).map(l => '<a class="mod-more-link" href="' + esc(l.href) + '"' +
             (l.local ? ' data-act="local-anchor"' : outward(l.href) + ' rel="noopener"') + ">" + esc(l.label) + "</a>").join("") +
         "</div>").join("") + viewGroup + "</div>";
     }

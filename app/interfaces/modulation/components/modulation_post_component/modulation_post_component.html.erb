@@ -120,6 +120,10 @@
       try { return new URL(h, location.href).origin === location.origin ? "" : ' target="_blank"'; }
       catch (e) { return ""; }
     };
+    // Every href a payload carries is written through linkable: an address
+    // that is not http(s) or a path on this site is drawn as text, or left
+    // out (window.FourierPayloads.webHref).
+    const linkable = (h) => window.FourierPayloads.webHref(h, location.href);
 
     const region = (n) => root.querySelector('[data-region="' + n + '"]');
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -153,7 +157,7 @@
 
       const fields = region("meta");
       fields.innerHTML = (cur.meta || []).map(f =>
-        f.href ? '<span class="mod-meta-field"><a class="mod-link" href="' + esc(f.href) + '"' + outward(f.href) + ' rel="nofollow noreferrer">' + esc(f.text) + "</a></span>"
+        linkable(f.href) ? '<span class="mod-meta-field"><a class="mod-link" href="' + esc(f.href) + '"' + outward(f.href) + ' rel="nofollow noreferrer">' + esc(f.text) + "</a></span>"
                : '<span class="mod-meta-field">' + esc(f.text) + "</span>").join("");
       // The line never wraps (the stylesheet), so the whole of it is also its
       // title, and a new post starts from its first field.
@@ -182,7 +186,7 @@
       if (!m || !m.src) return '<div class="mod-frame mod-image mod-image--placeholder">media gated</div>';
       if (m.kind === "video") return '<div class="mod-frame"><video class="mod-image" data-error-card src="' + esc(m.src) + '" poster="' + esc(m.poster) + '" controls loop playsinline></video></div>';
       if (m.kind === "audio") return '<div class="mod-frame mod-frame--audio"><img class="mod-image" data-error-card src="' + esc(m.poster) + '" alt="waveform"><audio class="mod-audio" src="' + esc(m.src) + '" controls preload="none"></audio></div>';
-      if (m.kind === "other") return '<div class="mod-frame"><a href="' + esc(m.href || "#") + '"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></a></div>';
+      if (m.kind === "other") return '<div class="mod-frame"><a href="' + esc(linkable(m.href) || "#") + '"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></a></div>';
       return '<div class="mod-frame"><img class="mod-image" data-error-card src="' + esc(m.src) + '" alt=""></div>';
     }
     // A deleted post's image is greyed and blurred until asked for. Reaching a
@@ -638,7 +642,7 @@
       const o = (cur.oc_owners || {})[tag];
       if (!o) return "";
       const words = "by " + esc(o.name);
-      return o.href ? '<a class="mod-oc-owner" href="' + esc(o.href) + '">' + words + "</a>" : '<span class="mod-oc-owner">' + words + "</span>";
+      return linkable(o.href) ? '<a class="mod-oc-owner" href="' + esc(o.href) + '">' + words + "</a>" : '<span class="mod-oc-owner">' + words + "</span>";
     };
     function catBucketHTML(t, cats) {
       const bucketOf = {};
@@ -749,7 +753,7 @@
       return '<div class="mod-notices" data-region="notices"' + (ns.length ? "" : " hidden") + ">" + ns.map(n =>
         '<div class="mod-notice mod-notice--' + esc(n.kind) + '">' +
           '<span class="mod-notice-text">' + esc(n.text) + "</span>" +
-          (n.href ? '<a class="mod-notice-link" href="' + esc(n.href) + '"' + outward(n.href) + ' rel="noopener">' + esc(n.label || "view") + "</a>" : "") +
+          (linkable(n.href) ? '<a class="mod-notice-link" href="' + esc(n.href) + '"' + outward(n.href) + ' rel="noopener">' + esc(n.label || "view") + "</a>" : "") +
         "</div>").join("") + "</div>";
     }
 
@@ -769,7 +773,7 @@
         capBtn("none", "natural", "Each picture at its own size, with no fixed window: the page below it moves from post to post") + "</div>";
       return '<div class="mod-more"' + (moreOpen ? "" : " hidden") + ">" + groups.map(g =>
         '<div class="mod-more-group"><span class="mod-more-label">' + esc(g.label) + "</span>" +
-          (g.links || []).map(l => '<a class="mod-more-link" href="' + esc(l.href) + '"' +
+          (g.links || []).filter(l => linkable(l.href)).map(l => '<a class="mod-more-link" href="' + esc(l.href) + '"' +
             (l.local ? ' data-act="local-anchor"' : outward(l.href) + ' rel="noopener"') + ">" + esc(l.label) + "</a>").join("") +
         "</div>").join("") + viewGroup + "</div>";
     }

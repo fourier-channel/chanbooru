@@ -629,7 +629,10 @@ class PostSurface
     [
       ({ text: status, status: true } unless status == "active"),
       { text: "rating:#{post.rating}" },
-      ({ text: "source", href: post.normalized_source } if post.source.present? && post.normalized_source.present?),
+      # A source is a link only when it is a web address, as upstream's
+      # post_source_tag draws it; anything else (an mxc:// address, a file
+      # name, a javascript: address typed into the edit form) is the word.
+      ({ text: "source", href: (post.normalized_source if post.normalized_source.to_s.match?(%r{\Ahttps?://}i)) }.compact if post.source.present?),
       *metadata_fields.map { |text| { text: text } },
     ].compact
   end

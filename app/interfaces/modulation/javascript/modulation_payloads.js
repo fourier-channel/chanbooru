@@ -89,4 +89,21 @@ export function mergeVisit(payload, visit) {
   };
 }
 
-if (typeof window !== "undefined") { window.FourierPayloads = { payloadStore, mergeVisit }; }
+// The one way a payload's href reaches the page: kept when it resolves, against
+// the page's own address, to http: or https: (a path on this site resolves to
+// the page's scheme), and null otherwise -- javascript:, data:, mxc:, a string
+// that is no address -- so the post view draws the field as text. The server
+// sends only such hrefs; this holds the page to it whatever a payload carries.
+export function webHref(href, base) {
+  if (typeof href !== "string" || href === "") {
+    return null;
+  }
+  try {
+    const { protocol } = new URL(href, base);
+    return protocol === "http:" || protocol === "https:" ? href : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+if (typeof window !== "undefined") { window.FourierPayloads = { payloadStore, mergeVisit, webHref }; }

@@ -14,8 +14,14 @@ class ModulationMetaOrderTest < ActionDispatch::IntegrationTest
     @uploader = create(:user)
   end
 
+  def meta_fields(post)
+    as(@uploader) { PostSurface.new(post: post, viewer: @uploader).payload[:meta] }
+  end
+
+  def source_field(post) = meta_fields(post).find { it[:text] == "source" }
+
   def meta(post)
-    as(@uploader) { PostSurface.new(post: post, viewer: @uploader).payload[:meta] }.pluck(:text)
+    meta_fields(post).pluck(:text)
   end
 
   should "put the status, the rating and the source before the file's numbers and the uploader" do
@@ -30,5 +36,25 @@ class ModulationMetaOrderTest < ActionDispatch::IntegrationTest
 
     assert_equal "rating:g", meta(post).first
     assert_not_includes meta(post), "source"
+  end
+
+  # The source is a link only when it is a web address. Anything else a
+  # post's source may hold -- an mxc:// address from the bridge, a file name,
+  # a javascript: or data: address typed into the edit form -- is shown as
+  # the word, never written into the page as a place to go.
+  context "the source link" do
+    should "link a web source" do
+      post = as(@uploader) { create(:post, source: "https://example.com/a.jpg") }
+
+      assert_equal "https://example.com/a.jpg", source_field(post)[:href]
+    end
+
+    should "show a source that is not a web address as text, with no link" do
+      ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "mxc://41chan.net/abc", "a.jpg"].each do |source|
+        post = as(@uploader) { create(:post, source: source) }
+
+        assert_equal({ text: "source" }, source_field(post), "source #{source.inspect}")
+      end
+    end
   end
 end
