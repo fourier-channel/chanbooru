@@ -604,7 +604,8 @@ class User < ApplicationRecord
       # The names that carry authority BY NAME, with no level behind them: the
       # jail's accounts (Post.jail_account_names: the release route, the proof
       # of who jailed, and the system user), the quarantine readers, and the
-      # creator-prefix editors (TagBanishment.pipeline?, the locked tags). A
+      # creator-prefix editors (TagBanishment.pipeline?, the locked tags), and
+      # the sessions' board accounts (BoardAccounts::NAMES, the forum). A
       # free one taken by a signup, a Matrix auto-account or a moderator's
       # rename would hand that authority to whoever took it (boo.122 B). So a
       # signup may not take one (#name_is_not_pinned) and only the site owner
@@ -615,7 +616,7 @@ class User < ApplicationRecord
       # signup and rename.
       def pinned_names
         listed = Post.jail_account_names + Array(Danbooru.config.fourier_quarantine_reader_names) +
-                 Array(CreatorPrefixes.visibility_config[:editors]) + [Danbooru.config.system_user]
+                 Array(CreatorPrefixes.visibility_config[:editors]) + [Danbooru.config.system_user] + BoardAccounts::NAMES
         listed.flat_map { |name| name.to_s.split(/[\s,]+/) }.map { |name| User.normalize_name(name) }.compact_blank.uniq
       end
 

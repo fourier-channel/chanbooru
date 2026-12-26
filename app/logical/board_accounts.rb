@@ -31,6 +31,14 @@ class BoardAccounts
 
   KEY_NAME = "coherence board"
 
+  # The real accounts reused under their own names (above). Every other
+  # name's account is made by apply!, which mints its board key with it, so
+  # one that exists without that key was made by someone else.
+  REUSED = %w[sample tunnel].freeze
+
+  # apply! met an account of a board name that it did not make.
+  class Refused < StandardError; end
+
   # Accounts made linked to the Matrix account whose username they are.
   MATRIX_LINKED = %w[fourier].freeze
 
@@ -124,7 +132,9 @@ class BoardAccounts
   end
 
   # Make each missing account a Member and mint a board key for each account
-  # without one, in one transaction: a refusal leaves nothing behind. An
+  # without one, in one transaction: a refusal leaves nothing behind. Before
+  # writing anything it refuses (Refused) when an account of a board name was
+  # not made here (#refusal). An
   # account that has its board key keeps it, unless `replace`: then that key
   # -- the one named KEY_NAME, never another -- is revoked and a new one
   # minted, for a key that was minted and never delivered.
@@ -135,7 +145,11 @@ class BoardAccounts
   #   with the key
   def self.apply!(log:, replace: false)
     ApplicationRecord.transaction do
-      plan.filter_map do |name, user, key|
+      accounts = plan
+      refused = accounts.filter_map { |row| refusal(*row) }
+      raise Refused, refused.join("; ") if refused.present?
+
+      accounts.filter_map do |name, user, key|
         if key && !replace
           log.call("#{name} (##{user.id}): has its board key, left as it is")
           next
@@ -150,6 +164,18 @@ class BoardAccounts
         [name, minted.key]
       end
     end
+  end
+
+  # Why `user` may not become `name`'s board account, or nil when it may: it
+  # is missing (apply! makes it), holds its board key (apply! made it), or is
+  # one of REUSED. Board names are pinned (User.pinned_names), so no signup,
+  # Matrix sign-in or member's rename takes one; this catches an account that
+  # held the name before they were.
+  def self.refusal(name, user, key)
+    return if user.nil? || key || name.in?(REUSED)
+
+    "#{name} (##{user.id}) exists without its board key, so it was not made here and is not the board's; nothing was written. " \
+      "Fix: the site owner checks whose account it is and renames it off the name (only the owner can), then run this again"
   end
 
   # What a missing account is made with. Public so the dry run asks the

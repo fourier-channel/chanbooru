@@ -109,6 +109,41 @@ class BoardAccountsTest < ActiveSupport::TestCase
       assert_equal kept, [@upload_key.key, @upload_key.updated_at]
     end
 
+    # Only sample and tunnel are real accounts reused on purpose. Any other
+    # name's account is made here, and so holds its board key; one that exists
+    # without it is someone else's, and is never given a key or a place on
+    # the board's list.
+    should "refuse an account of a board name it did not make, writing nothing" do
+      stranger = create(:user, name: "domain-agent")
+
+      assert_no_difference(["User.count", "ApiKey.count"]) do
+        error = assert_raises(BoardAccounts::Refused) { apply }
+        assert_match(/domain-agent \(##{stranger.id}\)/, error.message)
+        assert_match(/site owner/, error.message)
+      end
+      assert_empty stranger.api_keys
+    end
+
+    should "reuse tunnel's own account, as it does sample's" do
+      tunnel = create(:user, name: "tunnel", level: User::Levels::CONTRIBUTOR)
+
+      minted, = apply
+      assert_includes minted.map(&:first), "tunnel"
+      assert_equal 1, tunnel.api_keys.where(name: BoardAccounts::KEY_NAME).count
+    end
+
+    should "keep every board name off signups and members' renames" do
+      BoardAccounts::NAMES.each { |name| assert_includes User.pinned_names, name }
+
+      signup = User.new(name: "domain-agent", password: "password", password_confirmation: "password")
+      assert_not signup.valid?(:signup)
+      assert_match(/reserved/, signup.errors[:name].join)
+
+      member = create(:member_user)
+      rename = UserNameChangeRequest.new(user: member, updater: member, original_name: member.name, desired_name: "domain-agent")
+      assert_not rename.valid?
+    end
+
     should "write nothing when one account is refused" do
       ApiKey.stubs(:create!).returns(stub(key: "k")).then.raises(ActiveRecord::RecordInvalid)
 

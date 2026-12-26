@@ -36,7 +36,9 @@ end
 
 unless apply
   BoardAccounts.plan.each do |name, user, key|
-    if user
+    if (refusal = BoardAccounts.refusal(name, user, key))
+      puts "#{name}\t##{user.id}\t#{user.level_string}\tREFUSED: #{refusal}"
+    elsif user
       puts "#{name}\t##{user.id}\t#{user.level_string}\t#{key ? "has its board key" : "board key to mint"}"
     else
       candidate = User.new(BoardAccounts.new_account(name))
@@ -54,7 +56,12 @@ if $stdout.tty?
   exit 2
 end
 
-minted = BoardAccounts.apply!(log: ->(line) { warn line }, replace: replace)
+begin
+  minted = BoardAccounts.apply!(log: ->(line) { warn line }, replace: replace)
+rescue BoardAccounts::Refused => e
+  warn "FAIL: #{e.message}"
+  exit 1
+end
 minted.each { |name, key| $stdout.puts "#{BoardAccounts.env_name(name)}=#{key}" }
 warn "The board's account list, #{BoardAccounts::FILE} in the container (production: /opt/danbooru/fourier-config/board_accounts), reads:"
 BoardAccounts.plan.sort_by { |_, user, _| user.id }.each { |name, user, _| warn "#{user.id}  # #{name}" }
