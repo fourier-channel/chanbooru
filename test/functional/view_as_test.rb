@@ -15,8 +15,8 @@ class ViewAsTest < ActionDispatch::IntegrationTest
     JSON.parse(css_select(".modulation").first["data-payload"])
   end
 
-  def tunnel_post(tags, creator: nil)
-    post = as(@tunnel) { as_the_jail { create(:post, uploader: @tunnel, tag_string: tags, rating: "g", md5: SecureRandom.hex(16)) } }
+  def tunnel_post(tags, creator: nil, **)
+    post = as(@tunnel) { as_the_jail { create(:post, uploader: @tunnel, tag_string: tags, rating: "g", md5: SecureRandom.hex(16), **) } }
     FourierPostCreator.create!(post: post, mxid: creator, recorded_by: @tunnel.id) if creator
     post
   end
@@ -26,6 +26,29 @@ class ViewAsTest < ActionDispatch::IntegrationTest
     get_auth post_modulation_path(post, format: :json, **params), user
     assert_response :success
     response.parsed_body.fetch("candidates").keys.map(&:to_i)
+  end
+
+  def block_the_asker
+    CreatorUserRule.set!(@maple_gallery, @asker, rule: CreatorUserRule::BLOCK, by: @maple)
+    CreatorVisibility.forget!
+  end
+
+  def random_preset
+    get_auth post_modulation_path(@centre, format: :json, q: "vanl", view_as: "member"), @asker
+    assert_response :success
+    response.parsed_body.fetch("presets").find { it["key"] == "random" }
+  end
+
+  def random_ids(preset)
+    (preset["prev_candidates"] + preset["next_candidates"]).pluck("id")
+  end
+
+  # Which of the two children the page names anywhere: the family strip, the
+  # flanks and the payload alike ("the lists drawn for either stand-in").
+  def named_on_page(mode)
+    get_auth post_path(@centre, preset: "modulation", view_as: mode), @asker
+    assert_response :success
+    [@open.id, @blocked.id].select { |id| response.body.match?(%r{(/posts/|data-id=.|"id":)#{id}\b}) }
   end
 
   setup do
@@ -206,6 +229,73 @@ class ViewAsTest < ActionDispatch::IntegrationTest
       assert_empty CreatorTagRelease.owned_names(stand_in)
       assert_empty CreatorVisibility.widened_post_ids_for(stand_in)
       assert_equal CreatorVisibility::HIDDEN, CreatorVisibility.decide(private_post, stand_in)
+    end
+
+    should "ask nothing about the galleries the member stand-in manages" do
+      CreatorGallery.create!(matrix_id: "@fern:41chan.net", slug: "fern-vm")
+      stand_in = ViewAs.for("member", viewer: @asker, request: ActionDispatch::TestRequest.create, safe_mode: false).viewer
+      CreatorVisibility.forget!
+      CreatorControl.expects(:controller_gallery_ids).never
+      assert_nil PostSurface.new(post: @before, viewer: stand_in).audience_payload
+    end
+  end
+
+  # Both stand-ins, in every list the page draws: the random preset and the
+  # family strip as well as the flanks. A creator's block names the asker, so
+  # neither stand-in gets past it. Random keeps no trail for a stand-in:
+  # nothing is written as them, to a settings row or to the asker's session.
+  # A visitor has no neighbours at all (PostSurface#can_browse?), so random
+  # is the member stand-in's alone; the visitor keeps the family strip.
+  context "the lists drawn for either stand-in" do
+    setup do
+      CreatorPrefixes.reset!
+      @tunnel = create(:builder_user, name: "tunnel")
+      @asker = create(:user)
+      @maple = create(:user)
+      @maple_gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-vl", user: @maple)
+      CreatorGallery.create!(matrix_id: "@oak:41chan.net", slug: "oak-vl", user: create(:user))
+      @centre = tunnel_post("vanl", creator: "@oak:41chan.net")
+      @open = tunnel_post("vanl", creator: "@oak:41chan.net", parent_id: @centre.id)
+      @blocked = tunnel_post("vanl", creator: "@maple:41chan.net", parent_id: @centre.id)
+      CreatorVisibility.forget!
+    end
+
+    teardown do
+      CreatorPrefixes.reset!
+    end
+
+    should "draw random's neighbours, write nothing, and leave out a creator who blocked the asker" do
+      assert_equal [@open.id, @blocked.id].sort, random_ids(random_preset).sort, "control: unblocked, the member stand-in is offered both"
+
+      block_the_asker
+      assert_no_difference -> { ModulationSetting.count } do
+        preset = random_preset
+        assert_not preset["unavailable"]
+        assert_equal 0, preset["history"]
+        assert_equal [@open.id], random_ids(preset)
+        assert_nil request.session[RandomTrail::SESSION_KEY], "member: nothing in the asker's session"
+
+        get_auth post_modulation_path(@centre, format: :json, q: "vanl", view_as: "visitor"), @asker
+        assert_response :success
+        assert_empty response.parsed_body["presets"], "a visitor walks nowhere, random included"
+        assert_empty response.parsed_body["candidates"]
+        assert_nil request.session[RandomTrail::SESSION_KEY], "visitor: nothing in the asker's session"
+      end
+      assert ModulationSetting.find_by(user_id: @asker.id)&.random_trails.blank?, "no trail kept for the asker either"
+    end
+
+    should "leave a creator who blocked the asker out of the family strip and the flanks" do
+      %w[member visitor].each do |mode|
+        assert_equal [@open.id, @blocked.id], named_on_page(mode), "control: unblocked, the #{mode} page names both"
+      end
+
+      block_the_asker
+      assert_equal [@open.id], named_on_page(nil), "control: the asker's own page leaves it out"
+      assert_equal [@open.id], named_on_page("member")
+      assert_equal [@open.id], named_on_page("visitor")
+      ids = candidate_ids(@centre, @asker, view_as: "member")
+      assert_includes ids, @open.id, "fixture: the member neighbours were built"
+      assert_not_includes ids, @blocked.id
     end
   end
 

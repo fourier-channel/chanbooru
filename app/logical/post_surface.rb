@@ -527,7 +527,8 @@ class PostSurface
   #   viewer manages (CreatorGallery#managed_by?), nil when there is none
   def audience_payload
     return @audience_payload if defined?(@audience_payload)
-    return @audience_payload = nil if viewer.nil? || viewer.is_anonymous? || viewer.is_banned?
+    # No id (the member stand-in, ViewAs) owns no gallery and manages none.
+    return @audience_payload = nil if viewer.nil? || viewer.id.nil? || viewer.is_anonymous? || viewer.is_banned?
     # Only an admin or the owner of a page can manage one (managed_by?): for
     # every other member -- on every payload fetch and prefetch -- the answer
     # is nil before anything asks who controls the post. Once per request.
@@ -815,7 +816,11 @@ class PostSurface
     { prev_ids: [], next_ids: [], prev_more: false, next_more: false, history: 0, unavailable: true }
   end
 
+  # No trail for a page drawn as a stand-in (ViewAs): nothing is written as
+  # them, so random takes the branch remembered nowhere -- no settings row
+  # (the member stand-in has no id to own one) and not the asker's session.
   def random_trail
+    return nil if CurrentUser.view_as.present?
     return nil if @session.nil? && (viewer.nil? || viewer.is_anonymous?)
 
     @random_trail ||= RandomTrail.for(viewer, @session, base_tags)
