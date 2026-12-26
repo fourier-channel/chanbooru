@@ -191,7 +191,7 @@ class LoginHelpControllerTest < ActionDispatch::IntegrationTest
 
     should "let an admin approve: the link shown once, stored nowhere, logged nowhere" do
       LoginHelp.any_instance.expects(:issue).with("walkprobe", request_id: @help_request.id, sign_out_all: false)
-               .returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now))
+               .returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: "queued"))
       log = StringIO.new
       logger = ActiveSupport::Logger.new(log)
       Rails.logger.broadcast_to(logger)
@@ -211,7 +211,7 @@ class LoginHelpControllerTest < ActionDispatch::IntegrationTest
 
     should "sign out everywhere only when the admin ticked it" do
       LoginHelp.any_instance.expects(:issue).with("walkprobe", request_id: @help_request.id, sign_out_all: true)
-               .returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now))
+               .returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: "queued"))
       put_auth password_reset_path, @admin, params: { login_help: { id: @help_request.id, decision: "approve", sign_out_all: "1" }}
 
       assert(@help_request.reload.sign_out_all)
@@ -224,6 +224,85 @@ class LoginHelpControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal("open", @help_request.reload.status)
       assert_match(/Fix: check the spelling/, response.body)
+    end
+
+    context "for an account at or above the approver's level" do
+      setup { @matrix_id = "@walkprobe:#{Danbooru.config.fourier_matrix_server_name}" }
+
+      should "refuse an admin approving for another admin's account, asking fourier-auth for nothing" do
+        create(:admin_user, matrix_id: @matrix_id)
+        LoginHelp.any_instance.expects(:issue).never
+        put_auth password_reset_path, @admin, params: { login_help: { id: @help_request.id, decision: "approve" }}
+
+        assert_response 403
+        assert_match(/site owner/, response.body)
+        assert_equal("open", @help_request.reload.status)
+      end
+
+      should "refuse an admin approving for the Owner's account" do
+        create(:owner_user, matrix_id: @matrix_id)
+        LoginHelp.any_instance.expects(:issue).never
+        put_auth password_reset_path, @admin, params: { login_help: { id: @help_request.id, decision: "approve" }}
+
+        assert_response 403
+        assert_equal("open", @help_request.reload.status)
+      end
+
+      should "let an admin approve for a moderator's account, below an admin" do
+        create(:moderator_user, matrix_id: @matrix_id)
+        LoginHelp.any_instance.expects(:issue).returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: "queued"))
+        put_auth password_reset_path, @admin, params: { login_help: { id: @help_request.id, decision: "approve" }}
+
+        assert_response :success
+        assert_equal("approved", @help_request.reload.status)
+      end
+
+      should "let the Owner approve for an admin's account" do
+        create(:admin_user, matrix_id: @matrix_id)
+        LoginHelp.any_instance.expects(:issue).returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: "queued"))
+        put_auth password_reset_path, create(:owner_user), params: { login_help: { id: @help_request.id, decision: "approve" }}
+
+        assert_response :success
+        assert_equal("approved", @help_request.reload.status)
+      end
+
+      should "let the Owner approve for an account at the Owner's own level" do
+        owner = create(:owner_user, matrix_id: @matrix_id)
+        LoginHelp.any_instance.expects(:issue).returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: "queued"))
+        put_auth password_reset_path, owner, params: { login_help: { id: @help_request.id, decision: "approve" }}
+
+        assert_response :success
+        assert_equal("approved", @help_request.reload.status)
+      end
+
+      should "still let an admin deny it" do
+        create(:admin_user, matrix_id: @matrix_id)
+        put_auth password_reset_path, @admin, params: { login_help: { id: @help_request.id, decision: "deny" }}
+
+        assert_equal("denied", @help_request.reload.status)
+      end
+
+      should "tell the admin on the review page that the Owner approves it" do
+        create(:admin_user, matrix_id: @matrix_id)
+        get_auth edit_password_reset_path(login_help: @help_request.id), @admin
+
+        assert_response :success
+        assert_select "input[name='login_help[decision]'][value='approve']", count: 0
+        assert_select "input[name='login_help[decision]'][value='deny']"
+        assert_match(/site owner/, response.body)
+      end
+    end
+
+    should "tell the admin whether fourier-auth told the account's owner" do
+      { "queued" => /owner of the account was told by direct message/,
+        "not queued: the notice could not be written: EACCES" => /NOT told.*the notice could not be written: EACCES.*Tell them yourself/m,
+        nil => /did not say whether the owner of the account was told/ }.each do |notice, said|
+        request = open_request("walkprobe#{notice.to_s.length}")
+        LoginHelp.any_instance.expects(:issue).returns(LoginHelp::Issued.new(link: LINK, expires_at: 1.day.from_now, owner_notice: notice))
+        put_auth password_reset_path, @admin, params: { login_help: { id: request.id, decision: "approve" }}
+
+        assert_match(said, response.body, "owner_notice #{notice.inspect}")
+      end
     end
 
     should "not decide a request twice" do

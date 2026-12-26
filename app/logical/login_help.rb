@@ -20,7 +20,10 @@
 class LoginHelp
   class Failure < StandardError; end
 
-  Issued = Data.define(:link, :expires_at)
+  # owner_notice: fourier-auth's word on whether it queued a direct message to
+  # the account's owner ("queued" or "not queued: <why>"); nil when it said
+  # nothing, as before it learned to.
+  Issued = Data.define(:link, :expires_at, :owner_notice)
   Standing = Data.define(:standing, :confirmed_at, :source)
 
   TIMEOUT = 10
@@ -43,7 +46,7 @@ class LoginHelp
     data = ask({ op: "issue", username: username, request_id: request_id, sign_out_all: sign_out_all })
     raise Failure, "fourier-auth answered an issue without an https link and expires_at. Fix: check fourier-auth's LOGIN_HELP settings" unless data["link"].to_s.start_with?("https://") && data["expires_at"].present?
 
-    Issued.new(link: data["link"], expires_at: Time.zone.parse(data["expires_at"]))
+    Issued.new(link: data["link"], expires_at: Time.zone.parse(data["expires_at"]), owner_notice: data["owner_notice"].presence)
   end
 
   def standing(username)

@@ -17,6 +17,16 @@
 
       <p class="w-full">It works once, until <%= @issued.expires_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>. Until it is opened, the account's password is unchanged.<% if @login_help.sign_out_all %> When it is opened, every session on the account is signed out.<% end %></p>
 
+      <p class="w-full">
+        <% if @issued.owner_notice == "queued" %>
+          The owner of the account was told by direct message that this link was approved, and will be told again when it is used.
+        <% elsif @issued.owner_notice %>
+          The owner of the account was NOT told by direct message: <%= @issued.owner_notice.delete_prefix("not queued: ") %>. Tell them yourself, from the account's own contact, before you send the link.
+        <% else %>
+          fourier-auth did not say whether the owner of the account was told. Tell them yourself, from the account's own contact, before you send the link.
+        <% end %>
+      </p>
+
       <p class="w-full"><%= link_to "Back to the dashboard", moderator_dashboard_path(anchor: "login-help-queue") %></p>
     </div>
   </div>

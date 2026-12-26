@@ -60,7 +60,14 @@
         <% end %>
       </p>
 
-      <% if @login_help.open? && decides %>
+      <% if @login_help.open? && decides && @login_help.owner_approves?(CurrentUser.user) %>
+        <p>This account is at or above your own level, so a link for it is the site owner's to approve. You may still deny the request.</p>
+        <%= form_tag(password_reset_path, method: :put) do %>
+          <%= hidden_field_tag "login_help[id]", @login_help.id, id: nil %>
+          <%= hidden_field_tag "login_help[decision]", "deny", id: nil %>
+          <%= submit_tag "Deny", class: "button-outline-danger" %>
+        <% end %>
+      <% elsif @login_help.open? && decides %>
         <%= form_tag(password_reset_path, method: :put, class: "flex flex-col gap-2") do %>
           <%= hidden_field_tag "login_help[id]", @login_help.id %>
           <%= hidden_field_tag "login_help[decision]", "approve" %>

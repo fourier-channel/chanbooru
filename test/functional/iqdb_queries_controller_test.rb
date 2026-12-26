@@ -200,6 +200,7 @@ class IqdbQueriesControllerTest < ActionDispatch::IntegrationTest
         end
 
         should "refuse a file over the size limit before opening it" do
+          assert_equal(10.megabytes, IqdbClient::MAX_QUERY_FILE_SIZE)
           MediaFile.expects(:open).never
           IqdbClient.any_instance.expects(:request).never
 

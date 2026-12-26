@@ -108,6 +108,16 @@ class LoginHelpRequest < ApplicationRecord
     User.find_by(matrix_id: "@#{username}:#{Danbooru.config.fourier_matrix_server_name}")
   end
 
+  # Whether approving needs the site Owner: a Login Help link resets the
+  # Matrix password, so an approver may not issue one for a booru account at
+  # or above their own level. Only the Owner may. Denying stays open to any
+  # admin. A Matrix account with no booru account is left to fourier-auth,
+  # which refuses its own protected and admin accounts.
+  def owner_approves?(approver)
+    target = booru_account
+    target.present? && target.level >= approver.level && !approver.is_owner?
+  end
+
   # The account's other requests, newest first.
   def earlier
     self.class.where(username: username).where.not(id: id).order(created_at: :desc)

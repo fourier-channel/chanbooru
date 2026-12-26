@@ -39,6 +39,14 @@ class LoginHelpTest < ActiveSupport::TestCase
     assert_equal({ op: "issue", username: "walkprobe", request_id: 42, sign_out_all: false }, @http.calls.sole[:options][:json])
   end
 
+  should "hand back whether fourier-auth told the account's owner, and nil when it did not say" do
+    @http.answer({ link: "https://auth.example.net/login?help#tok", expires_at: "2026-12-08T20:00:00Z", owner_notice: "queued" })
+    assert_equal("queued", @help.issue("walkprobe", request_id: 1, sign_out_all: false).owner_notice)
+
+    @http.answer({ link: "https://auth.example.net/login?help#tok", expires_at: "2026-12-08T20:00:00Z" })
+    assert_nil(@help.issue("walkprobe", request_id: 1, sign_out_all: false).owner_notice)
+  end
+
   should "refuse a link that is not https" do
     @http.answer({ link: "http://auth.example.net/login?help#tok", expires_at: "2026-12-08T20:00:00Z" })
 

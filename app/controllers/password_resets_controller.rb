@@ -140,6 +140,8 @@ class PasswordResetsController < ApplicationController
 
       case fields[:decision]
       when "approve"
+        next render_error_page(403, message: "A Login Help link for an account at or above your own level is the site owner's to approve. Nothing was changed; the request stays open.") if @login_help.owner_approves?(CurrentUser.user)
+
         sign_out_all = fields[:sign_out_all].to_s == "1"
         @issued = LoginHelp.new.issue(@login_help.username, request_id: @login_help.id, sign_out_all: sign_out_all)
         @login_help.update!(status: "approved", decider: CurrentUser.user, decided_at: Time.zone.now, sign_out_all: sign_out_all, link_expires_at: @issued.expires_at)
