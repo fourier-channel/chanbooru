@@ -76,6 +76,11 @@ class CreatorVisibilityLogTest < ActionDispatch::IntegrationTest
     put_auth creator_gallery_path(held), owner, params: { look_preset: "save", preset_name: "Cedar look" }
     code = held.issue_claim_code!(by: owner)
     held.redeem_claim_code!(code, matrix_id: "@cedar:41chan.net", user: create(:user))
+    # The Matrix standing door: an account refused because its Matrix
+    # account was locked, then let back in when it is good again.
+    standing = create(:user, matrix_id: "@standlog:41chan.net")
+    MatrixStanding.store(standing, LoginHelp::Standing.new(standing: "locked", confirmed_at: Time.zone.now, source: "mas"))
+    MatrixStanding.store(standing, LoginHelp::Standing.new(standing: "good", confirmed_at: Time.zone.now, source: "mas"))
   end
 
   should "write every admin-only category" do
