@@ -3053,6 +3053,7 @@ CREATE TABLE public.post_versions (
     added_tags text[] DEFAULT '{}'::text[] NOT NULL,
     removed_tags text[] DEFAULT '{}'::text[] NOT NULL
 );
+ALTER TABLE ONLY public.post_versions ALTER COLUMN removed_tags SET STATISTICS 1000;
 
 
 --
@@ -10454,6 +10455,7 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261230000003'),
 ('20261230000002'),
 ('20261230000001'),
 ('20261226000001'),

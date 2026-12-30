@@ -371,4 +371,20 @@ class PostVersionTest < ActiveSupport::TestCase
       assert_equal(one, lookups.call)
     end
   end
+
+  # Fork: the planner's estimate for a removed tag. Few versions remove any
+  # tag, so at the default target a sample can hold one removed tag at about
+  # 1% and nothing else; every other removed tag is then estimated at 0.5% of
+  # the table, and a cursor search walks the primary key across millions of
+  # rows instead of using the tag index. A larger target keeps rare tags in
+  # the statistics so the estimate stays near the real count.
+  context "The post_versions statistics" do
+    should "sample removed_tags at the raised target" do
+      target = PostVersion.connection.select_value(<<~SQL.squish)
+        SELECT attstattarget FROM pg_attribute
+        WHERE attrelid = 'post_versions'::regclass AND attname = 'removed_tags'
+      SQL
+      assert_equal 1000, target
+    end
+  end
 end
