@@ -76,6 +76,7 @@ class ChanbooruCanaryScriptTest < ActiveSupport::TestCase
     assert_match(/^SupplementaryGroups=auth-notices$/, service)
     assert_match(/^UMask=0022$/, service)
     assert_match(/^StateDirectory=fourier-login-notices$/, service)
+    assert_match(/^StateDirectoryMode=0700$/, service, "its rooms file names whom it sends to, and nothing outside the sender reads the folder")
     assert_match(%r{^ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send\.mjs #{spool} /var/lib/fourier-login-notices/rooms\.json --profile login-help --server 41chan\.net$}, service)
     assert_match(%r{^ReadWritePaths=#{spool} /run/fourier-hub$}, service)
     assert_match(/^ConditionPathIsDirectory=#{spool}$/, service)

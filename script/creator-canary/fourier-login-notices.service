@@ -8,7 +8,9 @@
 # made on the box, not by this repo: until the folder exists, every run is
 # skipped, not failed. The login-help profile carries only the notice texts
 # the sign-in service writes, keeps no hourly count file, and keeps its rooms
-# in its own state directory. Installed by bin/chanbooru-canary install.
+# in its own state directory, mode 0700: the rooms file names whom it
+# sends to, and nothing but this sender reads the folder. Installed by
+# bin/chanbooru-canary install.
 [Unit]
 Description=Login Help notices: send spooled notices as Fourier-chan
 After=fourier-hub.service
@@ -22,7 +24,7 @@ Group=fourier-guide
 SupplementaryGroups=auth-notices
 UMask=0022
 StateDirectory=fourier-login-notices
-StateDirectoryMode=0755
+StateDirectoryMode=0700
 ExecStart=/usr/bin/node /srv/danbooru/current/script/creator-canary/send.mjs /var/spool/fourier-login-notices /var/lib/fourier-login-notices/rooms.json --profile login-help --server 41chan.net
 NoNewPrivileges=yes
 ProtectSystem=strict
