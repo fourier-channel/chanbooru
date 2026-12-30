@@ -116,19 +116,29 @@ class FourierJailListing < ApplicationRecord
     exists?(md5: md5) || exists?(md5: vouched_records(FourierGenerationMetadata.where(md5: md5).or(FourierGenerationMetadata.where(raw_md5: md5))).flat_map { |record| [record.md5, record.raw_md5] }.compact)
   end
 
-  # Takes a released post off the list, by every md5 it is known by: the
-  # panel's release is its word that the post may stand.
-  def self.forget!(post)
-    identities = [post.md5, *FourierGenerationMetadata.where(md5: post.md5).pluck(:raw_md5), *FourierGenerationMetadata.where(raw_md5: post.md5).pluck(:md5)]
-    where(md5: identities.compact).delete_all
+  # Takes a released post off the list: the panel's release is its word that
+  # the post may stand. It leaves by its own md5, the md5 the panel asked to
+  # release, and the other md5 of its upload on a generation record a
+  # pipeline account filed -- the md5s it is listed by (#lists?). A record
+  # any builder filed takes nothing off: it could otherwise tie a jailed
+  # post to any listed md5, and one release would unlist that md5 too.
+  def self.forget!(post, asked_md5)
+    records = FourierGenerationMetadata.where(md5: post.md5).or(FourierGenerationMetadata.where(raw_md5: post.md5))
+    vouched = vouched_records(records).flat_map { |record| [record.md5, record.raw_md5] }
+    where(md5: [post.md5, asked_md5, *vouched].compact.uniq).delete_all
   end
 
   # Jails every live post the list (or these listed md5s) names, each under
   # its own lock, and answers how many it jailed. Each jailing commits on its
   # own, so one that raises leaves those before it standing and the list in
   # place: the next send jails the rest.
+  #
+  # The posts are found by id first, with no order or limit: in ordered,
+  # limited batches the planner walks every post by id instead of looking
+  # up each listed md5, and a first send of the full list took 23.7 s in one
+  # statement on a copy of the booru.
   def self.jail_listed!(md5s = nil)
-    matching_posts(md5s).where(is_deleted: false).find_each.count { |post| post.with_lock { post.jail_by_list! } }
+    Post.where(id: matching_posts(md5s).where(is_deleted: false).ids).find_each.count { |post| post.with_lock { post.jail_by_list! } }
   end
 
   # The posts the list (or these md5s, whether held or not) names: by their
@@ -137,7 +147,10 @@ class FourierJailListing < ApplicationRecord
     listed = md5s.nil? ? select(:md5).to_sql : sanitize_sql(["SELECT unnest(ARRAY[?]::varchar[])", md5s])
     records = FourierGenerationMetadata.where("md5 IN (#{listed}) OR raw_md5 IN (#{listed})")
     through = vouched_records(records).flat_map { |record| [record.md5, record.raw_md5] }.compact
-    Post.where("posts.md5 IN (#{listed})").or(Post.where(md5: through))
+    # One IN, never two joined by OR: an OR keeps the planner from looking
+    # each md5 up by the md5 index.
+    names = through.empty? ? listed : "#{listed} UNION ALL #{sanitize_sql(["SELECT unnest(ARRAY[?]::varchar[])", through])}"
+    Post.where("posts.md5 IN (#{names})")
   end
 
   # The generation records among these that a pipeline account filed.

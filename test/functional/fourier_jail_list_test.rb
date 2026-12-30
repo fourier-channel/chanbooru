@@ -253,11 +253,41 @@ class FourierJailListTest < ActionDispatch::IntegrationTest
     # Sampling's list measured 75,461 md5s on 2026-12-30. Made-up md5s, the
     # real count, through the real route: sent, then sent again unchanged
     # (what a resend does), then refused for one missing entry.
+    should "look up the listed posts by md5, with no order or limit on the lookup" do
+      md5s = Array.new(3) { real_md5 }
+      post = live_post(md5s[1])
+      raw = real_md5
+      file_record(post.md5, raw, @bot)
+
+      lookups = []
+      gauge = ActiveSupport::Notifications.subscribe("sql.active_record") do |event|
+        sql = event.payload[:sql].to_s
+        lookups << sql if sql.include?('FROM "posts"') && sql.include?("fourier_jail_listings")
+      end
+      send_full(md5s)
+      ActiveSupport::Notifications.unsubscribe(gauge)
+      assert_response :success
+      assert_equal 1, response.parsed_body["jailed"]
+
+      # Ordered and limited (find_each), or two INs joined by OR, the
+      # planner walks every post by id instead of looking up each listed md5:
+      # 23.7 s for a first send at 75,461 md5s on a copy of the booru.
+      assert_equal 1, lookups.size, lookups.join("\n")
+      assert_no_match(/\bLIMIT\b|\bORDER BY\b|\bOR\b/, lookups.first)
+    end
+
     should "take a list of the real size in one request" do
       md5s = Array.new(75_461) { real_md5 }
       post = live_post(md5s[40_000])
 
+      # The jail account's level gives it a per-statement timeout in
+      # production, so the longest single statement is the number to watch,
+      # not the request's total. This copy holds a few posts; production's
+      # statements over its posts take longer.
+      longest = 0.0
+      gauge = ActiveSupport::Notifications.subscribe("sql.active_record") { |event| longest = [longest, event.duration / 1000].max }
       took = Benchmark.realtime { send_full(md5s) }
+      ActiveSupport::Notifications.unsubscribe(gauge)
       assert_response :success
       assert_equal 75_461, response.parsed_body["count"]
       assert_equal digest(md5s), response.parsed_body["digest"]
@@ -274,7 +304,7 @@ class FourierJailListTest < ActionDispatch::IntegrationTest
       assert_equal 1, response.parsed_body["missing"]
       assert_equal 75_461, FourierJailListing.count
 
-      puts format("\njail list, 75,461 made-up md5s: first send %.2f s, resend %.2f s, short list refused %.2f s", took, again, refused)
+      puts format("\njail list, 75,461 made-up md5s: first send %.2f s (longest statement %.2f s), resend %.2f s, short list refused %.2f s", took, longest, again, refused)
     end
   end
 
@@ -557,6 +587,64 @@ class FourierJailListTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_equal 0, response.parsed_body["jailed"]
       assert_not released.reload.is_deleted?
+    end
+
+    should "leave an md5 listed that only a record no pipeline account filed ties to the post" do
+      post = jailed_post
+      unrelated = real_md5
+      send_changes(add: [post.md5, unrelated])
+      file_record(post.md5, unrelated, create(:builder_user))
+
+      body = release(post.md5)
+
+      assert_equal true, body["released"]
+      assert_equal [unrelated], FourierJailListing.pluck(:md5)
+    end
+
+    should "take the post's other md5 off the list when a pipeline account filed the record" do
+      post = jailed_post
+      raw = real_md5
+      other = real_md5
+      file_record(post.md5, raw, @bot)
+      send_changes(add: [raw, other])
+
+      body = release(post.md5)
+
+      assert_equal true, body["released"]
+      assert_equal [other], FourierJailListing.pluck(:md5)
+    end
+
+    should "take the asked md5 off the list when it reached the post through any record" do
+      post = jailed_post
+      raw = real_md5
+      other = real_md5
+      link(post.md5, raw)
+      send_changes(add: [raw, other])
+
+      body = release(raw)
+
+      assert_equal true, body["released"]
+      assert_equal [other], FourierJailListing.pluck(:md5)
+      assert_live(post)
+    end
+
+    should "stand for a live post that carried the tag and was never deleted, past a later list" do
+      post = as_the_jail { create(:post, uploader: @bot, md5: real_md5, tag_string: "landscape #{JAIL_TAG}") }
+      raw = real_md5
+      file_record(post.md5, raw, @bot)
+
+      body = release(post.md5)
+
+      assert_response :success
+      assert_equal "already active", body["reason"]
+      assert_live(post)
+      assert post.released_from_jail?
+
+      send_full([raw, real_md5])
+
+      assert_response :success
+      assert_equal 0, response.parsed_body["jailed"]
+      assert_live(post)
     end
   end
 

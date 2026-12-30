@@ -259,6 +259,10 @@ class ModAction < ApplicationRecord
     creator_gallery_change: 1138,
     user_matrix_standing_refused: 1139,
     user_matrix_standing_restored: 1140,
+    # The jail panel's release of a live post that carried the jail's tag but
+    # was never deleted by the jail: the tag lifted, and the release recorded
+    # so Post#released_from_jail? covers it (FourierJailController#decide!).
+    post_jail_release: 1141,
   }
 
   normalizes :category, with: ->(category) { category.to_s.parameterize.underscore.presence }

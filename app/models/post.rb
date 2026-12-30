@@ -3148,9 +3148,13 @@ class Post < ApplicationRecord
     # still jailed when it gains a banished tag. Asked only when a jailing is
     # due (a banished tag gained, a listed md5) or a jail list is previewed,
     # so the queries are off every ordinary save.
+    #
+    # A post that carried the jail's tag but was never deleted by the jail has
+    # no such undeletion: the panel's release of it is logged instead
+    # (post_jail_release), and counts until the jail first deletes it.
     def released_from_jail?
       first_jailing = Post.jail_deletions.where(subject_id: id).minimum(:id)
-      return false if first_jailing.nil?
+      return ModAction.exists?(subject: self, category: :post_jail_release) if first_jailing.nil?
 
       ModAction.where(subject: self, category: :post_undelete).exists?(["id > ?", first_jailing])
     end

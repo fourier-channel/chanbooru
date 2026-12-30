@@ -58,9 +58,10 @@
 # under its own lock as above. The answer is the md5's own post's (or, with
 # none, the lowest id's), status and fields as for one post, plus `posts`:
 # one result per post, its fields with post_id and `stands` (live and
-# untagged after the answer). A released post leaves the jail list by every
-# md5 it is known by (FourierJailListing.forget!), so no listed md5 jails it
-# again.
+# untagged after the answer). A released post leaves the jail list by its
+# own md5, the md5 asked, and the md5s a pipeline account's generation record
+# ties to it (FourierJailListing.forget!), so no md5 it is listed by jails it
+# again; an md5 only a builder's record ties to it stays listed.
 #
 # UNBANISH, the panel's other verb (operator ruling 2026-10-12): POST
 # /fourier_jail/release.json with unbanish=<tag name>&by=<panel user>
@@ -231,7 +232,7 @@ class FourierJailController < ApplicationController
     # it, a moderator's deletion landing between the two would be undone by a
     # verdict about the deletion before it.
     results = holders.map do |post|
-      status, body = post.with_lock { decide!(post) }
+      status, body = post.with_lock { decide!(post, md5) }
       [status, body.merge(post_id: post.id, stands: !post.is_deleted? && !post.has_tag?(JAIL_TAG))]
     end
     status, body = results.first
@@ -458,7 +459,8 @@ class FourierJailController < ApplicationController
   end
 
   # [status, body] for a post read under the lock, acting as it says.
-  def decide!(post)
+  # `asked_md5` is the md5 the panel asked to release.
+  def decide!(post, asked_md5)
     tagged = post.has_tag?(JAIL_TAG)
     if post.legal_hold?
       return [422, { released: false, reason: A_LEGAL_HOLD, deleted: post.is_deleted?, jailed: tagged || post.jailed?, hold: true }]
@@ -473,14 +475,21 @@ class FourierJailController < ApplicationController
       return [422, { released: false, reason: "not jailed", deleted: false, jailed: false }] unless tagged || Post.jail_deletions.exists?(subject_id: post.id)
 
       # A release is the panel's word that the post may stand: it leaves the
-      # jail list before the save, which would otherwise jail it again.
-      FourierJailListing.forget!(post)
-      untag!(post) if tagged
+      # jail list before the save, which would otherwise jail it again. A
+      # post that carried the tag but was never deleted by the jail has no
+      # undeletion to prove the release (Post#released_from_jail?), so the
+      # release is logged (post_jail_release): a later list naming an md5
+      # the post is known by must not jail it again.
+      FourierJailListing.forget!(post, asked_md5)
+      if tagged
+        untag!(post)
+        ModAction.log("released post ##{post.id} from the jail, never deleted by it", :post_jail_release, subject: post, user: CurrentUser.user) unless Post.jail_deletions.exists?(subject_id: post.id)
+      end
       return [200, { released: false, reason: "already active" }]
     end
 
     if post.deletion_is_the_jails?
-      FourierJailListing.forget!(post)
+      FourierJailListing.forget!(post, asked_md5)
       release!(post)
       [200, { released: true }]
     else
