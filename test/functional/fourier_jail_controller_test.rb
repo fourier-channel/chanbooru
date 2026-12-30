@@ -67,7 +67,8 @@ class FourierJailControllerTest < ActionDispatch::IntegrationTest
       post_auth fourier_jail_release_path, @bot, params: { md5: post.md5 }
 
       assert_response :success
-      assert_equal({ "post_id" => post.id, "released" => true }, response.parsed_body)
+      assert_equal({ "post_id" => post.id, "released" => true }, response.parsed_body.except("posts"))
+      assert_equal([{ "post_id" => post.id, "released" => true, "stands" => true }], response.parsed_body["posts"])
       post.reload
       assert_equal(false, post.is_deleted)
       assert_not post.has_tag?(JAIL_TAG)

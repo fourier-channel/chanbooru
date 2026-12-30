@@ -83,6 +83,18 @@ class FourierGenerationMetadata < ApplicationRecord
   validates :source, inclusion: { in: SOURCES }
   validates :poster, format: { with: POSTER }, length: { maximum: MAX_POSTER_LENGTH }, allow_nil: true
 
+  # The account whose write vouches for this record: the jail list follows a
+  # record from one md5 of an upload to the other only when a pipeline
+  # account (TagBanishment.pipeline?) is its filer. Set by every accepted
+  # write (#filer_after), and never in an answer.
+  belongs_to :filed_by, class_name: "User", optional: true
+
+  # The jail list (FourierJailListing) names a post by either md5 of its
+  # upload, and the original reaches the booru only here, often after the
+  # post: a record that ties a listed md5 to a live post jails it now, and so
+  # does a pipeline account's write that makes an existing record count.
+  after_save :jail_listed_post, if: -> { saved_change_to_md5? || saved_change_to_raw_md5? || saved_change_to_filed_by_id? }
+
   def self.valid_md5?(md5)
     md5.is_a?(String) && md5.match?(MD5)
   end
@@ -127,6 +139,13 @@ class FourierGenerationMetadata < ApplicationRecord
     fields.sum { |key, value| key.to_s.bytesize + value.to_s.bytesize }
   end
 
+  # Who files this record after an accepted write by `user`: the writer,
+  # unless the record's filer is a pipeline account and the writer is not --
+  # a builder's write never takes a pipeline account's word off a record.
+  def filer_after(user)
+    (TagBanishment.pipeline?(filed_by) && !TagBanishment.pipeline?(user)) ? filed_by : user
+  end
+
   # May a write naming `poster` replace this record's fields? The poster the
   # record was first written with, or none -- an admin-initiated re-read,
   # which carries no sender. An MXID compares case-insensitively, as
@@ -148,5 +167,12 @@ class FourierGenerationMetadata < ApplicationRecord
       created_at: created_at,
       updated_at: updated_at,
     }
+  end
+
+  private
+
+  def jail_listed_post
+    listed = FourierJailListing.where(md5: [md5, raw_md5].compact).pluck(:md5)
+    FourierJailListing.jail_listed!(listed) if listed.any?
   end
 end

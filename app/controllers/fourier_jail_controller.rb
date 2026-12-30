@@ -50,6 +50,18 @@
 # the caller can tell a finished release from a stuck one without reading the
 # post back, which it cannot do for a deleted post.
 #
+# WHICH POSTS. One upload is two md5s, the bytes as they arrived and the
+# stripped file the booru holds, tied by a generation record; either may be
+# a post's, and a pair may be two posts. A release by md5 acts on every post
+# that holds it (Post.holds_matches: the post with that md5, and the post
+# with the other md5 of any record naming it, either way), each decided
+# under its own lock as above. The answer is the md5's own post's (or, with
+# none, the lowest id's), status and fields as for one post, plus `posts`:
+# one result per post, its fields with post_id and `stands` (live and
+# untagged after the answer). A released post leaves the jail list by every
+# md5 it is known by (FourierJailListing.forget!), so no listed md5 jails it
+# again.
+#
 # UNBANISH, the panel's other verb (operator ruling 2026-10-12): POST
 # /fourier_jail/release.json with unbanish=<tag name>&by=<panel user>
 # [&note=]. The panel lists the booru's banished tags (it reads their names
@@ -69,6 +81,21 @@
 # expunged: false, resend: true, reason "not reached ..."; 422 for a
 # missing, malformed or over-long list. A booru older than this verb answers
 # it as a release with no md5: 422, "md5 must be 32 hex characters".
+#
+# THE JAIL LIST (FourierJailListing, 2026-12-30): the jail panel's jailed
+# md5s, kept by the booru so it jails a matching post where the post lands.
+#   POST {"jail_list": {"md5s": [...], "count": N, "digest": D}} -- the
+#     whole list; D is sha256 of the sorted md5s joined by "\n". It may only
+#     grow: one lacking an md5 the booru holds is refused, 422 {reason,
+#     missing}. POST {"jail_list": {"add": [...], "remove": [...]}} -- a
+#     change to it. Either answers {count, digest, jailed}, jailed being how
+#     many live posts it jailed then; 422 {reason} for a list that does not
+#     check out, having written nothing. "preview": true beside a whole list
+#     writes nothing and answers {count, digest, adds, missing, would_jail,
+#     already_deleted, legal_hold, released}. GET ?jail_list=1 answers count
+#     and digest only, never the md5s. A release takes the post off the
+#     list. The jail feed (GET ?since=) names its jailings' actor
+#     "jail list".
 #
 # GATE 3 FOR POSTS (fourier-basis docs/design/GATE3_MATRIX_POSTS.md), more
 # modes of the same route -- no new route (ruling 2026-09-24):
@@ -135,6 +162,7 @@ class FourierJailController < ApplicationController
     return quarantine_document if params[:quarantine].to_s.truthy?
 
     jail_panel_only!
+    return render json: FourierJailListing.state if params[:jail_list].to_s.truthy?
 
     since = params[:since].to_i
     rows = ModAction.where(category: :post_jail, subject_type: "Post", creator: User.system)
@@ -152,6 +180,7 @@ class FourierJailController < ApplicationController
       actor, moderator = case reason
       when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}moderator (\S+), from the (?:post page|posts grid)\z/o then ["pill moderator", $1]
       when "#{Post::JAIL_DELETION_REASON}banished tag" then ["banished tag", nil]
+      when Post::JAIL_LIST_REASON then ["jail list", nil]
       when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}(\S+) banished a tag, from the review queue\z/o then ["banish", $1]
       when /\A#{Regexp.escape(Post::JAIL_DELETION_REASON)}(\S+) (?:tagged a deleted post|deleted a post tagged) /o then ["booru user", $1]
       else ["booru user", nil]
@@ -175,6 +204,7 @@ class FourierJailController < ApplicationController
     jail_panel_only!
     return unbanish if params.key?(:unbanish)
     return purge if params.key?(:purge)
+    return jail_list if params.key?(:jail_list)
     return flagged_verdict(:release) if params.key?(:release_flagged)
     return flagged_verdict(:banish) if params.key?(:banish_flagged)
 
@@ -186,23 +216,48 @@ class FourierJailController < ApplicationController
       return render json: { released: false, reason: "md5 must be 32 hex characters" }, status: 422
     end
 
-    # Post.find_by, NOT a tag search: the model has no opinion about who may
-    # see the post, which is why the search route could not see these and
-    # this one can. A missing post is reported in the BODY, not as a 404, so
-    # "no such image" never looks like "no release endpoint".
-    post = Post.find_by(md5: md5)
-    if post.nil?
-      return render json: { released: false, reason: "no such post" }, status: 200
+    # Every post that holds the md5 (see the header), the md5's own post
+    # first. Post.holds_matches as a model scope, NOT a tag search: the model
+    # has no opinion about who may see the post, which is why the search
+    # route could not see these and this one can. A missing post is reported
+    # in the BODY, not as a 404, so "no such image" never looks like "no
+    # release endpoint".
+    holders = Post.holds_matches(md5).sort_by { |post| [(post.md5 == md5) ? 0 : 1, post.id] }
+    if holders.empty?
+      return render json: { released: false, reason: "no such post", posts: [] }, status: 200
     end
 
-    # The verdict and the write under ONE lock: decided outside it, a
-    # moderator's deletion landing between the two would be undone by a
+    # Each decision and its write under that post's ONE lock: decided outside
+    # it, a moderator's deletion landing between the two would be undone by a
     # verdict about the deletion before it.
-    status, body = post.with_lock { decide!(post) }
-    render json: body.merge(post_id: post.id), status: status
+    results = holders.map do |post|
+      status, body = post.with_lock { decide!(post) }
+      [status, body.merge(post_id: post.id, stands: !post.is_deleted? && !post.has_tag?(JAIL_TAG))]
+    end
+    status, body = results.first
+    render json: body.except(:stands).merge(posts: results.map(&:second)), status: status
   end
 
   private
+
+  # The jail list, whole or changed, for the jail panel (see the header).
+  def jail_list
+    list = params[:jail_list]
+    return render json: { reason: "jail_list must be an object: {md5s, count, digest} or {add, remove}" }, status: 422 unless list.is_a?(ActionController::Parameters)
+
+    if list.key?(:md5s)
+      return render json: { reason: "send the whole list (md5s) or a change (add, remove), not both: nothing was written" }, status: 422 if list.key?(:add) || list.key?(:remove)
+
+      md5s, count, digest = list[:md5s] || [], list[:count], list[:digest]
+      render json: list[:preview].to_s.truthy? ? FourierJailListing.preview(md5s, count: count, digest: digest) : FourierJailListing.replace!(md5s, count: count, digest: digest)
+    else
+      return render json: { reason: "preview is for a whole list (md5s): a change is not previewed; nothing was written" }, status: 422 if list.key?(:preview)
+
+      render json: FourierJailListing.change!(list[:add], list[:remove])
+    end
+  rescue FourierJailListing::Invalid => e
+    render json: { reason: e.message, **e.details }, status: 422
+  end
 
   # The junk purge, for the jail panel (see the header): one result per md5.
   def purge
@@ -417,11 +472,15 @@ class FourierJailController < ApplicationController
       # touched is "not jailed".
       return [422, { released: false, reason: "not jailed", deleted: false, jailed: false }] unless tagged || Post.jail_deletions.exists?(subject_id: post.id)
 
+      # A release is the panel's word that the post may stand: it leaves the
+      # jail list before the save, which would otherwise jail it again.
+      FourierJailListing.forget!(post)
       untag!(post) if tagged
       return [200, { released: false, reason: "already active" }]
     end
 
     if post.deletion_is_the_jails?
+      FourierJailListing.forget!(post)
       release!(post)
       [200, { released: true }]
     else

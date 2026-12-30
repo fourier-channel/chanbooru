@@ -161,6 +161,7 @@ favorite_groups: name=fill post_ids=keep
 forum_posts: body=fill
 forum_topics: title=fill
 fourier_generation_metadata: md5=keep source=keep poster=map fields=fill raw_md5=keep
+fourier_jail_listings: md5=purge
 fourier_post_creators: mxid=map
 fourier_tag_sources: tag=map
 good_job_batches: id=purge description=purge serialized_properties=purge on_finish=purge on_success=purge on_discard=purge callback_queue_name=purge
@@ -729,12 +730,13 @@ $$ SELECT CASE WHEN p IS NULL OR jsonb_typeof(p) <> 'object' THEN '{}'::jsonb EL
 -- set (Matrix ids; stale on any copy, so it would count no votes anyway), Login
 -- Help requests (account names, contacts and notes), the creator-data
 -- canary's alerts (each names a creator and an admin, and a pending one would
--- be sent again from dev), and the derived link table (every text it indexed
--- is replaced below).
+-- be sent again from dev), the jail list (moderation data a dev copy has no
+-- use for), and the derived link table (every text it indexed is replaced
+-- below).
 TRUNCATE good_job_executions, good_jobs, good_job_batches, good_job_processes, good_job_settings,
          rate_limits, ip_geolocations, site_credentials, api_keys, signup_tokens, ip_bans, dtext_links,
          user_events, login_sessions, user_sessions, upgrade_codes, user_upgrades, matrix_voice_sets,
-         login_help_requests, creator_canary_alerts;
+         login_help_requests, creator_canary_alerts, fourier_jail_listings;
 
 -- ---------------------------------------------------------------------------
 \echo '[anon] 6/9 delete what is not a booru post'

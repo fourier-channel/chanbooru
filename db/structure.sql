@@ -1650,7 +1650,8 @@ CREATE TABLE public.fourier_generation_metadata (
     fields jsonb NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    raw_md5 character varying
+    raw_md5 character varying,
+    filed_by_id bigint
 );
 
 
@@ -1671,6 +1672,37 @@ CREATE SEQUENCE public.fourier_generation_metadata_id_seq
 --
 
 ALTER SEQUENCE public.fourier_generation_metadata_id_seq OWNED BY public.fourier_generation_metadata.id;
+
+
+--
+-- Name: fourier_jail_listings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fourier_jail_listings (
+    id bigint NOT NULL,
+    md5 character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: fourier_jail_listings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.fourier_jail_listings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: fourier_jail_listings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.fourier_jail_listings_id_seq OWNED BY public.fourier_jail_listings.id;
 
 
 --
@@ -4545,6 +4577,13 @@ ALTER TABLE ONLY public.fourier_generation_metadata ALTER COLUMN id SET DEFAULT 
 
 
 --
+-- Name: fourier_jail_listings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fourier_jail_listings ALTER COLUMN id SET DEFAULT nextval('public.fourier_jail_listings_id_seq'::regclass);
+
+
+--
 -- Name: fourier_post_creators id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -5285,6 +5324,14 @@ ALTER TABLE ONLY public.forum_topics
 
 ALTER TABLE ONLY public.fourier_generation_metadata
     ADD CONSTRAINT fourier_generation_metadata_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fourier_jail_listings fourier_jail_listings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fourier_jail_listings
+    ADD CONSTRAINT fourier_jail_listings_pkey PRIMARY KEY (id);
 
 
 --
@@ -7035,6 +7082,13 @@ CREATE UNIQUE INDEX index_fourier_generation_metadata_on_md5 ON public.fourier_g
 --
 
 CREATE UNIQUE INDEX index_fourier_generation_metadata_on_raw_md5 ON public.fourier_generation_metadata USING btree (raw_md5) WHERE (raw_md5 IS NOT NULL);
+
+
+--
+-- Name: index_fourier_jail_listings_on_md5; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_fourier_jail_listings_on_md5 ON public.fourier_jail_listings USING btree (md5);
 
 
 --
@@ -10400,6 +10454,8 @@ ALTER TABLE ONLY public.creator_user_rules
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261230000002'),
+('20261230000001'),
 ('20261226000001'),
 ('20261214000001'),
 ('20261213000004'),

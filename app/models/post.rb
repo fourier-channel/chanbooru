@@ -90,6 +90,7 @@ class Post < ApplicationRecord
   before_save :update_tag_category_counts
   before_save :note_banished_tags_gained # fork: the booru's own jail, see jail_on_banished_tags
   before_save :note_jailing_entered # fork: every booru-side jailing reaches the jail panel, see report_jailing_entered
+  before_save :note_jail_list_due # fork: the jail list, see JailListMethods
   before_create :remove_blank_artist_commentary
   before_create :autoban
   before_create :start_matrix_post_closed # fork: gate 3 for posts, see record_post_mxc
@@ -101,7 +102,8 @@ class Post < ApplicationRecord
   after_save :report_jailing_entered
   after_save :note_jail_state_change # fork: boo.122 D3, see Post.untagged_jailed_ids
   after_save :sync_stock_submission # fork: Waveboard, see WaveboardStock
-  after_save :jail_on_banished_tags # fork: LAST, because it saves again (see create_version)
+  after_save :jail_on_banished_tags # fork: LAST but one, because it saves again (see create_version)
+  after_save :jail_on_jail_list # fork: LAST, after the banished-tag jail, which it then finds done
   after_create_commit :update_iqdb
   after_commit :announce_jail_state_change # fork: boo.122 D3
   after_rollback :forget_jail_state_change # fork: boo.122 D3
@@ -3133,6 +3135,26 @@ class Post < ApplicationRecord
   # those nested saves run this hook too and must not erase what the outer
   # save found.
   concerning :BanishedTagJailMethods do
+    # RELEASED = the jail deleted it (Post.jail_deletions: proved by the
+    # account that acted, under the name it held then or holds now, never by
+    # the words) and an undeletion was logged after that. Every ordinary
+    # undelete door refuses a post whose standing deletion is the jail's
+    # (PostApproval, the pill, Post#jailed?), so since 2026-10-10 that
+    # undeletion is the release route's (FourierJailController#release!);
+    # before then it was a human's approval, a release as well. A flag's
+    # words prove nothing: any member can type "troll jail" into a flag,
+    # which Post#delete! then marks succeeded, and any approver into a
+    # deletion reason (boo.122 C3). A post a moderator merely undeleted is
+    # still jailed when it gains a banished tag. Asked only when a jailing is
+    # due (a banished tag gained, a listed md5) or a jail list is previewed,
+    # so the queries are off every ordinary save.
+    def released_from_jail?
+      first_jailing = Post.jail_deletions.where(subject_id: id).minimum(:id)
+      return false if first_jailing.nil?
+
+      ModAction.where(subject: self, category: :post_undelete).exists?(["id > ?", first_jailing])
+    end
+
     private
 
     def note_banished_tags_gained
@@ -3170,24 +3192,40 @@ class Post < ApplicationRecord
       CurrentUser.set(user: User.system, safe_mode: false) { add_jail_tag! }
       jail_by_booru!(reason)
     end
+  end
 
-    # RELEASED = the jail deleted it (Post.jail_deletions: proved by the
-    # account that acted, under the name it held then or holds now, never by
-    # the words) and an undeletion was logged after that. Every ordinary
-    # undelete door refuses a post whose standing deletion is the jail's
-    # (PostApproval, the pill, Post#jailed?), so since 2026-10-10 that
-    # undeletion is the release route's (FourierJailController#release!);
-    # before then it was a human's approval, a release as well. A flag's
-    # words prove nothing: any member can type "troll jail" into a flag,
-    # which Post#delete! then marks succeeded, and any approver into a
-    # deletion reason (boo.122 C3). A post a moderator merely undeleted is
-    # still jailed when it gains a banished tag. Asked only when a banished
-    # tag was gained, so the queries are off every ordinary save.
-    def released_from_jail?
-      first_jailing = Post.jail_deletions.where(subject_id: id).minimum(:id)
-      return false if first_jailing.nil?
+  # THE JAIL LIST (FourierJailListing): a post live after a save that made
+  # it, gave it a new md5 (a replacement) or undeleted it, and listed, is
+  # jailed in that save, the way the banished-tag failsafe jails one --
+  # because a list honoured only when the panel next looks is honoured only
+  # then. The jail panel's release takes the post off the list first.
+  # Noted before the save, acted on after it, for the reason
+  # BanishedTagJailMethods gives.
+  concerning :JailListMethods do
+    # Tagged and deleted as the jail list's, unless the post is already
+    # deleted, is a legal hold, or was released from the jail before: a
+    # release is the panel's word that the post may stand. True when it
+    # jailed. Callers hold the post's lock (FourierJailListing.jail_listed!)
+    # or are inside its save.
+    def jail_by_list! # rubocop:disable Naming/PredicateMethod -- it jails; the answer is for the list's count
+      return false if is_deleted? || Post.where(id: id).pick(:is_deleted) || legal_hold? || released_from_jail?
 
-      ModAction.where(subject: self, category: :post_undelete).exists?(["id > ?", first_jailing])
+      self.old_tag_string = self.old_rating = self.old_source = self.old_parent_id = nil
+      CurrentUser.set(user: User.system, safe_mode: false) { add_jail_tag! }
+      jail_by_booru!(JAIL_LIST_REASON)
+      true
+    end
+
+    private
+
+    def note_jail_list_due
+      @jail_list_due = true if new_record? || md5_changed? || (is_deleted_changed? && !is_deleted?)
+    end
+
+    def jail_on_jail_list
+      due = @jail_list_due
+      @jail_list_due = nil
+      jail_by_list! if due && !is_deleted? && FourierJailListing.lists?(md5)
     end
   end
 
@@ -3213,6 +3251,8 @@ class Post < ApplicationRecord
   # booru's own system user, which the banished-tag failsafe and the pill's
   # jail-on delete as (#jail_by_booru!).
   JAIL_DELETION_REASON = "troll jail: "
+  # The reason a list jailing gives (FourierJailListing, Post#jail_by_list!).
+  JAIL_LIST_REASON = "troll jail: jail list"
   # The mod action categories #jailed? reads (#deletion_is_the_jails?,
   # #jailing_stands?), and so the ones that move Post.untagged_jailed_ids.
   JAIL_LOG_CATEGORIES = %w[post_delete post_undelete post_jail post_unjail].freeze

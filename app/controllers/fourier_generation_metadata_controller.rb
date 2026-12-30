@@ -210,12 +210,12 @@ class FourierGenerationMetadataController < ApplicationController
         end
 
         owner = poster || FourierGenerationMetadata.recorded_creator_for(md5)
-        record = FourierGenerationMetadata.create!(md5: md5, raw_md5: raw_md5, source: source, poster: owner, fields: fields)
+        record = FourierGenerationMetadata.create!(md5: md5, raw_md5: raw_md5, source: source, poster: owner, fields: fields, filed_by: CurrentUser.user)
       elsif record.raw_md5.present? && record.raw_md5 != raw_md5
         return conflict("raw_md5_mismatch", "the record for md5 #{md5} was filed from a different original (raw_md5 #{record.raw_md5}, not #{raw_md5})",
                         "two originals stripped to the same bytes, and the record keeps the first one's text; nothing was changed. If this original's text is the one wanted, that is an admin's database change")
       elsif record.replaceable_by?(poster)
-        changes = { fields: fields }
+        changes = { fields: fields, filed_by: record.filer_after(CurrentUser.user) }
         changes[:poster] = FourierGenerationMetadata.recorded_creator_for(md5) if poster.nil? && record.poster.nil?
         record.update!(changes.compact)
       else
