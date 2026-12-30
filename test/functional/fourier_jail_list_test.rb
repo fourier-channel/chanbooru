@@ -696,6 +696,27 @@ class FourierJailListTest < ActionDispatch::IntegrationTest
       assert_live(post)
     end
 
+    should "not release or touch a jailed post a record names a filer for that no account has" do
+      post = jailed_post
+      raw = real_md5
+      record = link(post.md5, raw)
+      record.update_columns(filed_by_id: User.maximum(:id) + 1000) # rubocop:disable Rails/SkipsModelValidations -- a filer whose account row is gone; the column has no foreign key
+      assert_nil record.reload.filed_by
+      state = lambda do
+        post.reload
+        [post.attributes, post.flags.order(:id).pluck(:id, :status), post.appeals.order(:id).pluck(:id, :status),
+         post.versions.count, ModAction.where(subject: post).count]
+      end
+      before = state.call
+
+      body = release(raw)
+
+      assert_response 422
+      assert_equal [false, true], body.values_at("released", "refused_tie")
+      assert_equal [[post.id, false, true]], body["posts"].map { |entry| entry.values_at("post_id", "released", "refused_tie") }
+      assert_equal before, state.call
+    end
+
     should "take the asked md5 off the list when it reached the post through any record" do
       post = jailed_post
       raw = real_md5
