@@ -34,7 +34,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
 
   # secret_file_check run alone, with stat answering the owner and group the
   # box would show (the test container cannot chown to root).
-  def secret_check(body, mode: 0o640, uid: 0, gid: 999, exists: true)
+  def secret_check(body, mode: 0o640, uid: 0, gid: 64_570, exists: true)
     Dir.mktmpdir do |dir|
       file = "#{dir}/redis-auth.conf"
       if exists
@@ -43,7 +43,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       end
       stub = "stat() { case \"$2\" in %u) echo #{uid};; %g) echo #{gid};; *) command stat \"$@\";; esac; }"
       out, err, st = Open3.capture3("bash", "-c", "#{stub}\n#{function("secret_file_check")}\nsecret_file_check \"$1\" \"$2\" \"$3\" \"fix: the remedy.\"",
-                                    "bash", file, "999", "^requirepass [0-9a-f]{32,}$")
+                                    "bash", file, "64570", "^requirepass [0-9a-f]{32,}$")
       assert_empty err
       [st.exitstatus, out]
     end
@@ -85,6 +85,12 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     should "be reached by a URL with no password in it" do
       assert_nil URI.parse(service("danbooru").dig("environment", "DANBOORU_REDIS_URL")).password
     end
+
+    # redis-auth.conf is owner 0, gid 64570, mode 0640. Run as root, the image's
+    # entrypoint would drop to its own group 999 and could not read it.
+    should "run as uid 999 with the password file's group, 64570" do
+      assert_equal "999:64570", service("redis")["user"]
+    end
   end
 
   context "the password files" do
@@ -108,7 +114,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     end
 
     should "refuse a file others can read, one not root's, and one of another group" do
-      [{ mode: 0o644 }, { mode: 0o660 }, { uid: 1000 }, { gid: 0 }].each do |bad|
+      [{ mode: 0o644 }, { mode: 0o660 }, { uid: 1000 }, { gid: 0 }, { gid: 999 }].each do |bad|
         status, out = secret_check("requirepass #{"ab" * 16}\n", **bad)
         assert_equal 1, status, bad.inspect
         assert_match(/readable by no one else.*fix: the remedy\./, out)
@@ -260,7 +266,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
 
     should "check both password files and that the booru holds Redis's password before building" do
       assert_includes @deploy, "secret_file_check .env.postgres 0 "
-      assert_includes @deploy, "secret_file_check redis-auth.conf 999 "
+      assert_includes @deploy, "secret_file_check redis-auth.conf 64570 "
       assert_includes @deploy, %q{[[ "$(sed -n 's/^requirepass //p' redis-auth.conf)" == "$(sed -n 's/^DANBOORU_REDIS_PASSWORD=//p' .env.local)" ]]}
       assert_operator @deploy.index("secret_file_check redis-auth.conf"), :<, @deploy.index("# --- 2. build")
     end

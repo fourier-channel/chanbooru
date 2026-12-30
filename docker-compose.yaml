@@ -287,8 +287,15 @@ services:
     # Fork: Redis asks every client for a password. Its requirepass line is in the
     # gitignored redis-auth.conf beside this file, mounted read-only and included
     # first; the booru sends the same value as DANBOORU_REDIS_PASSWORD (.env.local),
-    # beside the URL, never in it. On the box the file is 0640 root:999, so only
-    # root and the redis user in the container can read it.
+    # beside the URL, never in it. On the box the file is owner 0, gid 64570, mode
+    # 0640, and Redis runs as uid 999 with gid 64570, so only root and this
+    # process can read it. 64570 is a gid no host group has: on the host gid 999
+    # is a group people are in and uid 999 is another service, so neither may own
+    # the file. Run as a set user, the image's entrypoint neither chowns /data
+    # nor drops to its own group (999), which cannot read the file. Data written
+    # this way is uid 999's, so the earlier compose file, which starts the
+    # image as root, still reads it.
+    user: "999:64570"
     command: ["redis-server", "--include", "/usr/local/etc/redis/auth.conf", "--maxmemory", "536870912", "--maxmemory-policy", "allkeys-lru"]
     configs:
       - source: redis_auth

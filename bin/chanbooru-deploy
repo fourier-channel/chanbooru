@@ -417,7 +417,7 @@ secret_file_check() {
 }
 PG_SECRET_ERR="$(secret_file_check .env.postgres 0 '^PGPASSWORD=[0-9a-f]{32,}$' "fix: as root, read -s PW (the danbooru role's password), printf 'PGPASSWORD=%s\\n' \"\$PW\" > .env.postgres, chown 0:0 and chmod 640 it.")" \
   || die "$PG_SECRET_ERR Nothing was built or restarted."
-REDIS_SECRET_ERR="$(secret_file_check redis-auth.conf 999 '^requirepass [0-9a-f]{32,}$' "fix: as root, read -s PW, printf 'requirepass %s\\n' \"\$PW\" > redis-auth.conf, chown 0:999 and chmod 640 it, and set DANBOORU_REDIS_PASSWORD to the same value in .env.local.")" \
+REDIS_SECRET_ERR="$(secret_file_check redis-auth.conf 64570 '^requirepass [0-9a-f]{32,}$' "fix: as root, read -s PW, printf 'requirepass %s\\n' \"\$PW\" > redis-auth.conf, chown 0:64570 and chmod 640 it, and set DANBOORU_REDIS_PASSWORD to the same value in .env.local.")" \
   || die "$REDIS_SECRET_ERR Nothing was built or restarted."
 [[ "$(sed -n 's/^requirepass //p' redis-auth.conf)" == "$(sed -n 's/^DANBOORU_REDIS_PASSWORD=//p' .env.local)" ]] \
   || die "DANBOORU_REDIS_PASSWORD in .env.local is not the requirepass of redis-auth.conf, so Redis would refuse the booru and the booru would stop. Fix: set it in .env.local to the same value. Nothing was built or restarted."
