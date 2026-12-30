@@ -63,6 +63,16 @@
 # ties to it (FourierJailListing.forget!), so no md5 it is listed by jails it
 # again; an md5 only a builder's record ties to it stays listed.
 #
+# A post reached only through records a known account outside the pipeline
+# filed is not released and not written to at all: its `posts` entry is
+# {released: false, refused_tie: true, reason, deleted, jailed, stands,
+# post_id}, after the posts released as above, and it is never the answer's
+# own post. When every post is refused the answer is 422 {released: false,
+# refused_tie: true, reason, posts}, with no post_id at the top, so the
+# caller never reads it as "no such post" or as one post's state. A record
+# naming no filer predates filers being recorded and is followed; the holds:
+# search still finds every post (Post.holds_matches is unchanged).
+#
 # UNBANISH, the panel's other verb (operator ruling 2026-10-12): POST
 # /fourier_jail/release.json with unbanish=<tag name>&by=<panel user>
 # [&note=]. The panel lists the booru's banished tags (it reads their names
@@ -123,6 +133,7 @@ class FourierJailController < ApplicationController
 
   NOT_THE_JAILS = "deleted, but not by the jail: its current deletion is not a jailing, and release never undoes another deletion"
   A_LEGAL_HOLD = "a legal hold (troll jail: radioactive): release never undeletes or untags one"
+  REFUSED_TIE = "tied to this md5 only by a generation record filed by an account outside the pipeline: release follows the post's own md5 and records a pipeline account filed or that name no filer"
 
   # The most jail events one GET answers; the caller pages by `since`.
   EVENTS_PER_PAGE = 200
@@ -231,12 +242,36 @@ class FourierJailController < ApplicationController
     # Each decision and its write under that post's ONE lock: decided outside
     # it, a moderator's deletion landing between the two would be undone by a
     # verdict about the deletion before it.
-    results = holders.map do |post|
+    #
+    # Another post is released only through a record a pipeline account filed
+    # or one naming no filer (written before filers were recorded). One a
+    # known account outside the pipeline filed is answered refused_tie, never
+    # released: anyone may file a record, and a search reaching a post
+    # (holds:) is not a release reaching it. The md5's own post comes first
+    # either way.
+    ties = FourierGenerationMetadata.where(raw_md5: md5).or(FourierGenerationMetadata.where(md5: md5)).includes(:filed_by).to_a
+    followed, refused = holders.partition do |post|
+      post.md5 == md5 || ties.any? do |record|
+        [record.md5, record.raw_md5].include?(post.md5) && (record.filed_by_id.nil? || TagBanishment.pipeline?(record.filed_by))
+      end
+    end
+    refusals = refused.map do |post|
+      {
+        released: false, refused_tie: true, reason: REFUSED_TIE,
+        deleted: post.is_deleted?, jailed: post.has_tag?(JAIL_TAG) || post.jailed?,
+        post_id: post.id, stands: !post.is_deleted? && !post.has_tag?(JAIL_TAG),
+      }
+    end
+    if followed.empty?
+      return render json: { released: false, refused_tie: true, reason: REFUSED_TIE, posts: refusals }, status: 422
+    end
+
+    results = followed.map do |post|
       status, body = post.with_lock { decide!(post, md5) }
       [status, body.merge(post_id: post.id, stands: !post.is_deleted? && !post.has_tag?(JAIL_TAG))]
     end
     status, body = results.first
-    render json: body.except(:stands).merge(posts: results.map(&:second)), status: status
+    render json: body.except(:stands).merge(posts: results.map(&:second) + refusals), status: status
   end
 
   private

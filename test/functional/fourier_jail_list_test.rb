@@ -614,6 +614,88 @@ class FourierJailListTest < ActionDispatch::IntegrationTest
       assert_equal [other], FourierJailListing.pluck(:md5)
     end
 
+    should "not release or touch a jailed post that only a record a non-pipeline account filed ties to the md5 asked" do
+      post = jailed_post
+      asked = real_md5
+      file_record(post.md5, asked, create(:builder_user))
+      send_changes(add: [post.md5, asked])
+      state = lambda do
+        post.reload
+        [post.attributes, post.flags.order(:id).pluck(:id, :status), post.appeals.order(:id).pluck(:id, :status),
+         post.versions.count, ModAction.where(subject: post).count, FourierJailListing.order(:md5).pluck(:md5)]
+      end
+      before = state.call
+
+      body = release(asked)
+
+      assert_response 422
+      assert_equal false, body["released"]
+      assert_equal true, body["refused_tie"]
+      assert_match(/filed by an account outside the pipeline/, body["reason"])
+      assert_equal [false, false, false], %w[post_id deleted jailed].map { |key| body.key?(key) }
+      entry = body["posts"].sole
+      assert_equal [post.id, false, true, true, true, false], entry.values_at("post_id", "released", "refused_tie", "deleted", "jailed", "stands")
+      assert_match(/filed by an account outside the pipeline/, entry["reason"])
+      assert_equal before, state.call
+      assert_equal [asked, post.md5].sort, before.last
+    end
+
+    should "release the post a record naming no filer ties to a raw md5, not the one a refused record ties to it, though that one sorts first" do
+      refused = jailed_post
+      followed = jailed_post
+      raw = real_md5
+      file_record(refused.md5, raw, create(:builder_user))
+      link(raw, followed.md5)
+      assert_operator refused.id, :<, followed.id
+
+      body = release(raw)
+
+      assert_response :success
+      assert_equal [true, followed.id], body.values_at("released", "post_id")
+      assert_nil body["refused_tie"]
+      assert_equal [[followed.id, true, nil], [refused.id, false, true]], body["posts"].map { |entry| entry.values_at("post_id", "released", "refused_tie") }
+      assert_live(followed)
+      assert refused.reload.is_deleted?
+      assert refused.has_tag?(JAIL_TAG)
+    end
+
+    should "release the md5's own post and name a post a refused record ties to it beside it" do
+      own = jailed_post
+      tied = jailed_post
+      file_record(tied.md5, own.md5, create(:builder_user))
+
+      body = release(own.md5)
+
+      assert_response :success
+      assert_equal [true, own.id], body.values_at("released", "post_id")
+      assert_nil body["refused_tie"]
+      assert_equal [[own.id, true, nil], [tied.id, false, true]], body["posts"].map { |entry| entry.values_at("post_id", "released", "refused_tie") }
+      assert_live(own)
+      assert tied.reload.is_deleted?
+    end
+
+    should "release a jailed post by raw md5 through a record that names no filer" do
+      post = jailed_post
+      raw = real_md5
+      link(post.md5, raw)
+
+      body = release(raw)
+
+      assert_equal true, body["released"]
+      assert_live(post)
+    end
+
+    should "release a jailed post by raw md5 through a record a pipeline account filed" do
+      post = jailed_post
+      raw = real_md5
+      file_record(post.md5, raw, @bot)
+
+      body = release(raw)
+
+      assert_equal true, body["released"]
+      assert_live(post)
+    end
+
     should "take the asked md5 off the list when it reached the post through any record" do
       post = jailed_post
       raw = real_md5
