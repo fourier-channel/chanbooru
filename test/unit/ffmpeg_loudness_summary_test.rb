@@ -46,6 +46,25 @@ class FFmpegLoudnessSummaryTest < ActiveSupport::TestCase
     log_lines.join("\n")
   end
 
+  # The tests below compare a summary with something spliced into it against the
+  # clean one, and both answers come from the same reader, so a mistake that
+  # reads both the same way agrees with itself. These pin the values ffmpeg
+  # prints for each file as literals.
+  context "the values read from a clean summary" do
+    should "be every value ffmpeg prints, the range's Threshold over the integrated one" do
+      # ffmpeg prints "Threshold: -44.6 LUFS" under Integrated loudness, then
+      # "Threshold: 0.0 LUFS" under Loudness range; the second is the one kept.
+      expected = { "I" => -34.7, "Threshold" => 0.0, "LRA" => 0.0, "LRA_low" => 0.0, "LRA_high" => 0.0, "Peak" => -17.6 }
+      assert_equal(expected, FFmpeg.new(MediaFile.open(FILE)).playback_info[:ebur128].to_h, "fix: FFmpeg#playback_info reads all six values, and the last Threshold printed")
+    end
+
+    should "read a silent track's true peak of -inf dBFS as -1000.0" do
+      # ffmpeg prints "Peak: -inf dBFS" for this file's silent AAC track.
+      expected = { "I" => -70.0, "Threshold" => 0.0, "LRA" => 0.0, "LRA_low" => 0.0, "LRA_high" => 0.0, "Peak" => -1000.0 }
+      assert_equal(expected, FFmpeg.new(MediaFile.open("test/files/mp4/test-silent-audio.mp4")).playback_info[:ebur128].to_h, "fix: FFmpeg#playback_info reads -inf dBFS as -1000.0")
+    end
+  end
+
   should "read the true peak when the output header lands inside the summary" do
     clean = FFmpeg.new(MediaFile.open(FILE)).playback_info[:ebur128]
     assert_equal(-17.6, clean[:Peak], "fixture: the file's true peak")
