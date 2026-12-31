@@ -679,9 +679,33 @@ step "starting containers"
 # code. Then everything else to its config, as before.
 #
 # Either up recreates redis when its config changed (an image bump), and a
-# recreated redis starts from its last dump: so it dumps now.
+# recreated redis starts from its last dump: so it dumps now. The redis running
+# before the first release that gives it a password has no password file
+# mounted and asks none (2026-12-31: SAVE could not read the file and the
+# deploy stopped here), so it dumps without one and says so. Section 4 proves
+# the recreated redis refuses a client with no password.
+redis_save_before_recreate() {
+  local has_file=0 answer
+  docker compose exec -T redis test -f /usr/local/etc/redis/auth.conf < /dev/null || has_file=$?
+  case "$has_file" in
+    0) answer="$(redis_cli SAVE | tr -d '\r')" ;;
+    1)
+      echo "   redis runs without its password file (it predates the release that gives it one), so it dumps without a password"
+      answer="$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')"
+      ;;
+    *)
+      echo "could not ask the running redis whether /usr/local/etc/redis/auth.conf is there (docker compose exec exited $has_file), so it did not dump. docker compose exec redis ls /usr/local/etc/redis to see why, then rerun the deploy."
+      return 1
+      ;;
+  esac
+  if [[ "$answer" != OK ]]; then
+    echo "redis-cli SAVE answered '${answer}', not OK, and compose may recreate redis from an older dump. docker compose exec redis redis-cli INFO persistence (with REDISCLI_AUTH from the container's auth.conf when it has one) to see why, then rerun the deploy."
+    return 1
+  fi
+}
 if [[ -n "$(docker compose ps -q redis)" ]]; then
-  [[ "$(redis_cli SAVE | tr -d '\r')" == OK ]] || die "redis-cli SAVE did not answer OK, and compose may recreate redis from an older dump. Nothing was restarted. docker compose exec redis sh -c 'REDISCLI_AUTH=\"\$(sed -n \"s/^requirepass //p\" /usr/local/etc/redis/auth.conf)\" redis-cli SAVE' to see why, then rerun the deploy."
+  SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted."
+  [[ -z "$SAVE_ERR" ]] || echo "$SAVE_ERR"
 fi
 docker compose --progress quiet up -d --force-recreate danbooru cron jobs nginx || die "compose up failed for the app services"
 docker compose --progress quiet up -d || die "compose up failed"

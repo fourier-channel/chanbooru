@@ -176,9 +176,9 @@ class ChanbooruReleasesTest < ActiveSupport::TestCase
     # a recreated redis starts from its last dump.
     should "save redis, and stop if it cannot, before any compose up" do
       deploy = File.read(DEPLOY)
-      save = deploy.index("redis_cli SAVE")
-      assert save, "the deploy must run redis_cli SAVE"
-      assert_match(/redis_cli SAVE[^\n]*\|\| die/, deploy, "a failed SAVE must stop the deploy")
+      # redis_save_before_recreate's answers: test/unit/chanbooru_service_auth_test.rb.
+      save = deploy.index('SAVE_ERR="$(redis_save_before_recreate)" || die')
+      assert save, "the deploy must dump redis, and stop when it cannot"
       assert_operator save, :<, deploy.index("docker compose --progress quiet up -d"), "SAVE before the first compose up"
     end
   end
