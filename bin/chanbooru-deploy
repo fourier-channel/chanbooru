@@ -552,15 +552,40 @@ bin/chanbooru-image check || die "an image this commit names is not on this box 
 TARGET="$(git rev-parse HEAD)"
 [[ -x bin/chanbooru-release ]] || die "bin/chanbooru-release is missing from this checkout, so no release can be installed."
 
+# The commit the running booru serves, in full, then how it was read. Read from
+# the app container itself, not the link: a deploy that stops after activating
+# leaves the link on a release no container runs, and a rerun read that one
+# back as "the release that was live" (2026-12-31). The link only when no app
+# container runs. Prints nothing when neither names a release.
+live_release() {
+  local rev name
+  if [[ -n "$(docker compose ps -q --status running danbooru)" ]]; then
+    rev="$(docker compose exec -T danbooru cat /danbooru/REVISION < /dev/null 2>&1 | tr -d '\r')"
+    if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "The running app container did not name its release (/danbooru/REVISION answered '${rev}'), so what is live is unknown. docker compose logs danbooru, then rerun the deploy."
+      return 1
+    fi
+    echo "$rev read from the running app container"
+  elif name="$(bin/chanbooru-release current 2>/dev/null)"; then
+    rev="$(release_revision "$name" 2>/dev/null)"
+    if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "No app container runs, and release $name on the link holds no REVISION, so what is live is unknown."
+      return 1
+    fi
+    echo "$rev no app container runs, so read from the release link"
+  fi
+}
+
 # --- 1d. the announcement -----------------------------------------------
 # Built now, from what is live to what is going live, so a note it must refuse
 # stops the deploy before anything is built or restarted. Sent in step 5.
 MSG=""
 if (( ! ROLLBACK )); then
   if [[ -z "$SINCE" ]]; then
-    LIVE_NAME="$(bin/chanbooru-release current)" \
-      || die "no live release to announce from (see FAIL above). Name the commit that was live: --since=<commit>. Nothing was built or restarted."
-    SINCE="$(release_revision "$LIVE_NAME")" || die "release $LIVE_NAME holds no REVISION. Name the commit that was live: --since=<commit>. Nothing was built or restarted."
+    LIVE_REL="$(live_release)" || die "$LIVE_REL Or name the commit that was live: --since=<commit>. Nothing was built or restarted."
+    [[ -n "$LIVE_REL" ]] || die "no live release to announce from: no app container runs and no release is on the link. Name the commit that was live: --since=<commit>. Nothing was built or restarted."
+    SINCE="${LIVE_REL%% *}"
+    echo "   announcing since ${SINCE:0:12}, ${LIVE_REL#* }"
   fi
   if [[ "$(git rev-parse "$SINCE")" == "$TARGET" ]]; then
     echo; echo "== ${TARGET:0:12} is already the live commit -- nothing new to announce"
@@ -576,26 +601,15 @@ if (( ! ROLLBACK )); then
 fi
 
 # What a refusal after the activate tells the operator to put back: the release
-# the running booru serves, read from the app container itself. Not the link: a
-# deploy that stops after activating leaves the link on a release no container
-# runs, and a rerun read that one back as "the release that was live"
-# (2026-12-31). The link only when no app container runs, and the sentence says
-# which was read.
+# the running booru serves (live_release), and the sentence says how it was read.
 put_back() {
-  local rev name how
-  if [[ -n "$(docker compose ps -q --status running danbooru)" ]]; then
-    rev="$(docker compose exec -T danbooru cat /danbooru/REVISION < /dev/null 2>&1 | tr -d '\r')"
-    if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
-      echo "The running app container did not name its release (/danbooru/REVISION answered '${rev}'), so a refusal later could not say what to put back. docker compose logs danbooru, then rerun the deploy."
-      return 1
-    fi
-    name="${rev:0:12}"; how="read from the running app container"
-  elif name="$(bin/chanbooru-release current 2>/dev/null)"; then
-    rev="$name"; how="no app container runs, so read from the release link"
-  else
+  local live rev name how
+  live="$(live_release)" || { echo "$live A refusal later could not say what to put back."; return 1; }
+  if [[ -z "$live" ]]; then
     echo "there is nothing to put back: no app container runs and no release was live before this deploy."
     return 0
   fi
+  rev="${live%% *}"; how="${live#* }"; name="${rev:0:12}"
   if [[ -f "${CHANBOORU_RELEASES_ROOT:-/srv/danbooru}/releases/$name/REVISION" ]]; then
     echo "put back the release that was live, $name ($how): sudo bin/chanbooru-release activate $name"
   else

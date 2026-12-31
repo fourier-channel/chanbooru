@@ -338,16 +338,17 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     end
   end
 
-  # put_back run alone. running: what `docker compose ps -q --status running
-  # danbooru` prints; revision: what the app container's /danbooru/REVISION
-  # answers (nil: the exec fails); link: the release `current` names (nil:
-  # none); installed: the release directories present.
-  def put_back(running: "abc123", revision: "a" * 40, link: "b" * 12, installed: ["a" * 12, "b" * 12])
+  # put_back or live_release run alone. running: what `docker compose ps -q
+  # --status running danbooru` prints; revision: what the app container's
+  # /danbooru/REVISION answers (nil: the exec fails); link: the release
+  # `current` names (nil: none); installed: the release directories present,
+  # each holding its name's first letter forty times as its REVISION.
+  def run_live(name, running: "abc123", revision: "a" * 40, link: "b" * 12, installed: ["a" * 12, "b" * 12])
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p("#{dir}/bin")
       File.write("#{dir}/bin/chanbooru-release", link.nil? ? "#!/bin/sh\necho 'FAIL: no current release' >&2\nexit 1\n" : "#!/bin/sh\n[ \"$1\" = current ] && echo #{link}\n")
       File.chmod(0o755, "#{dir}/bin/chanbooru-release")
-      installed.each { |name| FileUtils.mkdir_p("#{dir}/releases/#{name}") && File.write("#{dir}/releases/#{name}/REVISION", "x") }
+      installed.each { |release| FileUtils.mkdir_p("#{dir}/releases/#{release}") && File.write("#{dir}/releases/#{release}/REVISION", "#{release[0] * 40}\n") }
       stub = <<~SH
         docker() {
           echo "$*" >> argv.log
@@ -358,9 +359,52 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
           esac
         }
       SH
-      out, err, st = Open3.capture3({ "CHANBOORU_RELEASES_ROOT" => dir }, "bash", "-c", "#{stub}\n#{function("put_back")}\nput_back", chdir: dir)
+      release_revision = File.read(DEPLOY)[/^release_revision\(\) \{.*\}$/] || flunk("bin/chanbooru-deploy has no release_revision function")
+      script = [stub, release_revision, function("live_release"), function("put_back"), name].join("\n")
+      out, err, st = Open3.capture3({ "CHANBOORU_RELEASES_ROOT" => dir }, "bash", "-c", script, chdir: dir)
       assert_not_includes err, "unexpected docker"
       [st.exitstatus, out]
+    end
+  end
+
+  def put_back(**)
+    run_live("put_back", **)
+  end
+
+  # What is live when a deploy starts is what the running app container
+  # serves. A deploy that stopped after activating left the link on a release
+  # no container runs; rerun, the announcement read that link as "live" and
+  # announced nothing (2026-12-31).
+  context "the deploy's live release" do
+    should "name the commit the running app container serves, in full, not the one the link names" do
+      status, out = run_live("live_release", revision: "a" * 40, link: "b" * 12)
+      assert_equal 0, status, out
+      assert_equal "#{"a" * 40} read from the running app container", out.strip
+    end
+
+    should "read the link's release only when no app container runs, and say so" do
+      status, out = run_live("live_release", running: "", link: "b" * 12)
+      assert_equal 0, status, out
+      assert_equal "#{"b" * 40} no app container runs, so read from the release link", out.strip
+    end
+
+    should "print nothing when no app container runs and no release is live" do
+      status, out = run_live("live_release", running: "", link: nil)
+      assert_equal 0, status, out
+      assert_equal "", out
+    end
+
+    should "refuse when the running app container cannot name its release" do
+      status, out = run_live("live_release", revision: nil)
+      assert_equal 1, status
+      assert_match(%r{/danbooru/REVISION}, out)
+      assert_match(/docker compose logs danbooru/, out)
+    end
+
+    should "refuse when the link's release holds no REVISION" do
+      status, out = run_live("live_release", running: "", link: "c" * 12, installed: [])
+      assert_equal 1, status
+      assert_includes out, "c" * 12
     end
   end
 
@@ -435,6 +479,14 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       app_die = @deploy.lines.grep(/up -d --force-recreate danbooru cron jobs nginx \|\|/).join
       assert_includes app_die, "$PUT_BACK"
       assert_includes app_die, "may already have been recreated"
+    end
+
+    should "announce since the commit the running booru serves, not the one the link names" do
+      section = @deploy[/^# --- 1d\. .*?# --- 2a\./m]
+      assert section, "bin/chanbooru-deploy has no section 1d before 2a"
+      assert_includes section, '"$(live_release)"'
+      assert_not_includes section, "chanbooru-release current"
+      assert_includes function("put_back"), '"$(live_release)"'
     end
 
     should "check both password files and that the booru holds Redis's password before building" do
