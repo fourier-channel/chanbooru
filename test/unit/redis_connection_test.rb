@@ -19,7 +19,12 @@ class RedisConnectionTest < ActiveSupport::TestCase
         Thread.new(server.accept) do |client|
           while (line = client.gets)
             received << line.chomp
-            client.write("#{reply}\r\n") if line.start_with?("*")
+            next unless line.start_with?("*")
+
+            # Read the whole command before answering it, so every line the
+            # client sent is in `received` before the client hears the reply.
+            (line[1..].to_i * 2).times { received << client.gets.to_s.chomp }
+            client.write("#{reply}\r\n")
           end
         rescue IOError, SystemCallError
           nil
