@@ -575,9 +575,35 @@ if (( ! ROLLBACK )); then
   fi
 fi
 
-# The release live before this deploy activates another, named in the
-# message of any refusal after the activate.
-LIVE_BEFORE="$(bin/chanbooru-release current 2>/dev/null)" || LIVE_BEFORE="(none: no release was live before this deploy)"
+# What a refusal after the activate tells the operator to put back: the release
+# the running booru serves, read from the app container itself. Not the link: a
+# deploy that stops after activating leaves the link on a release no container
+# runs, and a rerun read that one back as "the release that was live"
+# (2026-12-31). The link only when no app container runs, and the sentence says
+# which was read.
+put_back() {
+  local rev name how
+  if [[ -n "$(docker compose ps -q --status running danbooru)" ]]; then
+    rev="$(docker compose exec -T danbooru cat /danbooru/REVISION < /dev/null 2>&1 | tr -d '\r')"
+    if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "The running app container did not name its release (/danbooru/REVISION answered '${rev}'), so a refusal later could not say what to put back. docker compose logs danbooru, then rerun the deploy."
+      return 1
+    fi
+    name="${rev:0:12}"; how="read from the running app container"
+  elif name="$(bin/chanbooru-release current 2>/dev/null)"; then
+    rev="$name"; how="no app container runs, so read from the release link"
+  else
+    echo "there is nothing to put back: no app container runs and no release was live before this deploy."
+    return 0
+  fi
+  if [[ -f "${CHANBOORU_RELEASES_ROOT:-/srv/danbooru}/releases/$name/REVISION" ]]; then
+    echo "put back the release that was live, $name ($how): sudo bin/chanbooru-release activate $name"
+  else
+    echo "put back the release that was live, $name ($how; no longer installed): sudo bin/chanbooru-release install $rev && sudo bin/chanbooru-release activate $name"
+  fi
+}
+PUT_BACK="$(put_back)" || die "$PUT_BACK Nothing was built or restarted."
+echo "   if this deploy stops after activating its release: $PUT_BACK"
 
 if (( ROLLBACK )); then
   # Back to the release before the live one: no pull, no build, no install.
@@ -744,10 +770,10 @@ redis_save_before_recreate() {
   fi
 }
 if [[ -n "$(docker compose ps -q redis)" ]]; then
-  SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted, but the release link now names ${TARGET:0:12}, which no container runs, so a container that restarts would start it under the compose running now. Before anything restarts, put back the release that was live: sudo bin/chanbooru-release activate $LIVE_BEFORE"
+  SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted, but the release link now names ${TARGET:0:12}, which no container runs, so a container that restarts would start it under the compose running now. Before anything restarts, $PUT_BACK"
   [[ -z "$SAVE_ERR" ]] || echo "$SAVE_ERR"
 fi
-docker compose --progress quiet up -d --force-recreate danbooru cron jobs nginx || die "compose up failed for the app services"
+docker compose --progress quiet up -d --force-recreate danbooru cron jobs nginx || die "compose up failed for the app services, and some of them may already have been recreated on ${TARGET:0:12}: docker compose ps shows which. To go back, $PUT_BACK, then docker compose up -d --force-recreate danbooru cron jobs nginx"
 docker compose --progress quiet up -d || die "compose up failed"
 docker compose ps --format '{{.Service}}\t{{.State}}' | sort | sed 's/^/   /' 
 

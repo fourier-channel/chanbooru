@@ -338,6 +338,74 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     end
   end
 
+  # put_back run alone. running: what `docker compose ps -q --status running
+  # danbooru` prints; revision: what the app container's /danbooru/REVISION
+  # answers (nil: the exec fails); link: the release `current` names (nil:
+  # none); installed: the release directories present.
+  def put_back(running: "abc123", revision: "a" * 40, link: "b" * 12, installed: ["a" * 12, "b" * 12])
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/bin")
+      File.write("#{dir}/bin/chanbooru-release", link.nil? ? "#!/bin/sh\necho 'FAIL: no current release' >&2\nexit 1\n" : "#!/bin/sh\n[ \"$1\" = current ] && echo #{link}\n")
+      File.chmod(0o755, "#{dir}/bin/chanbooru-release")
+      installed.each { |name| FileUtils.mkdir_p("#{dir}/releases/#{name}") && File.write("#{dir}/releases/#{name}/REVISION", "x") }
+      stub = <<~SH
+        docker() {
+          echo "$*" >> argv.log
+          case "$*" in
+            "compose ps -q --status running danbooru") echo "#{running}" ;;
+            "compose exec -T danbooru cat /danbooru/REVISION") #{revision.nil? ? %{echo "service not running" >&2; return 1} : %{printf '%s\\r\\n' "#{revision}"}} ;;
+            *) echo "unexpected docker $*" >&2; return 99 ;;
+          esac
+        }
+      SH
+      out, err, st = Open3.capture3({ "CHANBOORU_RELEASES_ROOT" => dir }, "bash", "-c", "#{stub}\n#{function("put_back")}\nput_back", chdir: dir)
+      assert_not_includes err, "unexpected docker"
+      [st.exitstatus, out]
+    end
+  end
+
+  # A deploy that stopped after activating moved the link to a release no
+  # container runs; rerun, it found that release on the link and told the
+  # operator to "put back" the one already there (coordinator, 2026-12-31).
+  context "the deploy's put-back release" do
+    should "name the release the running app container serves, not the one the link names" do
+      status, out = put_back(revision: "a" * 40, link: "b" * 12)
+      assert_equal 0, status, out
+      assert_includes out, "sudo bin/chanbooru-release activate #{"a" * 12}"
+      assert_includes out, "read from the running app container"
+      assert_not_includes out, "b" * 12
+    end
+
+    should "fall back to the link only when no app container runs, and say so" do
+      status, out = put_back(running: "", link: "b" * 12)
+      assert_equal 0, status, out
+      assert_includes out, "sudo bin/chanbooru-release activate #{"b" * 12}"
+      assert_match(/no app container runs, so read from the release link/, out)
+    end
+
+    should "say there is nothing to put back when no container runs and no release is live, with no command" do
+      status, out = put_back(running: "", link: nil)
+      assert_equal 0, status, out
+      assert_match(/nothing to put back/, out)
+      assert_not_includes out, "activate"
+    end
+
+    should "refuse when the running app container cannot name its release" do
+      status, out = put_back(revision: nil)
+      assert_equal 1, status
+      assert_match(%r{/danbooru/REVISION}, out)
+      assert_match(/docker compose logs danbooru/, out)
+      status, = put_back(revision: "not-a-sha")
+      assert_equal 1, status
+    end
+
+    should "name the install too when the running release is no longer installed" do
+      status, out = put_back(revision: "c" * 40, installed: ["b" * 12])
+      assert_equal 0, status, out
+      assert_includes out, "sudo bin/chanbooru-release install #{"c" * 40} && sudo bin/chanbooru-release activate #{"c" * 12}"
+    end
+  end
+
   context "the deploy" do
     setup { @deploy = File.read(DEPLOY) }
 
@@ -355,12 +423,18 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
 
     # The dump runs after the new release is activated, so a refusal there
     # leaves the link on a release no container runs (2026-12-31).
-    should "name the release that was live, and the command that puts it back, when the dump refuses after activating" do
-      assert_includes @deploy, 'LIVE_BEFORE="$(bin/chanbooru-release current'
-      assert_operator @deploy.index('LIVE_BEFORE="$(bin/chanbooru-release current'), :<, @deploy.index('bin/chanbooru-release install "$TARGET"')
-      assert_operator @deploy.index('LIVE_BEFORE="$(bin/chanbooru-release current'), :<, @deploy.index('bin/chanbooru-release activate "$PREV"')
+    should "ask which release to put back before anything is built or activated, and name it in every refusal after the activate" do
+      ask = 'PUT_BACK="$(put_back)" || die "$PUT_BACK Nothing was built or restarted."'
+      assert_includes @deploy, ask
+      assert_operator @deploy.index(ask), :<, @deploy.index("# --- 2a.")
+      assert_operator @deploy.index(ask), :<, @deploy.index('bin/chanbooru-release install "$TARGET"')
+      assert_operator @deploy.index(ask), :<, @deploy.index('bin/chanbooru-release activate "$PREV"')
+      assert_not_includes @deploy, "LIVE_BEFORE"
       save_die = @deploy.lines.grep(/SAVE_ERR="\$\(redis_save_before_recreate\)"/).join
-      assert_includes save_die, "sudo bin/chanbooru-release activate $LIVE_BEFORE"
+      assert_includes save_die, "$PUT_BACK"
+      app_die = @deploy.lines.grep(/up -d --force-recreate danbooru cron jobs nginx \|\|/).join
+      assert_includes app_die, "$PUT_BACK"
+      assert_includes app_die, "may already have been recreated"
     end
 
     should "check both password files and that the booru holds Redis's password before building" do
