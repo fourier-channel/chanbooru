@@ -91,7 +91,7 @@
           <div class="cgnew-avatar" aria-hidden="true"><%= (slug || "?")[0].upcase %></div>
           <div class="cgnew-idtext">
             <div class="cgnew-f cgnew-f--title" data-unless-shut>
-              <label class="cgnew-lab" for="creator_gallery_title">Page name <span class="cgnew-c" data-count="title"><%= @gallery.title.to_s.length %> / 120</span></label>
+              <label class="cgnew-lab" for="creator_gallery_title">Page name <span class="cgnew-c" data-count="title" data-js-only hidden><%= @gallery.title.to_s.length %> / 120</span></label>
               <%# size: nil -- Rails otherwise sets size from maxlength, a 120-character box that scrolled the page sideways at phone width (2026-10-09). %>
               <%= f.text_field :title, maxlength: 120, size: nil, placeholder: slug || "Page name", autocomplete: "off", class: "cgnew-edit cgnew-title" %>
               <div class="cgnew-show cgnew-show--title" data-title><%= title_text %></div>
@@ -111,7 +111,7 @@
           <div class="cgnew-about">
             <div class="cgnew-glass cgnew-box">
               <div class="cgnew-boxhead"><span class="cgnew-kick">Bio</span><small class="cgnew-hint">Opens from the About button</small></div>
-              <label class="cgnew-lab" for="creator_gallery_bio">About you <span class="cgnew-c" data-count="bio"><%= @gallery.bio.to_s.length %> / 4000</span></label>
+              <label class="cgnew-lab" for="creator_gallery_bio">About you <span class="cgnew-c" data-count="bio" data-js-only hidden><%= @gallery.bio.to_s.length %> / 4000</span></label>
               <%= f.text_area :bio, maxlength: 4000, rows: 4, placeholder: "What you make, what you like, where else to find you", class: "cgnew-edit cgnew-bio" %>
               <div class="cgnew-show cgnew-show--bio" data-bio-show><%= @gallery.bio.presence || "Nothing here yet." %></div>
               <% at_bio.each do |problem| %><p class="cgnew-error"><%= problem %></p><% end %>

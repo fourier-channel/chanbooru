@@ -105,6 +105,16 @@ class CreatorGalleriesControllerTest < ActionDispatch::IntegrationTest
       assert_select "input[name='creator_gallery[held_tag]']", 0
     end
 
+    # Without the script the counters would show the count the page was drawn
+    # with and never move, so they ship hidden and the script shows them.
+    should "hide the character counters until the script runs" do
+      get new_creator_gallery_path, headers: @bob
+
+      assert_select ".cgnew-c[data-count]", 2
+      assert_select ".cgnew-c[data-count='title'][data-js-only][hidden]"
+      assert_select ".cgnew-c[data-count='bio'][data-js-only][hidden]"
+    end
+
     should "say how to make a page when no Matrix identity came with the request" do
       get new_creator_gallery_path
 
