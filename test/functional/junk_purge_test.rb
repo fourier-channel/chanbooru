@@ -204,6 +204,36 @@ class JunkPurgeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # fourier-sampling uploads a purged picture again when it sees it again in a
+  # thread that is not junked (#4706). The booru takes it as a new post under
+  # a new id; the purged id stays gone. Nothing here refuses a purged md5: the
+  # md5 check on media assets covers processing and active rows only, and the
+  # purge deleted the row.
+  should "take a purged file uploaded again as a new post under a new id" do
+    purged = post_from(@bot)
+    old_asset = purged.media_asset
+    as(@bot) { purged.delete!("troll jail: junk", user: @bot) }
+    purge([purged.md5])
+    assert_equal(true, response.parsed_body["purged"].first["expunged"], "fixture: the purge ran")
+
+    create_upload!("test/files/jpg/test.jpg", user: @bot)
+    assert_response 201
+    upload = Upload.last
+    assert_equal("completed", upload.status, "the upload of a purged md5 did not complete: #{upload.error}")
+    upload_asset = upload.upload_media_assets.sole
+    assert_equal(purged.md5, upload_asset.media_asset.md5, "fixture: the same file was uploaded")
+    assert_not_equal(old_asset.id, upload_asset.media_asset_id, "the upload reused the purged media asset row")
+
+    post_auth posts_path(format: :json), @bot, params: { upload_media_asset_id: upload_asset.id, post: { rating: "g", tag_string: "tagme" }}
+    assert_response 201, "the post for a purged md5 was refused: #{response.body}"
+    fresh = Post.find(response.parsed_body["id"])
+    assert_equal(purged.md5, fresh.md5)
+    assert_not_equal(purged.id, fresh.id, "the new post took the purged post's id")
+    assert_not(Post.exists?(purged.id), "the purged post came back")
+    assert_not(fresh.is_deleted?, "the new post was born deleted")
+    assert_not_empty(files_of(fresh.media_asset), "the new post's files are not on disk")
+  end
+
   should "answer the jail panel's account alone" do
     post = post_from(@bot)
 
