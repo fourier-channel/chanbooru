@@ -260,16 +260,24 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
   # would. The redis running before the first release with a password has no
   # /usr/local/etc/redis/auth.conf mounted and asks no password (found
   # 2026-12-31: the deploy stopped at its SAVE, sed could not read the file).
-  # file: is what `test -f` exits with inside the container, ping: what a
-  # redis-cli PING with no password answers (nil: docker exec fails with 125).
+  # file: what the container's file probe prints (present or absent), or
+  # :paused (docker exec cannot run it and exits 1, as test -f does for a
+  # missing file; measured on the rehearsal 2026-12-31), or an Integer docker
+  # exits with printing nothing. ping: what a redis-cli PING with no password
+  # answers (nil: docker exec fails with 125).
   # Returns the status, what it printed, and every docker command line it ran.
-  def redis_save(file: 0, ping: "PONG", authed_ping: "PONG", authed_answer: "OK", plain_answer: "OK")
+  def redis_save(file: "present", ping: "PONG", authed_ping: "PONG", authed_answer: "OK", plain_answer: "OK")
+    case file
+    when :paused then probe = %{echo "Error response from daemon: Container 98a1349e6f8b is paused, unpause the container before exec" >&2; return 1}
+    when Integer then probe = "return #{file}"
+    else probe = %{echo "#{file}"}
+    end
     Dir.mktmpdir do |dir|
       stub = <<~SH
         docker() {
           echo "$*" >> argv.log
           case "$*" in
-            "compose exec -T redis test -f /usr/local/etc/redis/auth.conf") return #{file} ;;
+            "compose exec -T redis sh -c if [ -f /usr/local/etc/redis/auth.conf ]; then echo present; else echo absent; fi") #{probe} ;;
             "compose exec -T redis sh -c "*" PING") echo "#{authed_ping}" ;;
             "compose exec -T redis sh -c "*" SAVE") echo "#{authed_answer}" ;;
             "compose exec -T redis redis-cli PING") #{ping.nil? ? "return 125" : %{echo "#{ping}"}} ;;
@@ -288,7 +296,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     should "dump with the password when the running redis has its password file" do
       status, out, argv = redis_save
       assert_equal 0, status, out
-      assert_equal %w[PING SAVE], argv.lines.grep(/sh -c /).map { |line| line.split.last }
+      assert_equal %w[PING SAVE], argv.lines.grep(/sh -c .*redis-cli/).map { |line| line.split.last }
       assert_not_includes argv, "compose exec -T redis redis-cli SAVE"
     end
 
@@ -300,21 +308,21 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     end
 
     should "dump without a password, and say so, when the running redis predates its password file and asks none" do
-      status, out, argv = redis_save(file: 1)
+      status, out, argv = redis_save(file: "absent")
       assert_equal 0, status, out
-      assert_equal "compose exec -T redis test -f /usr/local/etc/redis/auth.conf\ncompose exec -T redis redis-cli PING\ncompose exec -T redis redis-cli SAVE\n", argv
+      assert_equal "compose exec -T redis sh -c if [ -f /usr/local/etc/redis/auth.conf ]; then echo present; else echo absent; fi\ncompose exec -T redis redis-cli PING\ncompose exec -T redis redis-cli SAVE\n", argv
       assert_match(/without its password file/, out)
     end
 
     should "refuse, and never dump, when there is no password file but the running redis asks a password" do
-      status, out, argv = redis_save(file: 1, ping: "NOAUTH Authentication required.")
+      status, out, argv = redis_save(file: "absent", ping: "NOAUTH Authentication required.")
       assert_equal 1, status
       assert_match(/NOAUTH Authentication required/, out)
       assert_not_includes argv, "SAVE"
     end
 
     should "refuse, and never dump, when the passwordless PING cannot run" do
-      status, out, argv = redis_save(file: 1, ping: nil)
+      status, out, argv = redis_save(file: "absent", ping: nil)
       assert_equal 1, status
       assert_match(/answered ''/, out)
       assert_not_includes argv, "SAVE"
@@ -324,7 +332,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       status, out, = redis_save(authed_answer: "ERR busy")
       assert_equal 1, status
       assert_match(/ERR busy/, out)
-      status, out, = redis_save(file: 1, plain_answer: "NOAUTH Authentication required.")
+      status, out, = redis_save(file: "absent", plain_answer: "NOAUTH Authentication required.")
       assert_equal 1, status
       assert_match(/NOAUTH Authentication required/, out)
     end
@@ -334,7 +342,16 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       assert_equal 1, status
       assert_match(/125/, out)
       assert_not_includes argv, "SAVE"
-      assert_not_includes argv, "sh -c"
+      assert_equal 1, argv.lines.size, argv
+    end
+
+    should "refuse naming docker's own error, never as a missing file, when the running redis is paused" do
+      status, out, argv = redis_save(file: :paused)
+      assert_equal 1, status
+      assert_match(/could not ask the running redis/, out)
+      assert_match(/is paused, unpause the container before exec/, out)
+      assert_no_match(/redis has no/, out)
+      assert_equal 1, argv.lines.size, argv
     end
   end
 

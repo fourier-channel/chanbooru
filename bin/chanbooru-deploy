@@ -506,11 +506,15 @@ redis_cli() {
 # not and fails. Asked here, before anything is built or a release activated,
 # so a redis this deploy cannot dump stops it with nothing changed; asked
 # again just before the dump, since the build takes minutes.
+# The file is asked by what the container prints, not by an exit status: docker
+# exec exits 1 when it cannot run the command at all (a paused redis), the same
+# status test -f gives for a missing file (rehearsal, 2026-12-31).
 redis_access() {
-  local has_file=0 answer
-  docker compose exec -T redis test -f /usr/local/etc/redis/auth.conf < /dev/null || has_file=$?
-  case "$has_file" in
-    0)
+  local probe rc=0 answer
+  probe="$(docker compose exec -T redis sh -c 'if [ -f /usr/local/etc/redis/auth.conf ]; then echo present; else echo absent; fi' < /dev/null 2>&1)" || rc=$?
+  probe="$(printf '%s' "$probe" | tr -d '\r')"
+  case "$rc:$probe" in
+    0:present)
       answer="$(redis_cli PING | tr -d '\r')"
       if [[ "$answer" != PONG ]]; then
         echo "redis has /usr/local/etc/redis/auth.conf, and redis-cli PING with the password in it answered '${answer}', not PONG, so the running redis does not take that password. docker compose logs redis, and compare the file with redis-auth.conf beside compose, then rerun the deploy."
@@ -518,7 +522,7 @@ redis_access() {
       fi
       echo auth
       ;;
-    1)
+    0:absent)
       answer="$(docker compose exec -T redis redis-cli PING < /dev/null | tr -d '\r')"
       if [[ "$answer" != PONG ]]; then
         echo "redis has no /usr/local/etc/redis/auth.conf, and redis-cli PING without a password answered '${answer}', not PONG: a redis that asks a password it has no file for is not the one this deploy expects. docker compose exec redis redis-cli PING and docker compose config redis to see why, then rerun the deploy."
@@ -527,7 +531,7 @@ redis_access() {
       echo plain
       ;;
     *)
-      echo "could not ask the running redis whether /usr/local/etc/redis/auth.conf is there (docker compose exec exited $has_file). docker compose exec redis ls /usr/local/etc/redis to see why, then rerun the deploy."
+      echo "could not ask the running redis whether /usr/local/etc/redis/auth.conf is there: docker compose exec exited $rc and printed '${probe}'. docker compose ps redis (a paused or stopped redis cannot be asked) and docker compose exec redis ls /usr/local/etc/redis to see why, then rerun the deploy."
       return 1
       ;;
   esac
