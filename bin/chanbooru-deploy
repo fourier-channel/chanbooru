@@ -781,18 +781,19 @@ step "starting containers"
 # the new release was activated), so it dumps without one and says so. Section
 # 4 proves the recreated redis refuses a client with no password.
 redis_save_before_recreate() {
-  local access answer
+  local access answer note=""
   access="$(redis_access)" || { echo "$access It did not dump."; return 1; }
   if [[ "$access" == auth ]]; then
     answer="$(redis_cli SAVE | tr -d '\r')"
   else
-    echo "   redis runs without its password file and asks none (it predates the release that gives it one), so it dumps without a password"
+    note="It dumped without a password: redis runs without its password file and asks none (it predates the release that gives it one)."
     answer="$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')"
   fi
   if [[ "$answer" != OK ]]; then
-    echo "redis-cli SAVE answered '${answer}', not OK, and compose may recreate redis from an older dump. docker compose exec redis redis-cli INFO persistence (with REDISCLI_AUTH from the container's auth.conf when it has one) to see why, then rerun the deploy."
+    echo "redis-cli SAVE answered '${answer}', not OK, and compose may recreate redis from an older dump. docker compose exec redis redis-cli INFO persistence (with REDISCLI_AUTH from the container's auth.conf when it has one) to see why, then rerun the deploy.${note:+ $note}"
     return 1
   fi
+  [[ -z "$note" ]] || echo "   $note"
 }
 if [[ -n "$(docker compose ps -q redis)" ]]; then
   SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted, but the release link now names ${TARGET:0:12}, which no container runs, so a container that restarts would start it under the compose running now. Before anything restarts, $PUT_BACK"

@@ -335,6 +335,8 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       status, out, = redis_save(file: "absent", plain_answer: "NOAUTH Authentication required.")
       assert_equal 1, status
       assert_match(/NOAUTH Authentication required/, out)
+      assert_match(/\Aredis-cli SAVE answered 'NOAUTH/, out, "the refusal opens with its cause, not the note about the missing file")
+      assert_match(/without its password file/, out)
     end
 
     should "refuse when it cannot ask whether the file is there, rather than dump without a password" do
