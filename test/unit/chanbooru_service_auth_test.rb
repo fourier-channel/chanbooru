@@ -260,9 +260,10 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
   # would. The redis running before the first release with a password has no
   # /usr/local/etc/redis/auth.conf mounted and asks no password (found
   # 2026-12-31: the deploy stopped at its SAVE, sed could not read the file).
-  # file: is what `test -f` exits with inside the container. Returns the
-  # status, what it printed, and every docker command line it ran.
-  def redis_save(file: 0, authed_answer: "OK", plain_answer: "OK")
+  # file: is what `test -f` exits with inside the container, ping: what a
+  # redis-cli PING with no password answers (nil: docker exec fails with 125).
+  # Returns the status, what it printed, and every docker command line it ran.
+  def redis_save(file: 0, ping: "PONG", authed_answer: "OK", plain_answer: "OK")
     Dir.mktmpdir do |dir|
       stub = <<~SH
         docker() {
@@ -270,6 +271,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
           case "$*" in
             "compose exec -T redis test -f /usr/local/etc/redis/auth.conf") return #{file} ;;
             "compose exec -T redis sh -c "*) echo "#{authed_answer}" ;;
+            "compose exec -T redis redis-cli PING") #{ping.nil? ? "return 125" : %{echo "#{ping}"}} ;;
             "compose exec -T redis redis-cli SAVE") echo "#{plain_answer}" ;;
             *) echo "unexpected docker $*" >&2; return 99 ;;
           esac
@@ -289,12 +291,25 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       assert_not_includes argv, "compose exec -T redis redis-cli SAVE"
     end
 
-    should "dump without a password, and say so, when the running redis predates its password file" do
+    should "dump without a password, and say so, when the running redis predates its password file and asks none" do
       status, out, argv = redis_save(file: 1)
       assert_equal 0, status, out
-      assert_includes argv, "compose exec -T redis redis-cli SAVE"
-      assert_not_includes argv, "sh -c"
+      assert_equal "compose exec -T redis test -f /usr/local/etc/redis/auth.conf\ncompose exec -T redis redis-cli PING\ncompose exec -T redis redis-cli SAVE\n", argv
       assert_match(/without its password file/, out)
+    end
+
+    should "refuse, and never dump, when there is no password file but the running redis asks a password" do
+      status, out, argv = redis_save(file: 1, ping: "NOAUTH Authentication required.")
+      assert_equal 1, status
+      assert_match(/NOAUTH Authentication required/, out)
+      assert_not_includes argv, "SAVE"
+    end
+
+    should "refuse, and never dump, when the passwordless PING cannot run" do
+      status, out, argv = redis_save(file: 1, ping: nil)
+      assert_equal 1, status
+      assert_match(/answered ''/, out)
+      assert_not_includes argv, "SAVE"
     end
 
     should "refuse when the dump does not answer OK, naming the answer, either way" do
@@ -334,8 +349,9 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       body = function("redis_cli")
       assert_includes body, 'REDISCLI_AUTH="$(sed -n "s/^requirepass //p" /usr/local/etc/redis/auth.conf)"'
       assert_includes function("redis_save_before_recreate"), '"$(redis_cli SAVE | tr -d'
-      # SAVE: only against a redis that has no password file (above).
-      assert_equal %w[SAVE PING], @deploy.scan(/docker compose exec -T redis redis-cli (\w+)/).flatten, "a redis-cli call without the password"
+      # PING and SAVE: only against a redis that has no password file and
+      # answers PONG without one (above); the last PING expects NOAUTH.
+      assert_equal %w[PING SAVE PING], @deploy.scan(/docker compose exec -T redis redis-cli (\w+)/).flatten, "a redis-cli call without the password"
     end
 
     should "read back every redis setting but the include" do

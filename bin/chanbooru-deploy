@@ -682,7 +682,8 @@ step "starting containers"
 # recreated redis starts from its last dump: so it dumps now. The redis running
 # before the first release that gives it a password has no password file
 # mounted and asks none (2026-12-31: SAVE could not read the file and the
-# deploy stopped here), so it dumps without one and says so. Section 4 proves
+# deploy stopped here), so it dumps without one and says so, but only when a
+# PING without a password answers PONG; anything else stops. Section 4 proves
 # the recreated redis refuses a client with no password.
 redis_save_before_recreate() {
   local has_file=0 answer
@@ -690,7 +691,12 @@ redis_save_before_recreate() {
   case "$has_file" in
     0) answer="$(redis_cli SAVE | tr -d '\r')" ;;
     1)
-      echo "   redis runs without its password file (it predates the release that gives it one), so it dumps without a password"
+      answer="$(docker compose exec -T redis redis-cli PING < /dev/null | tr -d '\r')"
+      if [[ "$answer" != PONG ]]; then
+        echo "redis has no /usr/local/etc/redis/auth.conf, and redis-cli PING without a password answered '${answer}', not PONG, so it did not dump: a redis that asks a password it has no file for is not the one this deploy expects. docker compose exec redis redis-cli PING and docker compose config redis to see why, then rerun the deploy."
+        return 1
+      fi
+      echo "   redis runs without its password file and asks none (it predates the release that gives it one), so it dumps without a password"
       answer="$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')"
       ;;
     *)
