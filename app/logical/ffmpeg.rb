@@ -426,18 +426,25 @@ class FFmpeg
     # Fork: the summary is read by its own lines, wherever they fall in the next 40, not as the 14 lines after
     # "Summary:". The filter prints it from its thread while the muxer thread prints the output header, and on a
     # short file a header line can land inside it, which pushed "Peak:" out of a fixed window (two deploy gates,
-    # 2026-12-06 and 2026-12-07; test/unit/ffmpeg_loudness_summary_test.rb). No other line ends in LUFS, LU or dBFS.
+    # 2026-12-06 and 2026-12-07; test/unit/ffmpeg_loudness_summary_test.rb).
     # Its first line is found by "Summary:" alone: ffmpeg's log keeps one start-of-line flag for all threads, and a
     # summary logged while the header has printed half a stream line gets no "[Parsed_ebur128_1 @ 0x...]" prefix and
     # joins that line ("  Stream #0:1(und)Summary:"), which lost all three loudness values (deploy gate, 2026-12-17).
+    # The same flag joins header text to a summary line itself, with no line break: after "LRA high" in 6 and after
+    # "Peak" in 5 of 3000 runs on vesper (2026-12-31, nightly gate), and nothing keeps it from landing in front of
+    # one. So each value is found by its name and unit anywhere in the summary's lines, never by where a line starts
+    # or ends; the last one wins, as "Threshold" is printed twice and the range's comes second.
     ebur128_index = lines.rindex { |line| line.end_with?("Summary:") }
+    ebur128_units = { "I" => "LUFS", "Threshold" => "LUFS", "LRA" => "LU(?!FS)", "LRA low" => "LUFS", "LRA high" => "LUFS", "Peak" => "dBFS" }
 
     if ebur128_index
       ebur128_lines = lines[ebur128_index, 40].join("\n")
-      ebur128_info = ebur128_lines.scan(/^ *[a-z ]+: *-?(?:inf|[0-9.]+) (?:LUFS|LU|dBFS)$/i).to_h do |pair|
-        key, value = pair.split(/: */)
-        value = -1000.0 if value == "-inf dBFS" # "Peak: -inf dBFS" for silent audio tracks.
-        [key.strip.tr(" ", "_"), value.to_f] # ["LRA low", "-34.3 LUFS"] => ["lra_low", -34.3]
+      ebur128_info = ebur128_units.filter_map do |name, unit|
+        value = ebur128_lines.scan(/#{name}: *(-?(?:inf|[0-9.]+)) #{unit}/).flatten.last
+        next if value.nil?
+
+        # "Peak: -inf dBFS" for silent audio tracks. ["LRA low", "-34.3"] => ["LRA_low", -34.3]
+        [name.tr(" ", "_"), (value == "-inf" && unit == "dBFS") ? -1000.0 : value.to_f]
       end
     end
 

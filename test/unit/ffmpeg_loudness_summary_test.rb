@@ -35,6 +35,17 @@ class FFmpegLoudnessSummaryTest < ActiveSupport::TestCase
     FFmpeg.new(MediaFile.open(FILE)).playback_info
   end
 
+  # The log with `text` joined to the summary line matching `line`, at its end
+  # or at its start, with no line break between.
+  def joined(text, line:, at:)
+    log_lines = log_with([], after: line).split("\n").map do |log_line|
+      next log_line unless log_line.match?(line)
+
+      (at == :end) ? "#{log_line}#{text}" : "#{text}#{log_line}"
+    end
+    log_lines.join("\n")
+  end
+
   should "read the true peak when the output header lands inside the summary" do
     clean = FFmpeg.new(MediaFile.open(FILE)).playback_info[:ebur128]
     assert_equal(-17.6, clean[:Peak], "fixture: the file's true peak")
@@ -57,5 +68,35 @@ class FFmpegLoudnessSummaryTest < ActiveSupport::TestCase
     assert_no_match(/Parsed_ebur128.*Summary:/, output, "fixture: the summary line has lost its prefix")
 
     assert_equal(clean, playback_info_from(output)[:ebur128], "fix: FFmpeg#playback_info finds the summary by its own line, Summary:, with or without the filter's prefix")
+  end
+
+  # The same start-of-line flag joins header text to a summary line itself, with
+  # no line break between them. Seen in 11 of 3000 runs on vesper (2026-12-31):
+  # after "LRA high" 6 times, after "Peak" 5 times. Nothing keeps it from
+  # landing in front of a value, so each value is found by its name and unit
+  # anywhere in its line, never by where the line starts or ends.
+  context "a summary line with output header text joined to it" do
+    setup do
+      @clean = FFmpeg.new(MediaFile.open(FILE)).playback_info[:ebur128]
+      assert_equal(-17.6, @clean[:Peak], "fixture: the file's true peak")
+    end
+
+    should "read every value when the output header is joined after LRA high" do
+      output = joined("Output #0, null, to '/dev/null':", line: /^ +LRA high:/, at: :end)
+      assert_match(/LUFSOutput #0/, output, "fixture: the header is joined to the LRA high line")
+      assert_equal(@clean, playback_info_from(output)[:ebur128], "fix: FFmpeg#playback_info finds LRA high by its name and unit, not by the end of its line")
+    end
+
+    should "read every value when a stream line is joined after Peak" do
+      output = joined("  Stream #0:0(und): Video: wrapped_avframe, yuv420p(progressive), 1280x720, q=2-31, 200 kb/s", line: /^ +Peak:/, at: :end)
+      assert_match(/dBFS  Stream #0:0/, output, "fixture: the stream line is joined to the Peak line")
+      assert_equal(@clean, playback_info_from(output)[:ebur128], "fix: FFmpeg#playback_info finds Peak by its name and unit, not by the end of its line")
+    end
+
+    should "read every value when header text is joined in front of Peak" do
+      output = joined("      encoder         : Lavc63.1.102 wrapped_avframe", line: /^ +Peak:/, at: :start)
+      assert_match(/wrapped_avframe +Peak:/, output, "fixture: the header text is joined in front of the Peak line")
+      assert_equal(@clean, playback_info_from(output)[:ebur128], "fix: FFmpeg#playback_info finds Peak by its name and unit, not by the start of its line")
+    end
   end
 end
