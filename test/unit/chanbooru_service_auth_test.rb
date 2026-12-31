@@ -263,21 +263,22 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
   # file: is what `test -f` exits with inside the container, ping: what a
   # redis-cli PING with no password answers (nil: docker exec fails with 125).
   # Returns the status, what it printed, and every docker command line it ran.
-  def redis_save(file: 0, ping: "PONG", authed_answer: "OK", plain_answer: "OK")
+  def redis_save(file: 0, ping: "PONG", authed_ping: "PONG", authed_answer: "OK", plain_answer: "OK")
     Dir.mktmpdir do |dir|
       stub = <<~SH
         docker() {
           echo "$*" >> argv.log
           case "$*" in
             "compose exec -T redis test -f /usr/local/etc/redis/auth.conf") return #{file} ;;
-            "compose exec -T redis sh -c "*) echo "#{authed_answer}" ;;
+            "compose exec -T redis sh -c "*" PING") echo "#{authed_ping}" ;;
+            "compose exec -T redis sh -c "*" SAVE") echo "#{authed_answer}" ;;
             "compose exec -T redis redis-cli PING") #{ping.nil? ? "return 125" : %{echo "#{ping}"}} ;;
             "compose exec -T redis redis-cli SAVE") echo "#{plain_answer}" ;;
             *) echo "unexpected docker $*" >&2; return 99 ;;
           esac
         }
       SH
-      out, err, st = Open3.capture3("bash", "-c", "#{stub}\n#{function("redis_cli")}\n#{function("redis_save_before_recreate")}\nredis_save_before_recreate", chdir: dir)
+      out, err, st = Open3.capture3("bash", "-c", "#{stub}\n#{function("redis_cli")}\n#{function("redis_access")}\n#{function("redis_save_before_recreate")}\nredis_save_before_recreate", chdir: dir)
       assert_empty err
       [st.exitstatus, out, File.exist?("#{dir}/argv.log") ? File.read("#{dir}/argv.log") : ""]
     end
@@ -287,8 +288,15 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     should "dump with the password when the running redis has its password file" do
       status, out, argv = redis_save
       assert_equal 0, status, out
-      assert_includes argv, "compose exec -T redis sh -c "
+      assert_equal %w[PING SAVE], argv.lines.grep(/sh -c /).map { |line| line.split.last }
       assert_not_includes argv, "compose exec -T redis redis-cli SAVE"
+    end
+
+    should "refuse, and never dump, when the running redis does not take the password in its file" do
+      status, out, argv = redis_save(authed_ping: "WRONGPASS invalid username-password pair or user is disabled.")
+      assert_equal 1, status
+      assert_match(/WRONGPASS/, out)
+      assert_not_includes argv, "SAVE"
     end
 
     should "dump without a password, and say so, when the running redis predates its password file and asks none" do
@@ -336,6 +344,23 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     should "check the role's password before anything is built or restarted" do
       assert_includes @deploy, 'PG_ROLE_ERR="$(pg_password_check)"'
       assert_operator @deploy.index('PG_ROLE_ERR="$(pg_password_check)"'), :<, @deploy.index("# --- 2. build")
+    end
+
+    should "ask how the running redis is reached before anything is built or a release activated" do
+      assert_includes @deploy, 'REDIS_ACCESS="$(redis_access)" || die "$REDIS_ACCESS Nothing was built or restarted."'
+      assert_operator @deploy.index('REDIS_ACCESS="$(redis_access)"'), :<, @deploy.index("# --- 2. build")
+      assert_operator @deploy.index('REDIS_ACCESS="$(redis_access)"'), :<, @deploy.index('bin/chanbooru-release install "$TARGET"')
+      assert_includes function("redis_save_before_recreate"), '"$(redis_access)"'
+    end
+
+    # The dump runs after the new release is activated, so a refusal there
+    # leaves the link on a release no container runs (2026-12-31).
+    should "name the release that was live, and the command that puts it back, when the dump refuses after activating" do
+      assert_includes @deploy, 'LIVE_BEFORE="$(bin/chanbooru-release current'
+      assert_operator @deploy.index('LIVE_BEFORE="$(bin/chanbooru-release current'), :<, @deploy.index('bin/chanbooru-release install "$TARGET"')
+      assert_operator @deploy.index('LIVE_BEFORE="$(bin/chanbooru-release current'), :<, @deploy.index('bin/chanbooru-release activate "$PREV"')
+      save_die = @deploy.lines.grep(/SAVE_ERR="\$\(redis_save_before_recreate\)"/).join
+      assert_includes save_die, "sudo bin/chanbooru-release activate $LIVE_BEFORE"
     end
 
     should "check both password files and that the booru holds Redis's password before building" do

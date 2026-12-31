@@ -500,6 +500,46 @@ redis_cli() {
   docker compose exec -T redis sh -c 'REDISCLI_AUTH="$(sed -n "s/^requirepass //p" /usr/local/etc/redis/auth.conf)" exec redis-cli "$@"' redis-cli "$@" < /dev/null
 }
 
+# How the running redis is reached: prints auth (it has its password file and
+# takes that password) or plain (it has no file and asks none: the redis
+# running before the first release that gives it a password), else prints why
+# not and fails. Asked here, before anything is built or a release activated,
+# so a redis this deploy cannot dump stops it with nothing changed; asked
+# again just before the dump, since the build takes minutes.
+redis_access() {
+  local has_file=0 answer
+  docker compose exec -T redis test -f /usr/local/etc/redis/auth.conf < /dev/null || has_file=$?
+  case "$has_file" in
+    0)
+      answer="$(redis_cli PING | tr -d '\r')"
+      if [[ "$answer" != PONG ]]; then
+        echo "redis has /usr/local/etc/redis/auth.conf, and redis-cli PING with the password in it answered '${answer}', not PONG, so the running redis does not take that password. docker compose logs redis, and compare the file with redis-auth.conf beside compose, then rerun the deploy."
+        return 1
+      fi
+      echo auth
+      ;;
+    1)
+      answer="$(docker compose exec -T redis redis-cli PING < /dev/null | tr -d '\r')"
+      if [[ "$answer" != PONG ]]; then
+        echo "redis has no /usr/local/etc/redis/auth.conf, and redis-cli PING without a password answered '${answer}', not PONG: a redis that asks a password it has no file for is not the one this deploy expects. docker compose exec redis redis-cli PING and docker compose config redis to see why, then rerun the deploy."
+        return 1
+      fi
+      echo plain
+      ;;
+    *)
+      echo "could not ask the running redis whether /usr/local/etc/redis/auth.conf is there (docker compose exec exited $has_file). docker compose exec redis ls /usr/local/etc/redis to see why, then rerun the deploy."
+      return 1
+      ;;
+  esac
+}
+if [[ -n "$(docker compose ps -q redis)" ]]; then
+  REDIS_ACCESS="$(redis_access)" || die "$REDIS_ACCESS Nothing was built or restarted."
+  case "$REDIS_ACCESS" in
+    auth) echo "   redis answers PING with its password" ;;
+    plain) echo "   redis answers PING without a password (it predates its password file); the dump before the restart is sent the same way" ;;
+  esac
+fi
+
 # --- 1c. promoted images ------------------------------------------------
 # The chanbooru-* images compose names (archives, elasticmq) are built on the
 # workstation from docker/<name> and loaded here by bin/chanbooru-image; compose
@@ -534,6 +574,10 @@ if (( ! ROLLBACK )); then
     echo "   $(grep -c '^- ' "$MSG" || true) release note(s)"
   fi
 fi
+
+# The release live before this deploy activates another, named in the
+# message of any refusal after the activate.
+LIVE_BEFORE="$(bin/chanbooru-release current 2>/dev/null)" || LIVE_BEFORE="(none: no release was live before this deploy)"
 
 if (( ROLLBACK )); then
   # Back to the release before the live one: no pull, no build, no install.
@@ -679,38 +723,28 @@ step "starting containers"
 # code. Then everything else to its config, as before.
 #
 # Either up recreates redis when its config changed (an image bump), and a
-# recreated redis starts from its last dump: so it dumps now. The redis running
-# before the first release that gives it a password has no password file
-# mounted and asks none (2026-12-31: SAVE could not read the file and the
-# deploy stopped here), so it dumps without one and says so, but only when a
-# PING without a password answers PONG; anything else stops. Section 4 proves
-# the recreated redis refuses a client with no password.
+# recreated redis starts from its last dump: so it dumps now, the way
+# redis_access finds it is reached. The redis running before the first release
+# that gives it a password has no password file mounted and asks none
+# (2026-12-31: SAVE could not read the file and the deploy stopped here, after
+# the new release was activated), so it dumps without one and says so. Section
+# 4 proves the recreated redis refuses a client with no password.
 redis_save_before_recreate() {
-  local has_file=0 answer
-  docker compose exec -T redis test -f /usr/local/etc/redis/auth.conf < /dev/null || has_file=$?
-  case "$has_file" in
-    0) answer="$(redis_cli SAVE | tr -d '\r')" ;;
-    1)
-      answer="$(docker compose exec -T redis redis-cli PING < /dev/null | tr -d '\r')"
-      if [[ "$answer" != PONG ]]; then
-        echo "redis has no /usr/local/etc/redis/auth.conf, and redis-cli PING without a password answered '${answer}', not PONG, so it did not dump: a redis that asks a password it has no file for is not the one this deploy expects. docker compose exec redis redis-cli PING and docker compose config redis to see why, then rerun the deploy."
-        return 1
-      fi
-      echo "   redis runs without its password file and asks none (it predates the release that gives it one), so it dumps without a password"
-      answer="$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')"
-      ;;
-    *)
-      echo "could not ask the running redis whether /usr/local/etc/redis/auth.conf is there (docker compose exec exited $has_file), so it did not dump. docker compose exec redis ls /usr/local/etc/redis to see why, then rerun the deploy."
-      return 1
-      ;;
-  esac
+  local access answer
+  access="$(redis_access)" || { echo "$access It did not dump."; return 1; }
+  if [[ "$access" == auth ]]; then
+    answer="$(redis_cli SAVE | tr -d '\r')"
+  else
+    echo "   redis runs without its password file and asks none (it predates the release that gives it one), so it dumps without a password"
+    answer="$(docker compose exec -T redis redis-cli SAVE < /dev/null | tr -d '\r')"
+  fi
   if [[ "$answer" != OK ]]; then
     echo "redis-cli SAVE answered '${answer}', not OK, and compose may recreate redis from an older dump. docker compose exec redis redis-cli INFO persistence (with REDISCLI_AUTH from the container's auth.conf when it has one) to see why, then rerun the deploy."
     return 1
   fi
 }
 if [[ -n "$(docker compose ps -q redis)" ]]; then
-  SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted."
+  SAVE_ERR="$(redis_save_before_recreate)" || die "$SAVE_ERR Nothing was restarted, but the release link now names ${TARGET:0:12}, which no container runs, so a container that restarts would start it under the compose running now. Before anything restarts, put back the release that was live: sudo bin/chanbooru-release activate $LIVE_BEFORE"
   [[ -z "$SAVE_ERR" ]] || echo "$SAVE_ERR"
 fi
 docker compose --progress quiet up -d --force-recreate danbooru cron jobs nginx || die "compose up failed for the app services"
