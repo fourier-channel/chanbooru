@@ -52,7 +52,7 @@
     <section class="creator-identity-help" id="creator-identity-help">
       <p>Three things are yours to manage here:</p>
       <ol>
-        <li><strong>Your creator names.</strong> The names your posts carry on other sites (4chan_, aichan_). The ones that match your Matrix name are yours at once; for any other, find it, tick it, and send the request with a note. An admin reviews it.</li>
+        <li><strong>Your creator names.</strong> The names your posts carry on other sites (4chan_, aichan_). <%= ArtistClaim::DIRECT_MATCH_RULE %> To ask for one, find it, tick it, and send the request with a note.</li>
         <li><strong>Your original characters.</strong> A character's tag is its name with yours in brackets, like maple_(<%= @gallery.slug %>). Create one here and use it straight away.</li>
         <li><strong>Who sees your posts.</strong> Everyone, the members of your groups, or only you, with exceptions per person and per post.</li>
       </ol>

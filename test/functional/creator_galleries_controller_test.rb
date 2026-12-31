@@ -175,16 +175,64 @@ class CreatorGalleriesControllerTest < ActionDispatch::IntegrationTest
       assert_nil(CreatorGallery.find_by(matrix_id: "@root:41chan.net"))
     end
 
+    # A browser sends each line break in a text box as two characters, while
+    # its counter and maxlength count one, so a full About box would be
+    # refused as too long unless line breaks are stored as one character.
+    should "count a line break in the About text as one character" do
+      hal = create(:user)
+      bio = (["#{"a" * 99}\r\n"] * 40).join.chomp("\r\n")
+      post_auth creator_galleries_path, hal, params: { creator_gallery: { bio: bio }},
+                                             headers: { "X-Fourier-Identity" => "@hal:41chan.net" }
+
+      made = CreatorGallery.find_by!(matrix_id: "@hal:41chan.net")
+      assert_equal(bio.gsub("\r\n", "\n"), made.bio)
+      assert_equal(3999, made.bio.length)
+    end
+
+    # Only an admin may name the Matrix ID: from anyone else a typed one is
+    # ignored, so nobody can make a page under another person's ID.
+    should "ignore a Matrix ID typed by someone who is not an admin" do
+      fay = create(:user)
+      post_auth creator_galleries_path, fay, params: { creator_gallery: { matrix_id: "@gus:41chan.net" }},
+                                             headers: { "X-Fourier-Identity" => "@fay:41chan.net" }
+
+      made = CreatorGallery.find_by!(matrix_id: "@fay:41chan.net")
+      assert_equal("fay", made.slug)
+      assert_equal(fay.id, made.user_id)
+      assert_nil(CreatorGallery.find_by(matrix_id: "@gus:41chan.net"))
+    end
+
+    # Matrix IDs are compared without letter case, as FourierIdentity.matches?
+    # does: an admin typing their own ID in another case makes their own page.
+    should "link the page when an admin types their own Matrix ID in another letter case" do
+      admin = create(:admin_user)
+      post_auth creator_galleries_path, admin, params: { creator_gallery: { matrix_id: "@root:41chan.net" }},
+                                               headers: { "X-Fourier-Identity" => "@Root:41chan.net" }
+
+      assert_equal(admin.id, CreatorGallery.find_by!(slug: "root").user_id)
+    end
+
     should "name the next step after create: 3 for a linked creator, 2 otherwise" do
       carol = create(:user)
       post_auth creator_galleries_path, carol, params: { creator_gallery: { title: "Carol" }}, headers: { "X-Fourier-Identity" => "@carol:41chan.net" }
       assert_redirected_to edit_creator_gallery_path(CreatorGallery.find_by!(slug: "carol"), view: "identity")
-      assert_match(/step 3/, flash[:notice])
+      assert_match(/Next is step 3/, flash[:notice])
+      assert_no_match(/step 2/, flash[:notice])
 
       # Unlinked: an admin making the page for someone else.
       post_auth creator_galleries_path, create(:admin_user), params: { creator_gallery: { title: "Erin", matrix_id: "@erin:41chan.net" }}
       assert_redirected_to edit_creator_gallery_path(CreatorGallery.find_by!(slug: "erin"), view: "identity")
-      assert_match(/step 2/, flash[:notice])
+      assert_match(/Next is step 2/, flash[:notice])
+    end
+
+    # Step 3's rule is written once: the creation screen and the identity
+    # view it lands on both say ArtistClaim::DIRECT_MATCH_RULE.
+    should "say the step-3 rule on the identity view in the same words as the creation screen" do
+      CreatorGallery.create!(slug: "bob", matrix_id: "@bob:41chan.net")
+      get edit_creator_gallery_path(CreatorGallery.find_by!(slug: "bob"), view: "identity"), headers: @bob
+
+      assert_response :success
+      assert_select "li", text: /Your creator names\..*#{Regexp.escape(ArtistClaim::DIRECT_MATCH_RULE)}/
     end
   end
 

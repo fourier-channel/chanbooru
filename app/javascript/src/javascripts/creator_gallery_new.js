@@ -104,6 +104,7 @@ function initCreatorGalleryNew(root) {
   title.addEventListener("input", drawText);
   bio.addEventListener("input", drawText);
 
+  root.classList.add("is-js");
   root.querySelectorAll("[data-js-only]").forEach((node) => { node.hidden = false; });
   drawText();
   draw();

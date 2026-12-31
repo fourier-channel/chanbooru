@@ -272,7 +272,11 @@ body:has(.cgnew) {
   letter-spacing: -0.01em;
 }
 
-.cgnew-bio { min-height: 112px; overflow: hidden; line-height: 1.5; resize: none; }
+.cgnew-bio { min-height: 112px; line-height: 1.5; }
+
+// The JS grows the box to fit its text, so only then is the overflow hidden
+// and the resize handle dropped; without JS the box scrolls and resizes.
+.cgnew.is-js .cgnew-bio { overflow: hidden; resize: none; }
 
 .cgnew-error { margin-top: 6px; color: var(--mod-active-fg); font-size: 13px; font-weight: 600; }
 

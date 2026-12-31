@@ -51,6 +51,9 @@ class CreatorGallery < ApplicationRecord
   validates :matrix_id, presence: true, uniqueness: true, unless: :held?
   validates :matrix_id, absence: true, if: :held?
   validates :title, length: { maximum: 120 }
+  # A browser sends a text box's line breaks as CRLF but counts each as one
+  # character against maxlength; store LF so the limit means the same thing.
+  normalizes :bio, with: ->(bio) { bio.gsub("\r\n", "\n") }
   validates :bio, length: { maximum: 4000 }
   validates :default_audience, inclusion: { in: AUDIENCES }, unless: -> { default_audience.nil? && !default_audience_changed? }
   validates :page_private, :show_contact, inclusion: { in: [true, false], message: "must be on or off" }

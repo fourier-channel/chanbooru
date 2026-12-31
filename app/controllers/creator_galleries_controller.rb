@@ -207,7 +207,7 @@ class CreatorGalleriesController < ApplicationController
     mxid = typed.presence || verified
     raise User::PrivilegeError, "Sign in with your Matrix identity to create a page." if mxid.blank?
 
-    own = verified.present? && mxid == verified
+    own = verified.present? && mxid.casecmp?(verified)
     @gallery = CreatorGallery.new(gallery_params)
     @gallery.assign_attributes(matrix_id: mxid, slug: slug_from(mxid), user_id: own ? CurrentUser.user.id : nil)
     CreatorGalleryPreset.default&.apply_to(@gallery)
