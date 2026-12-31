@@ -100,6 +100,39 @@ class SelectTestsScriptTest < ActiveSupport::TestCase
     assert_includes(verdict["rules"].find { it["rule"] == "reads_off_disk" }["why"], reader)
   end
 
+  context "on the real test files" do
+    # Every test file here, each with a map entry, so no test is chosen for
+    # being unmapped and the readers rule alone answers.
+    setup do
+      @fork = (FORK + Dir.chdir(Rails.root) { Dir["test/**/*_test.rb"] }).uniq
+      @map = MAP.merge("tests" => @fork.index_with { [] }.merge(MAP["tests"].except(*ALWAYS, BROWSER_TEST)))
+    end
+
+    # #4644: the deploy script is in no map entry, and the deploy-tier run
+    # before the booru-0101 release went full for it alone.
+    should "run the tests that name bin/chanbooru-deploy, and the always-run set, for that file alone" do
+      verdict = select(["bin/chanbooru-deploy"], map: @map, fork: @fork)
+      reader = "test/unit/chanbooru_deploy_runner_test.rb"
+
+      assert_equal("selected", verdict["tier"])
+      assert_includes(verdict["list"], reader)
+      assert_empty(ALWAYS - verdict["list"])
+      assert_not_includes(verdict["list"], MODEL_TEST)
+      assert_not_includes(fired(verdict), "unplaced")
+      assert_includes(fired(verdict), "reads_off_disk")
+    end
+
+    # post_room_links_grant_no_access_test greps every app file as text, so
+    # it reads this one too; a glob places nothing.
+    should "run the whole suite for a file no test names, even one a glob reads" do
+      verdict = select(["app/logical/unreached.rb"], map: @map, fork: @fork)
+
+      assert_equal("full", verdict["tier"])
+      assert_equal([], verdict["list"])
+      assert_includes(verdict["rules"].find { it["rule"] == "unplaced" }["why"], "app/logical/unreached.rb")
+    end
+  end
+
   should "run the whole suite for test data, which no map entry holds" do
     assert_equal("full", select(["test/files/jpg/thing.jpg"])["tier"])
   end

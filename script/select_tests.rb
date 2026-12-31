@@ -24,10 +24,14 @@
 #     set, which holds them;
 #   - a stylesheet, script, font or image outside test/: the browser (system)
 #     tests and the always-run set, which holds the page recordings;
-#   - anything else: every test whose map entry holds it. One that is in no
-#     entry is a file no test is known to reach, and the whole suite runs.
+#   - anything else: every test whose map entry holds it.
 # And whatever the kind: every test that reads the changed file off disk
-# (script/path_readers.rb), which no test loads and so no map holds.
+# (script/path_readers.rb), which no test loads and so no map holds. A file
+# in no map entry that a test names by its exact path is placed by that test
+# (bin/chanbooru-deploy, which its script tests run); a glob or a directory
+# reads a file as text among many (post_room_links_grant_no_access_test
+# greps every app file) and places nothing. A file in no entry and named by
+# no test is a file no test is known to reach, and the whole suite runs.
 # Every test file the full tier runs that has no map entry (added since the
 # map was built) runs too.
 #
@@ -90,14 +94,16 @@ js_suite, rest = rest.partition { it.match?(JS_SUITE) }
 recordings, rest = rest.partition { it.match?(RECORDINGS) }
 assets, rest = rest.partition { !it.start_with?("test/") && it.match?(ASSET) }
 reached = rest.to_h { |path| [path, covered.select { |_, files| files.include?(path) }.keys] } # rubocop:disable Rails/IndexWith -- plain Ruby here, no ActiveSupport
-unplaced = reached.select { |_, by| by.empty? }.keys
+# A fork test absent from disk reads nothing; the run itself reports it.
+read_by = PathReaders.readers(recordings + assets + rest, tests: fork_tests.select { File.file?(it) })
+named_by = read_by.keys.to_h { |test| [test, PathReaders.paths_named(File.read(test))] } # rubocop:disable Rails/IndexWith -- plain Ruby here, no ActiveSupport
+unplaced = reached.select { |path, by| by.empty? && named_by.values.none? { it.include?(path) } }.keys
 
 changed_tests = tests & fork_tests
 unmapped_tests = fork_tests - covered.keys
 browser = assets.any? ? fork_tests.grep(BROWSER_TESTS) : []
 chosen = (ALWAYS + changed_tests + unmapped_tests + browser + reached.values.flatten).uniq
-# A fork test absent from disk reads nothing; the run itself reports it.
-readers = PathReaders.readers(recordings + assets + rest, tests: fork_tests.select { File.file?(it) }).keys - chosen
+readers = read_by.keys - chosen
 list = (chosen + readers).select { fork_tests.include?(it) }.sort
 
 rules = [
@@ -110,7 +116,7 @@ rules = [
   rule("js_suite", js_suite, "%<n>d JS suite file(s); the JS suite runs whole in every tier: %<first>s"),
   rule("recordings", recordings, "%<n>d interface recording file(s); the recordings are in the always-run set: %<first>s"),
   rule("inert", inert, "%<n>d file(s) no test or deploy runs: %<first>s"),
-  rule("unplaced", unplaced, "%<n>d changed file(s) in no map entry, so no test is known to reach them and the whole suite runs: %<first>s"),
+  rule("unplaced", unplaced, "%<n>d changed file(s) in no map entry and named by no test that reads it off disk, so no test is known to reach them and the whole suite runs: %<first>s"),
 ]
 
 verdict = {
