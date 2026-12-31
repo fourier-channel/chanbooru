@@ -252,6 +252,12 @@ alone. If the board cannot be asked, the gate refuses (503). Encrypted rooms
 (today only direct messages) are outside this: their images are never
 matched to a post.
 
+Safe mode is not one of those gates here: inside a member's own rooms the
+room is the gate. A questionable or explicit image posted in a room shows to
+its members, a member in safe mode included; Gate 3 makes a Matrix upload
+visible to whoever its image is visible to, and the room is where it was
+shared.
+
 #### Matrix posts follow their image
 
 A post whose image came from Matrix is visible to exactly the viewers who
