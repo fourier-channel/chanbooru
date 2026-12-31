@@ -468,7 +468,7 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
     # The dump runs after the new release is activated, so a refusal there
     # leaves the link on a release no container runs (2026-12-31).
     should "ask which release to put back before anything is built or activated, and name it in every refusal after the activate" do
-      ask = 'PUT_BACK="$(put_back)" || die "$PUT_BACK Nothing was built or restarted."'
+      ask = 'if PUT_BACK="$(put_back)"; then'
       assert_includes @deploy, ask
       assert_operator @deploy.index(ask), :<, @deploy.index("# --- 2a.")
       assert_operator @deploy.index(ask), :<, @deploy.index('bin/chanbooru-release install "$TARGET"')
@@ -479,6 +479,31 @@ class ChanbooruServiceAuthTest < ActiveSupport::TestCase
       app_die = @deploy.lines.grep(/up -d --force-recreate danbooru cron jobs nginx \|\|/).join
       assert_includes app_die, "$PUT_BACK"
       assert_includes app_die, "may already have been recreated"
+    end
+
+    # A rollback is the emergency path: a running app that cannot name its
+    # release must not block it for the sake of a sentence (#4622).
+    should "refuse a deploy when what to put back cannot be read, and let a rollback go on saying so" do
+      block = @deploy[/^if PUT_BACK="\$\(put_back\)"; then\n.*?^fi$/m] || flunk("bin/chanbooru-deploy has no put_back block")
+      run = lambda do |rollback|
+        script = <<~SH
+          put_back() { echo "The running app container did not name its release."; return 1; }
+          die() { echo "DIE: $*"; exit 1; }
+          ROLLBACK=#{rollback}
+          #{block}
+          echo "went on; PUT_BACK=$PUT_BACK"
+        SH
+        out, _err, st = Open3.capture3("bash", "-c", script)
+        [st.exitstatus, out]
+      end
+      status, out = run.call(0)
+      assert_equal 1, status, out
+      assert_match(/DIE: The running app container did not name its release\. Nothing was built or restarted\./, out)
+      status, out = run.call(1)
+      assert_equal 0, status, out
+      assert_no_match(/DIE/, out)
+      assert_match(/did not name its release\. The rollback goes on without it\./, out)
+      assert_match(/went on; PUT_BACK=what was live could not be read before this rollback/, out)
     end
 
     should "announce since the commit the running booru serves, not the one the link names" do

@@ -616,8 +616,15 @@ put_back() {
     echo "put back the release that was live, $name ($how; no longer installed): sudo bin/chanbooru-release install $rev && sudo bin/chanbooru-release activate $name"
   fi
 }
-PUT_BACK="$(put_back)" || die "$PUT_BACK Nothing was built or restarted."
-echo "   if this deploy stops after activating its release: $PUT_BACK"
+# A rollback is the emergency path, so a sentence it cannot write does not stop it.
+if PUT_BACK="$(put_back)"; then
+  echo "   if this deploy stops after activating its release: $PUT_BACK"
+elif (( ROLLBACK )); then
+  echo "   note: $PUT_BACK The rollback goes on without it."
+  PUT_BACK="what was live could not be read before this rollback (see the note above it)."
+else
+  die "$PUT_BACK Nothing was built or restarted."
+fi
 
 if (( ROLLBACK )); then
   # Back to the release before the live one: no pull, no build, no install.
