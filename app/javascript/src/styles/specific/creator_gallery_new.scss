@@ -1,0 +1,506 @@
+// The creation screen (creator_galleries/new.html.erb; #4423): the gallery
+// page drawn as it will look, each field typed where it will show. Orange
+// dashed is what the viewer fills in now; a numbered outline is what a later
+// step fills. Formant tokens by name; the only literal colours are black
+// shades (light taken away) and the translucent active wash on the fields.
+// No looping animation and no scrolling box inside the page.
+
+body:has(.cgnew) {
+  #sidebar { display: none; }
+  #content { max-width: none; }
+}
+
+.cgnew {
+  --cgnew-g: clamp(16px, 4cqw, 40px);
+
+  container: cgnew / inline-size;
+  background: var(--mod-surface);
+  color: var(--mod-ink);
+
+  // The script shows what it drives by clearing [hidden]; a class that sets
+  // a display must not show it first.
+  [hidden] { display: none !important; }
+
+  h1, h2, p { margin: 0; }
+
+  :focus-visible { outline: 2px solid var(--mod-active-fg); outline-offset: 2px; }
+}
+
+// Heading and the four steps.
+.cgnew-top {
+  display: grid;
+  gap: 16px;
+  padding: 24px var(--cgnew-g) 16px;
+
+  h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+  p { color: var(--mod-ink-dim); max-width: 62ch; }
+}
+
+.cgnew-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cgnew-step {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  height: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--mod-line);
+  border-radius: var(--mod-radius);
+  background: var(--mod-surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { border-color: var(--mod-line-strong); }
+
+  strong { display: block; font-size: 14px; line-height: 1.35; }
+  small { display: block; color: var(--mod-ink-dim); font-size: 12.5px; line-height: 1.35; }
+
+  &.is-now { border-color: var(--mod-active-line); background: var(--mod-active-bg); }
+  &.is-now .cgnew-n { border: 0; background: var(--mod-active-fg); color: var(--mod-surface); }
+  &[aria-pressed="true"] { border-color: var(--mod-active-fg); box-shadow: 0 0 0 1px var(--mod-active-fg); }
+}
+
+.cgnew-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px dashed var(--mod-ink-faint);
+  border-radius: 50%;
+  color: var(--mod-ink-dim);
+  font: 600 13px var(--mod-mono);
+}
+
+// Staff only: making the page for someone else.
+.cgnew-staff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 0 var(--cgnew-g) 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: var(--mod-radius);
+
+  > p { grid-column: 1 / -1; color: var(--mod-ink-dim); font-size: 13.5px; }
+
+  label { display: grid; gap: 5px; font-size: 13.5px; }
+
+  input {
+    width: 100%;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--mod-line-strong);
+    border-radius: var(--mod-radius-sm);
+    background: var(--mod-surface-2);
+    color: inherit;
+  }
+}
+
+// The bar over the page: who can see it, and the two preview switches.
+.cgnew-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+  padding: 10px var(--cgnew-g);
+  border-top: 1px solid var(--mod-line);
+  background: var(--mod-surface-2);
+}
+
+.cgnew-seg {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--mod-ink-dim);
+  font-size: 13px;
+
+  > div {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--mod-line);
+    border-radius: var(--mod-radius);
+    background: var(--mod-surface);
+  }
+
+  button, label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--mod-radius-sm);
+    background: none;
+    color: var(--mod-ink-dim);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button[aria-pressed="true"] { background: var(--mod-surface-3); color: var(--mod-ink); }
+
+  // The radios stay in the form and reachable by keyboard; only the label shows.
+  input[type="radio"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  label:has(input:checked) { background: var(--mod-active-bg); color: var(--mod-active-fg); box-shadow: inset 0 0 0 1px var(--mod-active-line); }
+  label:has(input:focus-visible) { outline: 2px solid var(--mod-active-fg); outline-offset: 2px; }
+}
+
+.cgnew-push { margin-left: auto; }
+
+// The browser tab: where the page name also shows.
+.cgnew-tabbar {
+  display: flex;
+  gap: 10px;
+  align-items: end;
+  padding: 10px var(--cgnew-g) 0;
+  background: rgb(0 0 0 / 60%);
+}
+
+.cgnew-tab {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 260px;
+  padding: 7px 14px;
+  border-radius: 9px 9px 0 0;
+  background: var(--mod-surface-2);
+  font-size: 12.5px;
+
+  i { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--mod-accent); }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.cgnew-echo { border-radius: 6px; }
+.cgnew-also { display: none; color: var(--mod-active-fg); font-size: 12.5px; font-weight: 600; }
+
+.cgnew.is-on-title {
+  .cgnew-echo { box-shadow: 0 0 0 2px var(--mod-active-fg); }
+  .cgnew-also { display: inline; }
+}
+
+// The gallery page.
+.cgnew-page { position: relative; background: #000000; }
+
+.cgnew-banner {
+  position: relative;
+  height: clamp(110px, 20vh, 300px);
+  overflow: hidden;
+  background: repeating-linear-gradient(135deg, var(--mod-surface) 0 14px, var(--mod-surface-2) 14px 28px);
+
+  .cgnew-later { position: absolute; top: 16px; left: var(--cgnew-g); z-index: 2; }
+}
+
+.cgnew-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+.cgnew-body { max-width: 1240px; margin: 0 auto; padding: 0 var(--cgnew-g) 36px; }
+
+.cgnew-id {
+  position: relative;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: -34px;
+}
+
+.cgnew-avatar {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 4px solid #000000;
+  border-radius: 50%;
+  background: var(--mod-accent);
+  color: var(--mod-surface);
+  font-size: 46px;
+  font-weight: 700;
+}
+
+.cgnew-idtext { min-width: 0; padding-top: 46px; }
+.cgnew-from { margin-top: 6px; color: var(--mod-ink-dim); font-size: 12.5px; }
+
+// Fields that live on the page.
+.cgnew-f--title { max-width: 560px; }
+
+.cgnew-lab {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 5px;
+  color: var(--mod-active-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cgnew-c { margin-left: auto; color: var(--mod-ink-dim); font: 400 12px var(--mod-mono); }
+
+.cgnew-edit {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1.5px dashed var(--mod-active-fg);
+  border-radius: var(--mod-radius);
+  background: rgb(36 26 14 / 55%);
+  color: inherit;
+  font: inherit;
+
+  &::placeholder { color: var(--mod-ink-faint); opacity: 1; }
+
+  &:focus {
+    border-style: solid;
+    outline: 0;
+    background: var(--mod-active-bg);
+    box-shadow: 0 0 0 3px rgb(255 157 60 / 22%);
+  }
+}
+
+.cgnew-title, .cgnew-show--title {
+  font-size: clamp(24px, 3cqw, 34px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.cgnew-bio { min-height: 112px; overflow: hidden; line-height: 1.5; resize: none; }
+
+.cgnew-error { margin-top: 6px; color: var(--mod-active-fg); font-size: 13px; font-weight: 600; }
+
+.cgnew-contact { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 14px; }
+
+// Let people message me: a checkbox drawn as a switch.
+.cgnew-sw {
+  position: relative;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px 0 8px;
+  border: 1.5px dashed var(--mod-active-fg);
+  border-radius: 999px;
+  font-size: 13.5px;
+  cursor: pointer;
+
+  input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+  i {
+    position: relative;
+    flex: none;
+    width: 38px;
+    height: 22px;
+    border: 1px solid var(--mod-line-strong);
+    border-radius: 99px;
+    background: var(--mod-surface-3);
+  }
+
+  i::after {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--mod-ink-dim);
+    content: "";
+    transition: transform 0.15s;
+  }
+
+  input:checked + i { border-color: var(--mod-accent); background: var(--mod-accent); }
+  input:checked + i::after { background: #ffffff; transform: translateX(16px); }
+  input:focus-visible + i { outline: 2px solid var(--mod-active-fg); outline-offset: 2px; }
+}
+
+.cgnew-bubble {
+  display: none;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--mod-line);
+  border-radius: var(--mod-radius);
+  background: var(--mod-surface-2);
+  font-size: 13.5px;
+
+  code { overflow-wrap: anywhere; color: var(--mod-ink-dim); font: 12.5px var(--mod-mono); }
+}
+
+.cgnew-contact:has(input:checked) .cgnew-bubble { display: inline-flex; }
+
+.cgnew-glass { border: 1px solid rgb(232 230 224 / 9%); border-radius: 14px; background: rgb(27 26 23 / 82%); }
+.cgnew-box { padding: 14px 16px; }
+.cgnew-kick { color: var(--mod-ink-dim); font: 600 11px var(--mod-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+.cgnew-boxhead { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.cgnew-hint { color: var(--mod-ink-dim); font-size: 13px; }
+
+.cgnew-about { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-top: 24px; }
+
+// Parts a later step fills.
+.cgnew-ghost { outline: 1.5px dashed var(--mod-line-strong); outline-offset: -1.5px; }
+
+.cgnew-later {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid var(--mod-line-strong);
+  border-radius: 99px;
+  background: rgb(0 0 0 / 72%);
+  color: var(--mod-ink);
+  font-size: 13px;
+
+  em {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 1px dashed var(--mod-ink-faint);
+    border-radius: 50%;
+    font: 600 12px var(--mod-mono);
+  }
+}
+
+.cgnew .is-lit { outline: 2px solid var(--mod-active-fg); outline-offset: -2px; }
+.cgnew .is-lit .cgnew-later { border-color: var(--mod-active-fg); color: var(--mod-active-fg); }
+
+.cgnew-hero {
+  margin-top: 20px;
+  padding: 22px;
+  overflow: hidden;
+  border-radius: 22px;
+
+  h2 { margin: 10px 0 4px; font-size: clamp(22px, 2.8cqw, 32px); line-height: 1.2; }
+  p { color: var(--mod-ink-dim); }
+}
+
+.cgnew-belt { display: flex; gap: 10px; margin-top: 16px; overflow: hidden; }
+
+.cgnew-tile {
+  position: relative;
+  flex: 1 0 128px;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid var(--mod-line);
+  border-radius: var(--mod-radius);
+  background: var(--mod-surface-3);
+}
+
+.cgnew-belt .cgnew-tile { max-width: 210px; }
+
+.cgnew-mini {
+  margin-top: 26px;
+
+  h2 { margin-bottom: 12px; overflow-wrap: anywhere; font-size: 24px; line-height: 1.25; }
+}
+
+.cgnew-rows { padding: 12px; border-radius: var(--mod-radius); }
+.cgnew-rows > p { margin-bottom: 12px; }
+.cgnew-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+
+.cgnew-private {
+  max-width: 520px;
+  margin: 28px auto 60px;
+  padding: 28px;
+  text-align: center;
+
+  h2 { margin-bottom: 6px; font-size: 20px; }
+  p { color: var(--mod-ink-dim); }
+}
+
+// What a visitor sees: every editing mark goes, the typed text shows.
+.cgnew-show { display: none; }
+.cgnew-show--bio { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.cgnew.is-visitor {
+  .cgnew-lab, .cgnew-later, .cgnew-sw, .cgnew-from, .cgnew-also, .cgnew-hint, .cgnew-edit { display: none; }
+  .cgnew-show { display: block; }
+  .cgnew-bubble { display: none; }
+  .cgnew-contact:has(input:checked) .cgnew-bubble { display: inline-flex; }
+}
+
+// The foot: what the page will be, and the one button.
+.cgnew-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12px var(--cgnew-g);
+  border-top: 1px solid var(--mod-line-strong);
+  background: var(--mod-surface-2);
+
+  > .cgnew-error { flex-basis: 100%; margin: 0; }
+}
+
+.cgnew-status {
+  flex: 1 1 220px;
+  margin-right: auto;
+  color: var(--mod-ink-dim);
+  font-size: 13.5px;
+
+  b { color: var(--mod-ink); }
+}
+
+.cgnew-go {
+  min-height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--mod-radius);
+  background: var(--mod-accent);
+  color: var(--mod-surface);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+@container cgnew (max-width: 860px) {
+  .cgnew-steps { grid-template-columns: 1fr 1fr; }
+  .cgnew-about { grid-template-columns: 1fr 1fr; }
+  .cgnew-about > .cgnew-box:first-child { grid-column: 1 / -1; }
+  .cgnew-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+@container cgnew (max-width: 560px) {
+  .cgnew-step small,
+  .cgnew-seg > span,
+  .cgnew-step:not(.is-now) strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cgnew-steps { grid-template-columns: repeat(4, auto); gap: 6px; justify-content: start; }
+  .cgnew-step { gap: 8px; align-items: center; min-height: 44px; padding: 6px 10px; }
+  .cgnew-step:not(.is-now) { grid-template-columns: auto; }
+  .cgnew-bar { gap: 8px; }
+  .cgnew-push { margin-left: 0; }
+  .cgnew-seg button, .cgnew-seg label { padding-inline: 8px; }
+  .cgnew-id { grid-template-columns: 84px minmax(0, 1fr); gap: 12px; }
+  .cgnew-avatar { width: 84px; height: 84px; font-size: 36px; }
+  .cgnew-idtext { padding-top: 42px; }
+  .cgnew-hero { padding: 16px; }
+  .cgnew-staff { grid-template-columns: 1fr; }
+  .cgnew-status { flex-basis: 100%; }
+  .cgnew-go { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cgnew *, .cgnew *::after { transition: none !important; }
+}

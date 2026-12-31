@@ -75,6 +75,119 @@ class CreatorGalleriesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # THE CREATION SCREEN (#4423): the new page is the gallery page itself,
+  # each field typed where it will show, the later parts drawn as numbered
+  # outlines. Without JavaScript it is a plain form posting to create.
+  context "The creation screen" do
+    setup do
+      @bob = { "X-Fourier-Identity" => "@bob:41chan.net" }
+    end
+
+    should "put each field where it shows on the page, with today's defaults" do
+      get new_creator_gallery_path, headers: @bob
+
+      assert_response :success
+      assert_select "form.cgnew[action='#{creator_galleries_path}'][method='post']" do
+        assert_select ".cgnew-id .cgnew-avatar", text: "B"
+        assert_select ".cgnew-id input[name='creator_gallery[title]'][placeholder='bob']"
+        assert_select ".cgnew-about textarea[name='creator_gallery[bio]'][maxlength='4000']"
+        assert_select "input[type='checkbox'][name='creator_gallery[show_contact]']"
+        assert_select "input[type='checkbox'][name='creator_gallery[show_contact]'][checked]", 0
+        assert_select "input[type='radio'][name='creator_gallery[page_private]'][value='false'][checked]"
+        assert_select "input[type='radio'][name='creator_gallery[page_private]'][value='true'][checked]", 0
+        assert_select "[data-part='4']", text: /Your banner/
+        assert_select "[data-part='3 4']", minimum: 2
+        assert_select "button[type='submit']", text: "Create page"
+      end
+      assert_select "[data-step-say='3']", text: "Step 3 brings your posts in. #{ArtistClaim::DIRECT_MATCH_RULE}"
+      assert_select ".cgnew-staff", 0
+      assert_select "input[name='creator_gallery[matrix_id]']", 0
+      assert_select "input[name='creator_gallery[held_tag]']", 0
+    end
+
+    should "say how to make a page when no Matrix identity came with the request" do
+      get new_creator_gallery_path
+
+      assert_response :success
+      assert_select ".cgnew-foot", text: /Sign in with Matrix/
+    end
+
+    should "show the staff strip to an admin, and the held tag to the Owner alone" do
+      get_auth new_creator_gallery_path, create(:admin_user)
+      assert_select ".cgnew-staff input[name='creator_gallery[matrix_id]']"
+      assert_select "input[name='creator_gallery[matrix_id]'][value]", 0
+      assert_select "input[name='creator_gallery[held_tag]']", 0
+
+      get_auth new_creator_gallery_path, create(:owner_user)
+      assert_select ".cgnew-staff input[name='creator_gallery[matrix_id]']"
+      assert_select ".cgnew-staff input[name='creator_gallery[held_tag]']"
+    end
+
+    should "keep everything typed when a create is refused, with the error at its field" do
+      title = "x" * 121
+      post creator_galleries_path, headers: @bob,
+                                   params: { creator_gallery: { title: title, bio: "Hello", show_contact: "1", page_private: "true" }}
+
+      assert_response 422
+      assert_nil(CreatorGallery.find_by(matrix_id: "@bob:41chan.net"))
+      assert_select "input[name='creator_gallery[title]'][value='#{title}']"
+      assert_select "textarea[name='creator_gallery[bio]']", text: "Hello"
+      assert_select "input[type='checkbox'][name='creator_gallery[show_contact]'][checked]"
+      assert_select "input[type='radio'][name='creator_gallery[page_private]'][value='true'][checked]"
+      assert_select ".cgnew-f--title .cgnew-error", text: /too long/
+      assert_select ".cgnew-foot .cgnew-error", 0
+    end
+
+    should "put a page that already exists in the foot for its creator, and at the Matrix ID for an admin" do
+      CreatorGallery.create!(slug: "bob", matrix_id: "@bob:41chan.net")
+
+      post creator_galleries_path, headers: @bob, params: { creator_gallery: { title: "Bob again" }}
+      assert_response 422
+      assert_select ".cgnew-foot .cgnew-error", text: /already been taken/
+      assert_select "input[name='creator_gallery[title]'][value='Bob again']"
+
+      post_auth creator_galleries_path, create(:admin_user), params: { creator_gallery: { matrix_id: "@bob:41chan.net" }}
+      assert_response 422
+      assert_select ".cgnew-staff .cgnew-error", text: /already been taken/
+      assert_select "input[name='creator_gallery[matrix_id]'][value='@bob:41chan.net']"
+    end
+
+    should "keep a refused held tag in the staff strip, with its reason there" do
+      post_auth creator_galleries_path, create(:owner_user), params: { creator_gallery: { held_tag: "plain_name", title: "Kept" }}
+
+      assert_response 422
+      assert_select ".cgnew-staff .cgnew-error", text: /not a locked creator tag/
+      assert_select "input[name='creator_gallery[held_tag]'][value='plain_name']"
+      assert_select "input[name='creator_gallery[title]'][value='Kept']"
+    end
+
+    # The staff strip says "fill in one of these to make the page for someone
+    # else": a Matrix ID typed by an admin is used even when the admin came
+    # with a Matrix identity of their own, and the page is not linked to them.
+    should "make the page for the Matrix ID an admin typed, even signed in with Matrix" do
+      admin = create(:admin_user)
+      post_auth creator_galleries_path, admin, params: { creator_gallery: { matrix_id: "@dora:41chan.net" }},
+                                               headers: { "X-Fourier-Identity" => "@root:41chan.net" }
+
+      made = CreatorGallery.find_by!(matrix_id: "@dora:41chan.net")
+      assert_equal("dora", made.slug)
+      assert_nil(made.user_id)
+      assert_nil(CreatorGallery.find_by(matrix_id: "@root:41chan.net"))
+    end
+
+    should "name the next step after create: 3 for a linked creator, 2 otherwise" do
+      carol = create(:user)
+      post_auth creator_galleries_path, carol, params: { creator_gallery: { title: "Carol" }}, headers: { "X-Fourier-Identity" => "@carol:41chan.net" }
+      assert_redirected_to edit_creator_gallery_path(CreatorGallery.find_by!(slug: "carol"), view: "identity")
+      assert_match(/step 3/, flash[:notice])
+
+      # Unlinked: an admin making the page for someone else.
+      post_auth creator_galleries_path, create(:admin_user), params: { creator_gallery: { title: "Erin", matrix_id: "@erin:41chan.net" }}
+      assert_redirected_to edit_creator_gallery_path(CreatorGallery.find_by!(slug: "erin"), view: "identity")
+      assert_match(/step 2/, flash[:notice])
+    end
+  end
+
   # THE LAYOUT (Creator Gallery rebuild, 2026-10-23): the editor's candidate
   # list, its save, the API's one-post door, and what a signed-out viewer of
   # the page is granted. Answers are read as JSON and recorded state.

@@ -55,6 +55,11 @@ class ArtistClaim < ApplicationRecord
   REJECTED = "rejected"
   STATUSES = [PENDING, APPROVED, REJECTED].freeze
 
+  # The rule above in the words a creator reads, kept in this one place so a
+  # change to the rule changes every page that states it (the creation
+  # screen's step 3).
+  DIRECT_MATCH_RULE = "A name that matches your Matrix name is yours at once; any other goes to an admin to check."
+
   belongs_to :artist
   belongs_to :creator_gallery
   belongs_to :approver, class_name: "User", optional: true

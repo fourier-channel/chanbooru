@@ -1,32 +1,174 @@
+<%# The creation screen (#4423): the gallery page itself, each field typed
+    where it will show, the parts a later step fills drawn as numbered
+    outlines. Without JavaScript it is a plain form posting to create;
+    creator_gallery_new.js adds the step lights, the visitor view, the
+    example pictures and the live echoes of the name. %>
+<%
+  staff = CurrentUser.user.is_admin?
+  held = params.dig(:creator_gallery, :held_tag).present?
+  slug = @gallery.slug.presence
+  shown_mxid = @gallery.matrix_id.presence || @identity
+  can_create = @identity.present? || staff
+  # Each refusal shows at the field it is about. For staff the page's name
+  # comes from the Matrix ID typed in the strip, so a taken name is said there.
+  strip_keys = (staff ? [:matrix_id, :slug] : []) + (held ? [:base] : [])
+  at_title = @gallery.errors.full_messages_for(:title)
+  at_bio = @gallery.errors.full_messages_for(:bio)
+  at_strip = strip_keys.flat_map { |key| @gallery.errors.full_messages_for(key) }
+  at_foot = @gallery.errors.reject { |error| [:title, :bio, *strip_keys].include?(error.attribute) }.map(&:full_message)
+  title_text = @gallery.title.presence || slug
+%>
 <% content_for(:content) do %>
-  <section class="modcreator-edit-page">
-    <h1>Claim your creator page</h1>
-    <p class="modcreator-hint">Your page is bound to your Matrix identity; only you (or an admin) can edit it.</p>
-    <ol class="modcreator-hint">
-      <li>Create your page here. It is bound to the Matrix account you are signed in with.</li>
-      <li>Link it to your booru account: your page's Identity dashboard opens next, and its first button does it.</li>
-      <li>Claim your creator names. A 4chan_ or aichan_ name that is your Matrix name is yours at once; for any other, send a request with a note and an admin reviews it.</li>
-      <li>Create your original characters' tags, and choose who sees your posts.</li>
-    </ol>
-    <p class="modcreator-hint">Fourier walks you through each step the first time. Skip her tour whenever you like, and replay it from the dashboard later.</p>
-    <% if @gallery.errors.any? %>
-      <ul class="modcreator-problems">
-        <% @gallery.errors.full_messages.each do |problem| %><li><%= problem %></li><% end %>
-      </ul>
+  <%= form_with model: @gallery, url: creator_galleries_path, method: :post, class: "cgnew", id: "creator-gallery-new", data: { slug: slug } do |f| %>
+    <div class="cgnew-top">
+      <div>
+        <h1>Make your creator page</h1>
+        <p>Type straight onto your page. The orange dashed parts are yours to fill in now; the numbered ones come after.</p>
+      </div>
+      <ol class="cgnew-steps">
+        <% [
+          ["Your page", "Name, bio, how people reach you"],
+          ["Link your booru account", "So your uploads count as yours"],
+          ["Claim your names", "Your posts appear on the page"],
+          ["Choose your pictures", "Banner, moving band, rows"],
+        ].each.with_index(1) do |(name, what), n| %>
+          <li>
+            <button type="button" class="cgnew-step <%= "is-now" if n == 1 %>" data-step="<%= n %>" aria-pressed="false">
+              <span class="cgnew-n"><%= n %></span><span><strong><%= name %></strong><small><%= what %></small></span>
+            </button>
+          </li>
+        <% end %>
+      </ol>
+    </div>
+
+    <% if staff %>
+      <div class="cgnew-staff">
+        <p>Staff only. Fill in one of these to make the page for someone else.<%= " Leave both empty to make your own." if @identity.present? %></p>
+        <label>Their Matrix ID <%= f.text_field :matrix_id, value: params.dig(:creator_gallery, :matrix_id), placeholder: "@name:41chan.net", autocomplete: "off" %></label>
+        <% if CurrentUser.user.is_owner? %>
+          <%# A held gallery (gallery gift): for a creator with no Matrix account yet, built as they will see it, keyed by their creator tag. It starts as Only me. %>
+          <label>Or hold it for a creator tag (Owner) <%= f.text_field :held_tag, value: params.dig(:creator_gallery, :held_tag), placeholder: "creator_tag", autocomplete: "off" %></label>
+        <% end %>
+        <% at_strip.each do |problem| %><p class="cgnew-error"><%= problem %></p><% end %>
+      </div>
     <% end %>
-    <%= form_with model: @gallery, url: creator_galleries_path, method: :post, class: "modcreator-form" do |f| %>
-      <% if CurrentUser.user.is_admin? %>
-        <label>Matrix ID (admin) <%= f.text_field :matrix_id, placeholder: "@user:41chan.net" %></label>
+
+    <div class="cgnew-bar">
+      <div class="cgnew-seg cgnew-seg--who" role="radiogroup" aria-label="Who can see this page">
+        <span>Who can see it</span>
+        <div>
+          <label><%= f.radio_button :page_private, false %>Everyone</label>
+          <label><%= f.radio_button :page_private, true %>Only me</label>
+        </div>
+      </div>
+      <div class="cgnew-seg cgnew-push" role="group" aria-label="Pictures" data-js-only hidden>
+        <span>Pictures</span>
+        <div>
+          <button type="button" data-samples="false" aria-pressed="true">As it starts</button>
+          <button type="button" data-samples="true" aria-pressed="false">With examples</button>
+        </div>
+      </div>
+      <div class="cgnew-seg" role="group" aria-label="View as" data-js-only hidden>
+        <span>View as</span>
+        <div>
+          <button type="button" data-visitor="false" aria-pressed="true">You</button>
+          <button type="button" data-visitor="true" aria-pressed="false">A visitor</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cgnew-tabbar">
+      <div class="cgnew-tab cgnew-echo"><i></i><span data-title><%= title_text %></span></div>
+      <span class="cgnew-also">Your name shows here too</span>
+    </div>
+
+    <div class="cgnew-page">
+      <div class="cgnew-banner cgnew-ghost" data-part="4" data-wave="0">
+        <span class="cgnew-later"><em>4</em>Your banner: one of your own pictures</span>
+      </div>
+      <div class="cgnew-body">
+        <div class="cgnew-id">
+          <div class="cgnew-avatar" aria-hidden="true"><%= (slug || "?")[0].upcase %></div>
+          <div class="cgnew-idtext">
+            <div class="cgnew-f cgnew-f--title" data-unless-shut>
+              <label class="cgnew-lab" for="creator_gallery_title">Page name <span class="cgnew-c" data-count="title"><%= @gallery.title.to_s.length %> / 120</span></label>
+              <%# size: nil -- Rails otherwise sets size from maxlength, a 120-character box that scrolled the page sideways at phone width (2026-10-09). %>
+              <%= f.text_field :title, maxlength: 120, size: nil, placeholder: slug || "Page name", autocomplete: "off", class: "cgnew-edit cgnew-title" %>
+              <div class="cgnew-show cgnew-show--title" data-title><%= title_text %></div>
+              <% at_title.each do |problem| %><p class="cgnew-error"><%= problem %></p><% end %>
+            </div>
+            <p class="cgnew-from">Picture from your Matrix account. Change it in Technetium.</p>
+            <div class="cgnew-contact" data-unless-shut>
+              <label class="cgnew-sw"><%= f.check_box :show_contact %><i aria-hidden="true"></i>Let people message me</label>
+              <% if shown_mxid %>
+                <span class="cgnew-bubble">Message on Matrix <code><%= shown_mxid %></code></span>
+              <% end %>
+            </div>
+          </div>
+        </div>
+
+        <div data-unless-shut>
+          <div class="cgnew-about">
+            <div class="cgnew-glass cgnew-box">
+              <div class="cgnew-boxhead"><span class="cgnew-kick">Bio</span><small class="cgnew-hint">Opens from the About button</small></div>
+              <label class="cgnew-lab" for="creator_gallery_bio">About you <span class="cgnew-c" data-count="bio"><%= @gallery.bio.to_s.length %> / 4000</span></label>
+              <%= f.text_area :bio, maxlength: 4000, rows: 4, placeholder: "What you make, what you like, where else to find you", class: "cgnew-edit cgnew-bio" %>
+              <div class="cgnew-show cgnew-show--bio" data-bio-show><%= @gallery.bio.presence || "Nothing here yet." %></div>
+              <% at_bio.each do |problem| %><p class="cgnew-error"><%= problem %></p><% end %>
+            </div>
+            <div class="cgnew-glass cgnew-box cgnew-ghost" data-part="4"><div class="cgnew-boxhead"><span class="cgnew-kick">Characters</span></div><span class="cgnew-later"><em>4</em>Your characters</span></div>
+            <div class="cgnew-glass cgnew-box cgnew-ghost" data-part="4"><div class="cgnew-boxhead"><span class="cgnew-kick">News</span></div><span class="cgnew-later"><em>4</em>Posts you write</span></div>
+          </div>
+
+          <section class="cgnew-glass cgnew-hero cgnew-ghost" data-part="3 4">
+            <span class="cgnew-later"><em>3</em>Your posts, once your names are claimed</span>
+            <h2 data-headline>Your headline goes here</h2>
+            <p data-unless-empty>A band of your pictures slides through this panel.</p>
+            <div class="cgnew-belt" data-unless-empty>
+              <% 6.times do |i| %><div class="cgnew-tile" data-wave="<%= i + 1 %>"></div><% end %>
+            </div>
+          </section>
+
+          <section class="cgnew-mini">
+            <h2><span class="cgnew-echo">More from <span data-title><%= title_text %></span></span> <span class="cgnew-also">and here</span></h2>
+            <div class="cgnew-rows cgnew-ghost" data-part="3 4">
+              <p class="cgnew-hint"><span class="cgnew-later"><em>4</em>Rows of your pictures, one tag each</span></p>
+              <div class="cgnew-grid">
+                <% 6.times do |i| %><div class="cgnew-tile" data-wave="<%= i + 3 %>"></div><% end %>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="cgnew-glass cgnew-private" data-if-shut hidden>
+          <h2>This gallery is private.</h2>
+          <p>Visitors see your banner and your picture, and this message.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="cgnew-foot">
+      <% at_foot.each do |problem| %><p class="cgnew-error"><%= problem %></p><% end %>
+      <p class="cgnew-status" aria-live="polite" data-status>
+        <% if !can_create %>
+          Sign in with Matrix to make your page. Until then this shows how it will look.
+        <% elsif @gallery.page_private %>
+          <b>Only you</b> will see this page. Visitors get your banner, your picture and a note that it is private.
+        <% elsif slug %>
+          Nothing here is required, and you can change all of it later. Left empty, the page is called <b><%= slug %></b>.
+        <% else %>
+          Nothing here is required, and you can change all of it later. Left empty, the page is called by its Matrix name.
+        <% end %>
+      </p>
+      <% if can_create %>
+        <span hidden data-say="public">Nothing here is required, and you can change all of it later. Left empty, the page is called <b><%= slug || "by its Matrix name" %></b>.</span>
+        <span hidden data-say="private"><b>Only you</b> will see this page. Visitors get your banner, your picture and a note that it is private.</span>
       <% end %>
-      <% if CurrentUser.user.is_owner? %>
-        <%# A held gallery (gallery gift): for a creator with no Matrix account yet, built as they will see it, keyed by their creator tag. %>
-        <label>Or hold it for a creator tag (Owner) <%= f.text_field :held_tag, placeholder: "4chan_name", value: params.dig(:creator_gallery, :held_tag) %></label>
-      <% end %>
-      <%# size: nil -- Rails otherwise sets size from maxlength, a 120-character box that scrolled the page sideways at phone width (2026-10-09). %>
-      <label>Title <%= f.text_field :title, maxlength: 120, size: nil %></label>
-      <label>Bio <%= f.text_area :bio, rows: 4 %></label>
-      <%= f.submit "Create page" %>
-    <% end %>
-  </section>
+      <span hidden data-step-say="2">Step 2 fills nothing you can see. It ties the page to your booru account, so step 3 can find your posts.</span>
+      <span hidden data-step-say="3">Step 3 brings your posts in. <%= ArtistClaim::DIRECT_MATCH_RULE %></span>
+      <span hidden data-step-say="4">Step 4 is done on this same page: click the banner, the band or a row and pick from your own pictures.</span>
+      <%= f.button "Create page", type: "submit", class: "cgnew-go", disabled: !can_create %>
+    </div>
+  <% end %>
 <% end %>
 <% content_for(:html_header) do %><% page_title "New creator page" %><% end %>

@@ -162,9 +162,12 @@ class CreatorGalleriesController < ApplicationController
     @join_groups = groups.where(open_to_requests: true).or(groups.where(id: mine)).order(Arel.sql("tier ASC NULLS LAST"), :name).to_a
   end
 
+  # The creation screen draws the page under the name it will have: the
+  # verified identity's localpart, or none for staff without one.
   def new
     skip_authorization
-    @gallery = CreatorGallery.new
+    @identity = api_request? ? nil : FourierIdentity.current(request)
+    @gallery = CreatorGallery.new(slug: slug_from(@identity))
   end
 
   # The page in edit mode: the same layout, drawn as the curator sees it, with
@@ -197,19 +200,27 @@ class CreatorGalleriesController < ApplicationController
     skip_authorization
     return create_held if params.dig(:creator_gallery, :held_tag).present?
 
-    verified = api_request? ? nil : FourierIdentity.current(request)
-    mxid = verified
-    if mxid.blank? && CurrentUser.user.is_admin?
-      mxid = params.dig(:creator_gallery, :matrix_id).to_s.strip
-    end
+    verified = @identity = api_request? ? nil : FourierIdentity.current(request)
+    # A Matrix ID an admin typed wins over the admin's own identity: the
+    # staff strip is how a page is made for someone else.
+    typed = CurrentUser.user.is_admin? ? params.dig(:creator_gallery, :matrix_id).to_s.strip : ""
+    mxid = typed.presence || verified
     raise User::PrivilegeError, "Sign in with your Matrix identity to create a page." if mxid.blank?
 
+    own = verified.present? && mxid == verified
     @gallery = CreatorGallery.new(gallery_params)
-    @gallery.assign_attributes(matrix_id: mxid, slug: slug_from(mxid), user_id: verified.present? ? CurrentUser.user.id : nil)
+    @gallery.assign_attributes(matrix_id: mxid, slug: slug_from(mxid), user_id: own ? CurrentUser.user.id : nil)
     CreatorGalleryPreset.default&.apply_to(@gallery)
     if @gallery.save
       # Straight to the creator's names, where the creator-name tour starts.
-      redirect_to edit_creator_gallery_path(@gallery, view: "identity")
+      # An account signed in under the identity is linked by the create
+      # itself, so step 2 is already done for it.
+      if @gallery.user_id
+        notice = "Page created, and your booru account is linked. Next is step 3: claim your names."
+      else
+        notice = "Page created. Next is step 2: link the booru account, so step 3 can find its posts."
+      end
+      redirect_to edit_creator_gallery_path(@gallery, view: "identity"), notice: notice
     else
       render :new, status: 422
     end
@@ -1133,6 +1144,7 @@ class CreatorGalleriesController < ApplicationController
   # tag is not a locked creator tag or another gallery holds it already.
   def create_held
     raise User::PrivilegeError, "A held gallery is made by the site Owner only." unless CurrentUser.user.is_owner?
+    @identity = api_request? ? nil : FourierIdentity.current(request)
 
     tag = Artist.normalize_name(params.dig(:creator_gallery, :held_tag).to_s.strip)
     @gallery = CreatorGallery.new(gallery_params.merge(slug: tag, held_since: Time.zone.now, page_private: true))
