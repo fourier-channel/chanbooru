@@ -113,7 +113,8 @@
         same place on every page. Its panel drops over the page from the bar. %>
     <div class="modnav-corner">
     <%= render BlocklistComponent.new(user: current_user) %>
-    <div class="modnav-reset" role="group" aria-label="This browser's copy of the booru">
+    <div class="modnav-reset" role="group" aria-label="This browser's copy of the booru"
+         data-frame-origins="<%= Danbooru.config.frame_ancestor_origins.to_json %>">
       <button type="button" class="modnav-reset-half" data-act="purge" aria-label="Purge"
               title="Purge: sign out of the booru and delete everything it stored in this browser">
         <%= helpers.purge_icon %>
@@ -144,6 +145,7 @@
 
   <% if observation.present? %>
     <div class="modnav-session" id="modnav-session" data-observation="<%= observation.to_json %>"
+         data-frame-origins="<%= Danbooru.config.frame_ancestor_origins.to_json %>"
          <%= "hidden" unless session_bar_open? %>>
       <div class="modnav-session-inner">
         <div class="modnav-monitor" data-monitor="booru">

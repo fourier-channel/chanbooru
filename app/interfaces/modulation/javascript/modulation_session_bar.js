@@ -1,4 +1,5 @@
 import Notice from "../../../javascript/src/javascripts/notice";
+import { isFramed, signedOutMatrix, askParentToSignIn, reloadIfItLoads, askOutcomeLine, matrixTokenLine, matrixTokenLife, signedOutLines } from "./framed_session";
 
 // The Manage Session panel: a right-aligned control in the header row, one
 // monitor per session.
@@ -19,6 +20,11 @@ import Notice from "../../../javascript/src/javascripts/notice";
 //     "Booru:" / "Matrix:" and the read still drives the lamp;
 //   - the page always reloads after an auth action. The opt-out checkbox is
 //     gone; a session change you can half-see is worse than a reload.
+//     Except in a frame after Matrix Log Out or Discard (board #4877): the
+//     edge challenges a booru page asked for without the gate's cookie and
+//     its challenge cannot be drawn in a frame, so the panel shows the
+//     signed-out state in place and reloads only once a page comes back (see
+//     framed_session.js).
 
 const esc = (s) => String(s === null || s === undefined ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -64,11 +70,17 @@ function boot() {
   const isOpen = () => Boolean(group) && group.classList.contains("is-open");
 
   let obs = {};
+  let frameOrigins = [];
   try {
     obs = JSON.parse(bar.dataset.observation || "{}");
+    frameOrigins = JSON.parse(bar.dataset.frameOrigins || "[]");
   } catch {
     return;
   }
+  const framed = isFramed(window);
+  // Framed, after this panel dropped the gate's cookie: null, or
+  // { phase: "out" | "asking" | "checking" | "said", line }.
+  let signedOut = null;
   // The tickers count from the SERVER's clock: baseNow anchors it to local
   // monotonic-ish time so "#s ago" is arithmetic, not polling.
   // Null while the last refetch succeeded; a timestamp while it is failing.
@@ -127,7 +139,14 @@ function boot() {
   function renderMatrix(m, state) {
     const st = region("matrix", "status");
     const act = region("matrix", "controls");
-    if (state === "alarm") {
+    if (signedOut) {
+      const busy = signedOut.phase === "asking" || signedOut.phase === "checking";
+      st.textContent = signedOut.phase === "asking" ? "asking Technetium..."
+        : signedOut.phase === "checking" ? "checking..." : "signed out here";
+      act.innerHTML = busy ? ""
+        : '<button type="button" class="modnav-session-btn" data-act="matrix-again">Sign in again</button>' +
+          (signedOut.phase === "said" ? '<button type="button" class="modnav-session-btn" data-act="matrix-check">Check again</button>' : "");
+    } else if (state === "alarm") {
       st.textContent = "reading the wrong object";
       act.innerHTML = "";
     } else if (m.linked) {
@@ -159,6 +178,9 @@ function boot() {
       if (m.started_at) {
         lines.push(`This session began ${tick(m.started_at)} ago.`);
       }
+    } else if (signedOut) {
+      lines.push(...signedOutLines("logout").map(esc));
+      if (signedOut.line) { lines.push(esc(signedOut.line)); }
     } else {
       if (m.info?.previous_digest) {
         lines.push(`Your previous token was ${code(m.info.previous_digest)} and it expired ${tick(m.info.previous_ended_at)} ago.`);
@@ -173,18 +195,18 @@ function boot() {
       // day; the Matrix token inside it lasts five minutes and the gate renews
       // it as long as it holds a refresh token. A token past its life with no
       // way to renew is the state that refused pictures for weeks while this
-      // bar said "23 hours remain" (2026-09-19). So it is said outright.
+      // bar said "23 hours remain" (2026-09-19). So it is said outright, and
+      // only what is true: a token the gate cannot renew came from
+      // Technetium, which replaces it while it is open (framed_session.js).
       if (m.info?.token_expires_at) {
-        const left = m.info.token_expires_at - Math.floor(Date.now() / 1000);
-        if (m.info.renewable) {
-          lines.push(left > 0
-            ? `Your Matrix token has ${tick(m.info.token_expires_at, "until")} left and the gate renews it ${tick(m.info.refresh_at, "until")} from now, on use.`
-            : `Your Matrix token lapsed ${tick(m.info.token_expires_at)} ago; the gate renews it on your next request.`);
-        } else {
-          lines.push(left > 0
-            ? `Your Matrix token has ${tick(m.info.token_expires_at, "until")} left and CANNOT be renewed: sign out and in before then, or pictures from Matrix will be refused.`
-            : `Your Matrix token EXPIRED ${tick(m.info.token_expires_at)} ago and cannot be renewed: pictures from Matrix are being refused. Sign out and in.`);
-        }
+        lines.push(matrixTokenLine({
+          renewable: m.info.renewable,
+          lapsed: m.info.token_expires_at - nowEpoch() <= 0,
+          framed,
+          left: tick(m.info.token_expires_at, "until"),
+          ago: tick(m.info.token_expires_at),
+          renewsIn: tick(m.info.refresh_at, "until"),
+        }));
       } else if (m.info?.refresh_at) {
         lines.push(`There are ${tick(m.info.refresh_at, "until")} until the next refresh.`);
       } else if (m.digest && !m.info) {
@@ -286,7 +308,7 @@ function boot() {
           label: "Matrix token",
           digest: null,
           life: (left > 0 ? `${tick(m.info.token_expires_at, "until")} left` : `lapsed ${tick(m.info.token_expires_at)} ago`) +
-            (m.info.renewable ? "; the gate renews it on use." : "; it cannot be renewed -- sign out and in.") +
+            matrixTokenLife({ renewable: m.info.renewable, framed }) +
             " Held by the gate, not by this page, so it cannot be copied here.",
         });
       }
@@ -346,8 +368,16 @@ function boot() {
     fetching = true;
     fetch("/modulation/session_status", { headers: { Accept: "application/json" }, credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((next) => { obs = next; baseNow = next.now; baseAt = Date.now(); renderAll(); staleSince = null; })
+      .then((next) => {
+        // A page came back, so the cookie is back (Technetium renewed it):
+        // the whole page reloads, as after any other sign-in.
+        if (signedOut) { location.reload(); return; }
+        obs = next; baseNow = next.now; baseAt = Date.now(); renderAll(); staleSince = null;
+      })
       .catch(() => {
+        // Signed out in a frame, every read is refused by the edge until
+        // Technetium signs the booru in again; the panel already says so.
+        if (signedOut) { return; }
         // A poll runs on every focus, so reporting each failure would be a
         // toast storm on a flaky connection. Say it ONCE per outage, and say
         // it again only after a refetch has succeeded in between.
@@ -374,15 +404,59 @@ function boot() {
   // The gate's own logout invalidates the server-side session; the second
   // call force-deletes the cookie on this host so the observed object goes
   // away too, and the monitor's next read says "nothing" truthfully.
+  //
+  // Framed, no reload: the cookie is gone and the edge would answer the
+  // reload with a challenge the frame cannot draw (board #4877).
   function matrixLogout() {
     fetch("/fourier/logout", { method: "POST", credentials: "same-origin" })
       .catch(() => {
         Notice.error("Could not clear the Fourier session cookie on this host; sign-out may be incomplete.");
       })
       .finally(() => {
-        fetch("/modulation/matrix_logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf() } })
-          .then(refreshNow, refreshNow);
+        const done = fetch("/modulation/matrix_logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": csrf() } });
+        if (!framed) { done.then(refreshNow, refreshNow); return; }
+        done.then((r) => {
+          if (!r.ok) { return Promise.reject(r.status); }
+          obs.matrix = signedOutMatrix(obs.matrix || {});
+          signedOut = { phase: "out", line: null };
+          renderAll();
+          return null;
+        }).catch((status) => {
+          Notice.error(`Matrix sign-out on the booru did not finish (${typeof status === "number" ? `HTTP ${status}` : "no answer"}); this panel still shows what it last read.`);
+          refetch();
+        });
       });
+  }
+
+  // Purge (modulation_site_reset.js) drops the same cookie; framed, this bar
+  // then says so too instead of reporting its refetches failing.
+  document.addEventListener("chanbooru:signed-out", () => {
+    if (!framed || signedOut) { return; }
+    obs.matrix = signedOutMatrix(obs.matrix || {});
+    signedOut = { phase: "out", line: null };
+    renderAll();
+  });
+
+  function showSignedOut(phase, line = null) {
+    signedOut = { phase, line };
+    renderAll();
+  }
+
+  // The frame asks Technetium for a fresh exchange; the booru has no Matrix
+  // token of its own to sign in with. It reloads only once a page comes back.
+  function signInAgain() {
+    showSignedOut("asking");
+    askParentToSignIn(window, frameOrigins).then((answer) => {
+      if (!answer.ok) { showSignedOut("said", askOutcomeLine(answer)); return; }
+      showSignedOut("checking");
+      reloadIfItLoads(window).then((loaded) => { if (!loaded) { showSignedOut("said", askOutcomeLine(answer, false)); } });
+    });
+  }
+
+  function checkAgain() {
+    const line = signedOut?.line;
+    showSignedOut("checking");
+    reloadIfItLoads(window).then((loaded) => { if (!loaded) { showSignedOut("said", line); } });
   }
 
   // Both logins are the same shape: open a popup, and when focus comes back
@@ -427,7 +501,7 @@ function boot() {
       return;
     }
     const a = act.dataset.act;
-    if (a === "booru-logout") { booruLogout(); } else if (a === "booru-login") { e.preventDefault(); booruLogin(); } else if (a === "matrix-login") { e.preventDefault(); matrixLogin(); } else if (a === "matrix-logout") { matrixLogout(); }
+    if (a === "booru-logout") { booruLogout(); } else if (a === "booru-login") { e.preventDefault(); booruLogin(); } else if (a === "matrix-login") { e.preventDefault(); matrixLogin(); } else if (a === "matrix-logout") { matrixLogout(); } else if (a === "matrix-again") { signInAgain(); } else if (a === "matrix-check") { checkAgain(); }
   });
 
   if (toggle && group) {
