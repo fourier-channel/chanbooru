@@ -79,6 +79,12 @@ class UserDeletion
     user.api_keys.destroy_all
     user.forum_topic_visits.destroy_all
     user.saved_searches.destroy_all
+    # Fork: the Modulation settings row (trails, view prefs, tours) goes with
+    # the other settings; an account brought back starts from the defaults.
+    ModulationSetting.where(user_id: user.id).destroy_all
+    # Fork: a request to join a creator's group still waiting is taken back,
+    # as its owner could; decided ones are the creator's record and stay.
+    CreatorJoinRequest.pending.where(user_id: user.id).find_each { |request| request.withdraw!(by: user) }
     user.favorite_groups.is_private.destroy_all
     user.login_sessions.active.find_each(&:revoke!)
 

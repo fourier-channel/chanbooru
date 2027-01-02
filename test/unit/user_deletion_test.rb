@@ -169,6 +169,28 @@ class UserDeletionTest < ActiveSupport::TestCase
       assert_equal(0, @user.saved_searches.count)
     end
 
+    # Fork: an ordinary deletion left this row behind, so the account kept its
+    # trails, view prefs and tours, and a hard destroy failed on its key.
+    should "remove the user's Modulation settings" do
+      ModulationSetting.create!(user: @user, tours: { "oc" => "done" }, random_trails: { "" => { "ids" => [1, 2], "t" => Time.now.to_i }})
+      perform_enqueued_jobs { @deletion.delete! }
+
+      assert_equal(0, ModulationSetting.where(user_id: @user.id).count)
+    end
+
+    should "take back the user's waiting requests to join a group, and keep decided ones" do
+      CreatorPrefixes.reset!
+      maple = create(:user)
+      gallery = CreatorGallery.create!(matrix_id: "@maple:41chan.net", slug: "maple-41chan-net", user: maple)
+      waiting = CreatorGroup.make!(gallery, name: "41chan_maple_tier_1", tier: 1, by: maple, open_to_requests: true)
+      refused = CreatorGroup.make!(gallery, name: "41chan_maple_tier_2", tier: 2, by: maple, open_to_requests: true)
+      CreatorJoinRequest.file!(waiting, @user, note: "hi")
+      decided = CreatorJoinRequest.file!(refused, @user, note: "hi").tap { |request| request.reject!(by: maple, note: "") }
+      perform_enqueued_jobs { @deletion.delete! }
+
+      assert_equal([decided.id], CreatorJoinRequest.where(user_id: @user.id).pluck(:id))
+    end
+
     should "remove the user's private favgroups but not their public favgroups" do
       perform_enqueued_jobs { @deletion.delete! }
 
@@ -259,6 +281,16 @@ class UserDeletionTest < ActiveSupport::TestCase
       assert_equal("user_undelete", ModAction.last.category)
       assert_equal(@deletion.deleter, ModAction.last.creator)
       assert_equal(@user, ModAction.last.subject)
+    end
+
+    should "bring the account back with the default Modulation settings" do
+      @user = create(:user, name: "fumimi", password: "hunter22")
+      ModulationSetting.create!(user: @user, tag_pop: true)
+      @deletion = UserDeletion.new(user: @user, deleter: create(:owner_user), password: "hunter22")
+      perform_enqueued_jobs { @deletion.delete! }
+      @deletion.undelete!
+
+      assert_equal(ModulationSetting.defaults, ModulationSetting.for_viewer(@user.reload))
     end
 
     # Two requests may bring an account back at once (MatrixAccount#restore):
