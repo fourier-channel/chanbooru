@@ -63,6 +63,33 @@ class ChanbooruAnnouncementScriptTest < ActiveSupport::TestCase
     MSG
   end
 
+  should "say a note that wraps onto more lines whole, as one line" do
+    commit("Media\n\nRelease-note: A post whose original upload was deleted shows\nits picture again where another copy is\nstill posted.\n\nCo-Authored-By: test <test@example.invalid>")
+    commit("Frame\n\nRelease-note: After Log Out, a link on the page\n  opens the Sign in again box.\nCo-Authored-By: test <test@example.invalid>")
+    head = commit("Search\n\nRelease-note: Search by image finds crops.\nRelease-note: A post whose original upload was deleted shows its picture again where another copy is still posted.")
+
+    status, out, err = announce(@base, head)
+
+    assert_equal(0, status, err)
+    assert_includes(out, <<~NOTES)
+      What's new on the booru:
+      - A post whose original upload was deleted shows its picture again where another copy is still posted.
+      - After Log Out, a link on the page opens the Sign in again box.
+      - Search by image finds crops.
+
+    NOTES
+  end
+
+  should "refuse an address on the wrapped part of a note" do
+    head = commit("Leaky\n\nRelease-note: Now served\nfrom booru.41chan.net too.")
+
+    status, out, err = announce(@base, head)
+
+    assert_equal(1, status)
+    assert_empty(out)
+    assert_match(/names an address/, err)
+  end
+
   should "leave out notes the live commit already carried" do
     commit("Old\n\nRelease-note: Said last time.")
     live = git("rev-parse", "HEAD")
@@ -135,7 +162,7 @@ class ChanbooruAnnouncementScriptTest < ActiveSupport::TestCase
     end
 
     should "leave a failed send live and say how to send it again" do
-      assert_match(/is live, but Fourier-chan's announcement did not go out .*sudo bin\/chanbooru-deploy --announce --since=/, @deploy)
+      assert_match(%r{is live, but Fourier-chan's announcement did not go out .*sudo bin/chanbooru-deploy --announce --since=}, @deploy)
       assert_match(/--announce\) ANNOUNCE_ONLY=1 ;;/, @deploy)
       assert_match(/--since=\?\*\) SINCE=/, @deploy)
     end

@@ -94,6 +94,26 @@ class PostMxcServedTest < ActiveSupport::TestCase
     assert_equal @source, PostMxc.served_mxc(@post, User.anonymous)
   end
 
+  should "ask for the rooms of the viewer it is given, not of the current user" do
+    answer!(@source, rooms: [])
+    answer!(@copy, rooms: ["!b:41chan.net"])
+    alias!(@post, @copy)
+    viewer = create(:user, matrix_id: "@viewer:41chan.net")
+    MatrixViewerRooms.stubs(:ids).returns([MatrixViewerRooms::NOT_MATRIX])
+    MatrixViewerRooms.stubs(:ids).with(viewer).returns([MatrixViewerRooms::NOT_MATRIX, MatrixViewerRooms::SITE_ASSET, room("!b:41chan.net")].sort)
+    as(create(:user, matrix_id: "@other:41chan.net")) do
+      assert_equal @copy, PostMxc.served_mxc(@post, viewer)
+      assert_equal @source, PostMxc.served_mxc(@post)
+    end
+  end
+
+  should "keep a source that is a live site asset in no room, though a live copy shares the viewer's room" do
+    answer!(@source, rooms: [], site_asset: true)
+    answer!(@copy, rooms: ["!b:41chan.net"])
+    alias!(@post, @copy)
+    assert_equal @source, PostMxc.served_mxc(@post, viewer_in("!b:41chan.net"))
+  end
+
   should "answer nil for a post that is not a Matrix post" do
     post = as(create(:builder_user)) { create(:post, md5: md5, source: "https://example.com/a.png") }
     assert_nil PostMxc.served_mxc(post, viewer_in("!b:41chan.net"))

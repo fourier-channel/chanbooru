@@ -13,8 +13,9 @@
 #
 #   Release-note: The members-only error card points to the join guide.
 #
-# in plain words, one line; the template adds the dash. A commit with none
-# (plumbing, tests, docs) says nothing to members. This is Technetium's
+# in plain words. A note may wrap onto more lines, up to the next blank line
+# or trailer, and is said as one line; the template adds the dash. A commit
+# with none (plumbing, tests, docs) says nothing to members. This is Technetium's
 # convention (technetium tools/release/announcement.ts), and it is the same
 # room, so the message says which surface it is about: members read both
 # there.
@@ -41,10 +42,23 @@ git merge-base --is-ancestor "$since" "$commit" \
   || fail "${since:0:12} is not an ancestor of ${commit:0:12} (history was rewritten), so the commits between them are not what changed" \
     "name the last commit both share: --since=<commit>"
 
-# Oldest first, each note once.
-notes="$(git log --reverse --format=%B "$since..$commit" \
-  | sed -nE 's/^Release-note:[[:blank:]]*(.*[^[:blank:]])[[:blank:]]*$/\1/p' \
-  | awk '!seen[$0]++')"
+# Oldest first, each note once. A note runs from its Release-note: line to
+# the first blank line or the next trailer (Co-Authored-By:, another
+# Release-note:), so one wrapped onto more lines is said whole, joined by
+# spaces. %n after each body keeps one commit's note from running into the
+# next commit's subject.
+notes="$(git log --reverse --format=%B%n "$since..$commit" | awk '
+  function said() {
+    sub(/[[:blank:]]+$/, "", note)
+    if (note != "" && !seen[note]++) print note
+    note = ""; inside = 0
+  }
+  /^Release-note:/ { said(); note = $0; sub(/^Release-note:[[:blank:]]*/, "", note); inside = 1; next }
+  !inside { next }
+  /^[[:blank:]]*$/ || /^[A-Za-z0-9-]+:[[:blank:]]/ { said(); next }
+  { line = $0; sub(/^[[:blank:]]+/, "", line); note = note " " line }
+  END { said() }
+')"
 
 ADDRESS='https?://|www\.|\b[a-z0-9-]+\.(net|com|org|io|dev|app)\b|\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b'
 bad="$(grep -m1 -iE "$ADDRESS" <<< "$notes" || true)"

@@ -138,9 +138,13 @@ export function heldNavigation(event, here) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return false; }
   const link = event.target?.closest?.("a[href]");
   if (!link || elsewhere(link.getAttribute("target")) || link.hasAttribute("download")) { return false; }
-  const url = new URL(link.getAttribute("href"), here.href);
-  const page = new URL(here.href);
-  if (url.hash && url.pathname === page.pathname && url.search === page.search) { return false; }
+  // A "#" always starts the fragment, so a link with one to this page's own
+  // address is a jump within it, an empty one ("#") included: URL.hash is ""
+  // for that, so the raw href is asked instead.
+  const href = link.getAttribute("href");
+  const url = new URL(href, here.href);
+  const withoutJump = (u) => u.href.split("#")[0];
+  if (href.includes("#") && withoutJump(url) === withoutJump(new URL(here.href))) { return false; }
   return sameSite(url);
 }
 

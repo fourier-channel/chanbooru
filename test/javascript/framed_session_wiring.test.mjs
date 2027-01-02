@@ -377,6 +377,8 @@ test("signed out in a frame, what opens elsewhere is not held", async () => {
     "a download": navEvent("click", link("/data/a.png", { download: "" })),
     "another site": navEvent("click", link("https://elsewhere.test/x")),
     "a jump on this page": navEvent("click", link("#comments")),
+    "a bare # link": navEvent("click", link("#")),
+    "this page's address with an empty jump": navEvent("click", link("/posts?tags=a#")),
     "a form to a new tab": navEvent("submit", new El({ action: "/posts", target: "_blank" })),
     "a form to another site": navEvent("submit", new El({ action: "https://elsewhere.test/search" })),
     "not a link at all": navEvent("click", new El()),
