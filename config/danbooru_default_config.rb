@@ -526,7 +526,10 @@ module Danbooru
     # client requests, byte for byte (operator ruling 2026-08-15: "the entire
     # site is supposed to be multiple surfaces into the same exact data"): the
     # booru shows the image if and only if the viewer is in the room it was
-    # posted to. An <img> cannot send a Bearer token, so the browser presents
+    # posted to. When every copy at the post's source is gone, the link names
+    # a live alias of it in a room the viewer is in instead
+    # (PostMxc.served_mxc), and the door asks the same question of that one.
+    # An <img> cannot send a Bearer token, so the browser presents
     # the fourier_session cookie, which rides along on the same site. Any other
     # post has no room to ask about, so the gate's booru route serves it on the
     # fourier session; its object is in R2 under media/<md5>.<ext>
@@ -543,7 +546,7 @@ module Danbooru
         # Danbooru variant type -> the thumbnail size asked for. original and
         # full are absent on purpose: they get the full-size download.
         size = { "180x180": [180, 180], "360x360": [360, 360], "720x720": [720, 720], "sample": [850, 850] }[variant.type]
-        mxc = %r{\Amxc://(?<server>[A-Za-z0-9.:-]+)/(?<id>[A-Za-z0-9_-]+)\z}.match(variant.media_asset.post&.source.to_s)
+        mxc = %r{\Amxc://(?<server>[A-Za-z0-9.:-]+)/(?<id>[A-Za-z0-9_-]+)\z}.match(variant.media_asset.post&.then { |post| PostMxc.served_mxc(post) }.to_s)
         if mxc
           origin = Danbooru.config.fourier_media_origin.presence or raise "fourier_media_origin is not set, so a Matrix post's image has no door. fix: define fourier_media_origin in config/danbooru_local_config.rb (canon: fourier-basis ops/hetzner/danbooru), then recreate the booru's containers."
           base = "#{origin}/_matrix/client/v1/media"

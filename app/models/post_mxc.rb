@@ -83,4 +83,44 @@ class PostMxc < ApplicationRecord
     rooms << MatrixViewerRooms::SITE_ASSET if known.any?(&:third)
     rooms.uniq.sort
   end
+
+  # THE POST'S PICTURE THROUGH A LIVE COPY (#4888 part 5). The mxc the booru
+  # links `post`'s image at for `viewer`: its own source, unless every copy
+  # there is gone (fourier-auth answered it with no room, and it is no site
+  # asset) and an alias of it is live where this viewer can open it -- in a
+  # room the viewer is in, or a site asset for a verified Matrix viewer --
+  # and then that alias, the first by mxc. The door still decides who sees
+  # it; this only names an upload the viewer's own rooms open. A source
+  # fourier-auth has not answered for keeps its own link, so nothing changes
+  # for a post whose source is alive or unknown. nil when the source is not
+  # an mxc.
+  def self.served_mxc(post, viewer = CurrentUser.user)
+    source = post.source.to_s
+    return nil unless source.start_with?("mxc://")
+
+    copies = live_copies_of_dead_sources[post.id]
+    return source if copies.blank?
+
+    rooms = MatrixViewerRooms.ids(viewer)
+    copy = copies.find { |media| media.room_ids.intersect?(rooms) || (media.site_asset && rooms.include?(MatrixViewerRooms::SITE_ASSET)) }
+    copy ? copy.mxc : source
+  end
+
+  # The posts whose own source is answered with no room, each with its live
+  # aliases as MatrixMedia rows, by mxc: { post_id => [media, ...] }. The
+  # same for every viewer, so read once per request (a few rows: #4887
+  # counted 2 such posts of 995). The rows are loaded as records so room_ids
+  # arrives as integers; a plucked raw column arrives as its text form.
+  def self.live_copies_of_dead_sources
+    CreatorVisibility.memoized(:live_copies_of_dead_sources, nil) do
+      pairs = joins(:post)
+              .joins("JOIN matrix_media dead ON dead.mxc = posts.source AND dead.room_ids = '{}' AND NOT dead.site_asset")
+              .joins("JOIN matrix_media live ON live.mxc = post_mxcs.mxc AND (live.room_ids <> '{}' OR live.site_asset)")
+              .where(source: ALIAS)
+              .order(:post_id, :mxc)
+              .pluck(:post_id, :mxc)
+      live = MatrixMedia.where(mxc: pairs.map(&:second)).index_by(&:mxc)
+      pairs.group_by(&:first).transform_values { |rows| rows.map { |_, mxc| live.fetch(mxc) } }
+    end
+  end
 end
