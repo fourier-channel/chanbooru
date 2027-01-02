@@ -113,6 +113,37 @@ export function reloadIfItLoads(win, probe = "/modulation/session_status") {
     });
 }
 
+// Signed out in a frame, the page around the panel still has links, search and
+// forms, and one click on any of them asks the edge for a booru page without
+// the gate's cookie: the panel is back on "refused to connect" (board #4944).
+// So while signed out, a click or submit that would load a booru page into
+// THIS frame is held, and the caller shows the signed-out box instead. Given a
+// click or submit event and the frame's location; true when it is held.
+//
+// Not held: a click that opens a new tab or window (a modifier key, a button
+// other than the main one, a target other than _self, a download), a link to
+// another site, and a jump within this same page. Back and forward cannot be
+// held: the browser navigates without an event a page can cancel; nor can a
+// script's own form.submit() or location change, which fire no event. A reload
+// ends the hold by itself, because the script that holds runs anew.
+export function heldNavigation(event, here) {
+  const elsewhere = (target) => Boolean(target) && target !== "_self";
+  const sameSite = (url) => url.origin === here.origin;
+  if (event.type === "submit") {
+    const form = event.target;
+    const submitter = event.submitter;
+    if (elsewhere(submitter?.getAttribute("formtarget") || form.getAttribute("target"))) { return false; }
+    return sameSite(new URL(submitter?.getAttribute("formaction") || form.getAttribute("action") || here.href, here.href));
+  }
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return false; }
+  const link = event.target?.closest?.("a[href]");
+  if (!link || elsewhere(link.getAttribute("target")) || link.hasAttribute("download")) { return false; }
+  const url = new URL(link.getAttribute("href"), here.href);
+  const page = new URL(here.href);
+  if (url.hash && url.pathname === page.pathname && url.search === page.search) { return false; }
+  return sameSite(url);
+}
+
 // What the panel says after "Sign in again". `loaded` is whether the page
 // came back afterwards (only asked after a yes).
 export function askOutcomeLine({ answered, ok, reason }, loaded = true) {

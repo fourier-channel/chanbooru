@@ -1,5 +1,5 @@
 import Notice from "../../../javascript/src/javascripts/notice";
-import { isFramed, signedOutMatrix, askParentToSignIn, reloadIfItLoads, askOutcomeLine, matrixTokenLine, matrixTokenLife, signedOutLines } from "./framed_session";
+import { isFramed, signedOutMatrix, askParentToSignIn, reloadIfItLoads, askOutcomeLine, matrixTokenLine, matrixTokenLife, signedOutLines, heldNavigation } from "./framed_session";
 
 // The Manage Session panel: a right-aligned control in the header row, one
 // monitor per session.
@@ -436,6 +436,25 @@ function boot() {
     signedOut = { phase: "out", line: null };
     renderAll();
   });
+
+  // Signed out in a frame, a link, the search or any form on the page would
+  // load a booru page the edge refuses to draw here (board #4944): hold it
+  // and open this panel on Sign in again. Capture phase, so the page's own
+  // handlers never see the event. See heldNavigation for what is not held:
+  // new tabs, other sites, back and forward; a reload ends the hold.
+  if (framed) {
+    const hold = (e) => {
+      if (!signedOut || !heldNavigation(e, location)) { return; }
+      e.preventDefault();
+      e.stopPropagation();
+      if (group) { group.classList.add("is-open"); bar.classList.add("is-settled"); }
+      if (toggle) { toggle.setAttribute("aria-expanded", "true"); }
+      renderAll();
+      bar.querySelector('[data-act="matrix-again"]')?.focus();
+    };
+    document.addEventListener("click", hold, true);
+    document.addEventListener("submit", hold, true);
+  }
 
   function showSignedOut(phase, line = null) {
     signedOut = { phase, line };
